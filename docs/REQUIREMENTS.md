@@ -2,7 +2,7 @@
 
 These are planned product requirements. The [roadmap](ROADMAP.md) assigns
 them to development phases, and the [architecture document](ARCHITECTURE.md)
-records proposed technical approaches.
+records the accepted technical architecture.
 
 ## Purpose and platform
 
@@ -38,7 +38,8 @@ maintainability, and low resource use.
 - Query the selected scanner's advertised options at runtime, including
   resolution, color mode, bit depth, source, scan area, brightness, contrast,
   gamma, feeder, duplex, and vendor-specific controls. Refresh option values
-  and constraints when another setting changes their availability.
+  and constraints when another setting changes their availability. Offer
+  all resolutions supported by the selected backend in the current mode.
 - Offer hardware settings only when supported and distinguish software
   corrections from those settings. Validate reported geometry, resolutions,
   and bit depths against constraints and observed results where possible.
@@ -84,6 +85,9 @@ position within the limits of the active display server.
   detail. Make image corrections explicitly switchable. Use lossless
   processing where technically possible. Higher internal precision may
   prevent processing loss. Label any 8-to-16-bit conversion accurately.
+- Provide diagnostic histograms and clipping indicators. Keep automatic
+  tonal correction outside the workflow. Preserve applicable ICC
+  profiles and support configured color transforms.
 - Support explicitly enabled automatic skew detection for individual photos
   and documents, manual angle correction, and a result preview. Apply final
   deskew to the original high-resolution scan with high-quality interpolation
@@ -151,8 +155,12 @@ Investigate actual optical detail, backend differences, sensor noise,
 scan-to-scan reproducibility, multisampling and averaging, subpixel
 reconstruction from repeated scans, high-resolution capture followed by
 downsampling, histogram clipping, IT8 calibration, and ICC profiles.
-Treat these as research. Adopt a technique only when measured practical
-benefits justify the cost. File size alone cannot establish extra detail.
+The [photo-quality findings](feasibility/PHOTO-QUALITY.md) apply to the
+tested hardware and originals. Defer automatic oversampling and subpixel
+reconstruction. Retain multisampling as a later optional investigation.
+Defer IT8 calibration until calibrated reference materials are available.
+Adopt research techniques only when measured practical benefits justify
+the cost. File size alone cannot establish extra detail.
 
 Document management, photo catalogs, scan history, multi-photo detection
 and separation, AI restoration, cloud integration, and Windows, macOS,

@@ -7,6 +7,9 @@
   development and testing guidelines.
 - Set the project license to `GPL-3.0-or-later` and documented the handling
   of third-party components and project branding.
+- Completed phase 0 feasibility and accepted direct libsane, an asynchronous
+  scanner worker, bounded control messages and private job storage. Recorded
+  the photo-quality findings, open checks and scanner-engine subphases.
 
 Phase 0.1 delivers documentation and repository configuration. Application
 development follows the [roadmap](docs/ROADMAP.md).

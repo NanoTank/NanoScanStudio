@@ -9,6 +9,8 @@ the capture storage. Averaging three scans reduced differences in smooth
 photo patches, with a small edge-width cost on the unregistered average.
 The [research requirements](../REQUIREMENTS.md#research-and-exclusions)
 govern the integration decisions below.
+The [accepted architecture](../ARCHITECTURE.md#photo-quality-and-color)
+records how these findings affect later implementation.
 
 ## Specimen and capture plan
 

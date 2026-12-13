@@ -1,12 +1,12 @@
 # Phase 0.2 — Direct SANE vs. KSaneCore
 
-**Preliminary recommendation.** Carry direct SANE forward as the leading
+**Recommendation at the end of phase 0.2.** Carry direct SANE forward as the leading
 candidate for the scanner worker. Both paths opened known devices without
 calling discovery and preserved the 16-bit RGB samples in the virtual
 fixture. Direct SANE also gives the worker explicit control over session
 defaults, native frame layout, buffering, and backend status. KSaneCore
 remains a viable alternative for its option model, Qt signals, and image
-assembly. Decide in phase 0.6 after the remaining feasibility work.
+assembly. Phase 0.6 [adopted direct SANE](../ARCHITECTURE.md#dependencies-and-delivery).
 
 ## Setup and method
 

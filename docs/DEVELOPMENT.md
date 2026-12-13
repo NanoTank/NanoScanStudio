@@ -7,12 +7,14 @@ cleanup.
 
 ## Development environment
 
-Phase 0.1 needs Git and a text editor. Planned implementation tools include
-a Linux x86_64 environment, a C++20 compiler, CMake, Ninja, Qt 6 Widgets,
-and selected test tooling. The [architecture document](ARCHITECTURE.md)
-records candidates and open decisions. Establish specific library and tool
-versions from feasibility evidence and document reproducible configuration,
-build, and test commands once build targets exist.
+Phase 0 established Linux x86_64, C++20, CMake, Ninja and Qt 6 for
+implementation. The headless scanner engine uses Qt Core and direct
+libsane. The user interface uses Qt Widgets. The
+[architecture document](ARCHITECTURE.md) assigns later dependencies
+to the phases that need them. Establish minimum supported versions
+and document reproducible configuration, build, and test commands as
+the product targets are introduced. Python analysis and the KSaneCore
+comparison remain development probes.
 
 Use the conventions in [.editorconfig](../.editorconfig). Future project-owned
 source files should use an appropriate comment such as

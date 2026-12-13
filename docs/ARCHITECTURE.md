@@ -1,9 +1,10 @@
-# Preliminary architecture
+# Accepted architecture
 
-This design records preferences and hypotheses for phase 0. Phase 0.6
-records the accepted decisions and remaining limitations after the
-[feasibility work](ROADMAP.md). The [requirements](REQUIREMENTS.md)
-govern product behavior.
+Phase 0.6 adopts this architecture for NanoScan Studio. The product
+[requirements](REQUIREMENTS.md) define its scope. The
+[feasibility closeout](feasibility/PHASE-0-ACCEPTANCE.md) records the
+evidence and milestone checks. The [roadmap](ROADMAP.md) places the
+implementation and outstanding validation.
 
 ## Project identifiers
 
@@ -12,84 +13,239 @@ govern product behavior.
 | Product | NanoScan Studio |
 | Repository | `NanoTank/NanoScanStudio` |
 | Application executable | `nanoscanstudio` |
-| Proposed scanner worker | `nanoscanstudio-worker` |
+| Scanner worker executable | `nanoscanstudio-worker` |
 | C++ namespace | `NanoScanStudio` |
 | Application ID | `io.github.nanotank.NanoScanStudio` |
 
-## Proposed responsibilities
+## Components and interfaces
 
-- **Application.** A Qt 6 Widgets GUI handles profiles, device selection,
-  preview and physical selection, job controls, and export. Start the GUI
-  before attempting device communication. Run long image operations outside
-  the GUI thread and keep progress updates responsive.
-- **Scanner worker.** A separate process is preferred to contain backend
-  hangs and crashes. Start it as needed. The worker would open devices,
-  enumerate and modify capabilities, and capture preview and full-resolution
-  data. Design the boundary to support later feeder and duplex sequencing.
-- **Scan jobs.** A short-lived job manages capture state, preview and original
-  images, and optional temporary pages. Separate stopping capture from
-  discarding the job. Preserve pages already delivered to the application
-  through recoverable worker or feeder failures. Release resources when a
-  job is saved or discarded.
-- **Geometry and image pipeline.** Track selected regions in physical
-  coordinates and convert to device units at the scanner boundary. Validate
-  capabilities and accepted coordinates before capture. Track pixel format,
-  bit depth, resolution, and color profile from capture through export.
-  Evaluate bounded buffering, streaming, and temporary files to keep peak
-  resource use low. Apply explicitly selected corrections to original data
-  and minimize resampling.
-- **Settings and temporary storage.** Prefer QSettings and XDG-conformant
-  locations. Keep durable preferences, profiles, and known device records
-  apart from job data. Investigate private per-instance job directories and
-  ownership or liveness checks before stale-job cleanup. Verify safety when
-  instances start or terminate concurrently.
+| Component | Owns | Interface |
+| --- | --- | --- |
+| Qt 6 Widgets application | Device and profile UI, preview, physical selection, scan controls, and status | Submits application-level requests and receives state, progress, capabilities and page references. The GUI event loop remains independent of device calls, spool validation, image processing and export. |
+| Scanner controller | Asynchronous `QProcess`, protocol, connection and capture state, cancellation and recovery | Sends versioned commands and receives typed events. The controller gives the worker a job location and accepts completed pages through the job store. |
+| Scanner worker | Direct libsane session, discovery, opening devices, option descriptors and read-back, frame acquisition and spool writing | Returns device capabilities, accepted settings, capture metadata, progress and terminal outcomes. Only the worker calls libsane. |
+| Active job store | Private directories, file ownership, limits, validated source pages and derived data | Grants writers a job-owned file and gives consumers a read-only page reference with metadata only after validation. |
+| Geometry and image processing | Physical region mappings, preview and histogram computation, color transforms and user-selected corrections | Consumes accepted geometry and read-only page references. Returns display-sized previews, diagnostics or derived page data without modifying the source. |
+| Export | Format compatibility, metadata, encoding and save completion | Reads source or derived pages with an explicit export plan. Publishes a completed file at the chosen destination and reports errors to the job owner. |
 
-## Technology preferences
+The window can become usable before opening or discovering devices. Open
+a known device by its locally stored SANE identifier when supported.
+Run full discovery during initial setup or on request. The GUI accesses
+device state through the controller. Image processing and export are
+independent of the worker lifecycle once they have a validated page.
 
-| Area | Candidates and decisions |
+## Worker lifecycle and control protocol
+
+Start the worker on demand and manage it through `QProcess` signals
+on the owning Qt event loop. Track process launch, protocol readiness,
+device open, and capability initialization separately. A job then moves
+through ready, acquiring and validating states to a terminal outcome.
+A worker control loop can receive commands while its device executor
+waits in a blocking backend call.
+A stop request marks the acquisition as cancelling before sending the
+command. The owning event loop stays alive until an asynchronous exit
+notification has been handled. [Qt QProcess](https://doc.qt.io/qt-6/qprocess.html)
+
+- Exchange length-prefixed UTF-8 JSON messages over stdin and stdout.
+  The initial protocol uses a four-byte unsigned big-endian length and
+  caps each message body at 64 KiB. Negotiate the protocol version
+  before accepting commands. Carry a session identifier and request
+  or job identifier, validate message schema and ordering, and ignore
+  events for superseded jobs. Reject invalid lengths before allocation.
+  Bound queued output and batches of option descriptors, and coalesce
+  progress updates. Reserve stderr for bounded, privacy-safe diagnostics.
+- Commands cover discovery, open, option queries and writes, capture,
+  cancel and close. Events cover launch handshake, results and rejected
+  requests, progress, completed pages and terminal errors. The worker
+  reports a typed cause, operation stage and available SANE status.
+  Scanner identifiers, network addresses, user paths and image data
+  stay out of diagnostic messages.
+- Use separate deadlines for launch, handshake, device open and
+  initialization, and capture inactivity. Reset a capture deadline only
+  on meaningful device progress or increasing verified byte counts.
+  Allow for legitimate warm-up and slow transfers. Report indeterminate
+  progress when frame length is unknown. A timeout ends the current
+  attempt even if the worker later reports success.
+- Give cooperative cancellation a bounded grace period. Serialize SANE
+  calls, with cancellation allowed for a valid active handle under
+  controlled lifetime. The worker waits for the pending operation
+  to return before using that handle again. Escalate to termination and
+  then forced kill if necessary. Observe actual exit before launching a
+  replacement and reopening the device. Distinguish process recovery
+  from hardware readiness. Close the command pipe on normal shutdown,
+  use Linux parent-death handling for a lost owner, and validate actual
+  behavior with device and kernel stalls and driver helpers.
+  [SANE lifecycle and cancellation](https://sane-project.gitlab.io/standard/api.html)
+- A cancelled or failed attempt releases its partial data. Previously
+  accepted pages remain available. Track failure to save separately
+  from acquisition and from explicit discard of the whole job.
+
+The phase 0.3 prototype verified asynchronous supervision and file
+validation under synthetic failures. Its deadlines, wire format and
+tmpfs performance figures were probe settings. Production limits and
+device behavior are verified in the phases listed below.
+[Process isolation evidence](feasibility/PROCESS-ISOLATION.md)
+
+## Capabilities and physical scan geometry
+
+Read SANE descriptors at runtime and retain option name, data type,
+unit, size, range or value list, quantization, access, availability,
+and backend-specific presentation. Keep native integer or fixed-point
+precision until conversion is needed. A descriptor generation identifies
+the indices of the current open session. Resolve option names against
+that generation and refresh affected descriptors and values when
+dependencies change. Revalidate stored profile settings for the
+current device, source and mode. Retain the requested value, set-call
+result, and final read-back, including partial application or inexact
+acceptance. [Descriptor and geometry evidence](feasibility/SCANNER-GEOMETRY.md)
+
+Keep the authoritative selection in scanner-relative millimeters.
+Preview scaling and device writes leave this selection intact. Enlarge
+the request by a configurable safety margin, initially 1 mm. Convert
+using the current device units and accepted axis mapping. Quantize the
+left and top outward toward smaller values, and the right and bottom
+toward larger values, using the backend's supported grid or list. A
+bound that clips only the margin is distinct from a bound that loses
+selected content.
+
+After all dependent writes, read back all four accepted edges and
+the accepted axis resolutions. Keep requested selection, planned
+device rectangle, accepted rectangle and delivered raster distinct.
+Map preview and final raster using the respective accepted geometry
+and measured pixel dimensions. Qualify coverage where read-back,
+mapping or physical origin is uncertain. Offer a larger supported area
+or known full-frame capture when possible, and report a shortfall before
+promising full coverage. Phase 0.5 found visible offsets between routes
+despite closely matching read-back, so a physical fixture remains part
+of acceptance. [Geometry findings](feasibility/SCANNER-GEOMETRY.md),
+[measured route offset](feasibility/PHOTO-QUALITY.md#backend-comparison-tone-precision-and-color)
+
+## Frame completion and active job files
+
+After `sane_start()`, read actual frame parameters. Keep dimensions
+or unknown height, packing and channel/plane layout, bits per sample,
+byte order, stride and accepted X/Y DPI in the page metadata. Read
+frames incrementally. A frame's EOF closes that frame only. Continue
+as required by the frame sequence. For unknown height, count complete
+scanlines from delivered bytes. Validate supported layouts, plane
+completeness, matching dimensions and depth, padding, byte counts and
+arithmetic overflow before accepting a page. Report unsupported or
+inconsistent layouts explicitly. [SANE frame parameters](https://sane-project.gitlab.io/standard/api.html)
+
+Write bulk image data into a private, disk-backed job directory. Keep
+each in-progress file private to its writer. Close and check the file
+before sending an explicit page-complete event carrying its job and page
+identifiers, metadata and byte count. The controller validates the file
+scope, layout and exact length off the GUI thread before the store
+publishes the page. A current, successful completion plus validation
+is required. EOF, progress and a normal process exit are insufficient
+on their own. Files associated with stale requests are never published.
+
+### Resource budget and local storage
+
+- Use fixed-size reads and writes and bounded queues. Start with I/O
+  blocks up to 1 MiB and at most two pending blocks per handoff.
+  Keep a small, separately limited preview cache. Calculate checked
+  byte sizes from stride, height or a running row count. Verify
+  working-set requirements for transforms and encoders. Use bounded
+  strips or tiles, including overlap when needed for resampling, and
+  spill intermediate data to disk when appropriate. Keep the original
+  on disk once and pass references between components.
+- Choose a local disk-backed job location. Check free space for the
+  expected capture and scratch files when estimates exist, and enforce
+  limits during every write, including jobs with unknown height.
+  Surface disk-full, quota, short-write and I/O errors. Avoid implicit
+  downsampling or bit-depth reduction to fit resources. Validate
+  aggregate controller, worker, processing and export memory on an
+  8 GB system, including page cache and driver allocations. The
+  application bounds its own buffers. Driver memory and storage
+  latency still require measurement.
+- Use an application-owned private root, per-instance and per-job
+  directories with owner-only access, and owner-only files. Create
+  paths exclusively, reject symlinks and path traversal, and check
+  file type and ownership when reopening. Keep a liveness lock for the
+  app and any worker still accessing the instance. Acquire the lock
+  before using any job path. At startup, clean only verified app-owned
+  stale directories after acquiring exclusive access to their lock.
+  Keep active instance files and user-selected exports outside the
+  cleanup set.
+- Release temporary files and memory after successful export or
+  explicit discard. Preserve validated source pages on recoverable
+  capture or export failures. Export via a temporary file at the
+  destination and commit the completed output before reporting
+  success. Crash cleanup deletes stale job files through ordinary
+  filesystem operations.
+- Keep settings and explicitly stored profiles separate from job
+  files, using `QSettings` and XDG-conformant locations. Image
+  processing, storage and export are local. A network scan contacts
+  the selected scanner through its configured local-network backend.
+
+## Photo quality and color
+
+- Offer all resolutions supported by the selected backend in the
+  current mode, including those above 1200 dpi. Nominal DPI describes
+  the sampling setting. Convey limits or rejected settings without
+  substituting a lower-quality configuration implicitly.
+- Preserve native sample depth, including 16 bits per channel, and
+  carry source depth separately from working and export precision.
+  Keep source samples in their delivered precision. Use higher
+  precision for enabled transforms, such as floating-point resampling
+  and color conversion, with explicit final rounding. Label any
+  8-to-16-bit expansion as a conversion.
+- Provide histograms and clipping indicators as diagnostics and keep
+  automatic tonal correction outside the workflow. Preserve applicable
+  ICC profiles and distinguish an uncharacterized input from a
+  positively identified profile. Keep the original untouched and
+  perform configured color transforms in the image pipeline. Validate
+  profile association and preserve the applicable source or output
+  profile when exporting. Defer IT8 calibration until established
+  reflective targets and corresponding reference measurements exist.
+- Defer automatic oversampling and subpixel reconstruction. Keep
+  multisampling as a later optional investigation. On the tested
+  setup, 2400→1200 downsampling showed no repeatable advantage over
+  native 1200 dpi. Averaging helped smooth areas but softened some
+  edges. The repeats lacked sufficient two-axis sampling diversity.
+  These data describe the tested scanner, routes, settings and prints.
+  [Photo-quality evidence](feasibility/PHOTO-QUALITY.md)
+
+## Dependencies and delivery
+
+| Need | Decision and phase |
 | --- | --- |
-| Language, UI, and build | C++20, Qt 6 Widgets, CMake, and Ninja. Establish supported versions after feasibility testing. |
-| Scanner access | Compare direct SANE/libsane with KSaneCore. Measure feature coverage, behavior and integration cost with the same test cases. The choice is open. |
-| Image processing | Consider OpenCV for operations where it meets quality and resource targets. |
-| Color management | Evaluate Little CMS 2 for ICC handling and color transforms. |
-| Image export | Evaluate LibTIFF for high-precision TIFF and Qt image libraries for suitable formats. Verify actual bit depth, DPI metadata, and profile handling. |
-| PDF export | Evaluate Qt or a specialized library against page geometry, resolution, compression, multi-page output, and licensing. |
-| Automated checks | Consider Qt Test, CTest, and selected GitHub Actions checks as implementation begins. |
+| Core application and scanner access | Build C++20 with CMake and Ninja. Use Qt 6 Core for control and the headless worker, Qt 6 Widgets for the UI, and direct libsane for device access. Keep KSaneCore as a development comparison probe. SANE already supplies backend transport. |
+| Image operations | Use Qt image types for bounded display data and C++ for the working pipeline. Adopt a dedicated processing library only if later measured precision or performance requires one. |
+| ICC transforms | Use Little CMS 2 when implementing color management in phase 4. Keep transforms in the image layer with bounded 16-bit or floating-point buffers. Its device-profile and transform functionality justifies a focused dependency. [Little CMS API](https://www.littlecms.com/LittleCMS2.16%20API.pdf) |
+| Raster export | Use LibTIFF in phase 4 for scanline or strip output with native precision and metadata. Start with Qt's PNG and JPEG support where it meets verified depth, metadata and memory needs. Select an incremental codec only where those checks require one. [LibTIFF writing API](https://libtiff.gitlab.io/libtiff/functions/TIFFWriteScanline.html) |
+| PDF | Evaluate Qt's PDF facilities in phase 6 for page size, multi-page output, compression, metadata and precision. Add a separate library only if the existing facilities miss a required capability. |
+| Tests and distribution | Use CTest and focused Qt Test coverage as implementation grows. Choose supported library versions with reproducible builds. Verify host SANE backend compatibility, Qt plugins and redistribution obligations for the phase 9 AppImage. |
 
-Keep only dependencies that satisfy a demonstrated need. Python runtime
-dependencies, Electron, browser-based UI, CUDA, mandatory GPU acceleration,
-cloud services, external APIs, and project-specific hardware drivers are
-outside the planned architecture.
+The application has no Python runtime dependency. The Python and shell
+photo probes and the alternative Qt/KSaneCore probes are development
+tools. The production worker has no KSaneCore or Qt Network
+requirement. Product distribution follows the
+[third-party notices process](../THIRD_PARTY_NOTICES.md).
 
-## Open decisions and risks
+## Outstanding technical and hardware checks
 
-| Risk or decision | Evidence to collect |
+These checks remain open for the product. A successful feasibility
+probe covers only its recorded scenario.
+
+| Phase | Check and required evidence |
 | --- | --- |
-| Scanner interface and device discovery | Compare opening a known device directly, discovery latency, option dependencies, access to native image data, cancellation behavior, and variance across backends. |
-| Process boundary, IPC, and cancellation | Compare local IPC and image transport approaches against throughput and peak memory. Demonstrate timeouts, cooperative cancellation, safe recovery from a blocked or crashed worker, incomplete data handling, and subsequent reconnection. |
-| Capability and geometry reliability | Check units, ranges, rounding, read-back, and actual captures. Document device or backend limitations, including scan area loss and misleading resolution or bit-depth claims. |
-| Preview, deskew, and precision | Measure whether proposed transforms preserve usable detail, dynamic range, color profiles, and uncropped coverage. Verify that preview and final capture stay aligned. |
-| Export and resource limits | Check available library versions, output precision, memory use on an 8 GB system, disk pressure, and metadata preservation across target formats. |
-| Temporary file lifecycle | Verify restrictive access, failure cleanup, concurrent instance safety, and behavior after a crash. |
-| Distribution and licensing | Check candidate licenses and redistribution obligations, especially when bundling transitive dependencies or packaging an AppImage. |
+| 1.1 | Exercise missing executable, failed startup, handshake timeout, pipe closure mid-message and malformed, oversized, out-of-order or stale protocol traffic. Prove bounded queues and responsiveness while a worker is stalled. |
+| 1.2 | Validate direct open and discovery on representative configured USB and local-network scanners, including offline access, active/inactive options, reloads, inexact values and backend-specific constraints. |
+| 1.3 | Verify valid and corrupt, truncated, oversized or missing payloads, false success, invalid stride or depth, unknown height and multipart SANE frames. Check planar RGB sequencing, mismatched planes and partial-page rejection. |
+| 1.3 | Verify full-depth 16-bit values using virtual fixtures and real 16-bit-capable hardware when available. Check byte order, packing and 1-, 8- and 16-bit paths as supported. |
+| 1.3 and 9 | Exercise disk-backed data, disk exhaustion, quota, short writes and I/O faults. Prove job cleanup, access restrictions, concurrent instances and stale-job recovery. Verify end-to-end memory and disk use under load on an 8 GB system in phase 9. |
+| 1.4 | Check cancellation during actual data transfer, real driver and device disconnects, reconnect and hardware readiness. Exercise ignored cancel/terminate, unexpected loss of the app, blocked kernel calls and any driver helpers. |
+| 2 | Measure usable startup independently of discovery. Verify responsiveness and visible error states on Wayland and X11 with relevant themes and HiDPI. |
+| 3 | Verify physical preview-to-capture alignment and coverage with a measured reflective flatbed fixture at relevant DPI, sources and routes. Validate margin, edge clipping, incomplete read-back and pixel-unit mappings. |
+| 4 | Verify native 16-bit preservation through capture-to-export, profile association, known ICC transforms, profile and DPI round trips, unsupported-format reporting, histograms and clipping indicators. Defer IT8 characterization to phase 7 if suitable calibrated references become available. |
+| 5 | Verify optional deskew, retention of corners and precision, unmodified output when disabled, and working-set limits on large scans. |
+| 6 | Check PDF page sizes, resolution, page order, profile/compression behavior and failure cleanup on multiple pages. |
+| 7 | Revisit multisampling or other deferred photo methods only with justified comparison data and suitable hardware or reference targets. |
+| 8 | Verify real ADF and duplex sequencing, side order, variable page lengths, jams, empty feeders, cancellation and retention of completed pages. |
+| 9 | Verify AppImage startup and backend loading across supported distributions, host SANE ABI and configuration, USB permissions, local-network discovery and access, Qt platform and image plugins, and redistribution compliance. |
 
-The [roadmap](ROADMAP.md) specifies when to gather evidence for each phase.
-Later format and processing decisions may depend on measurements made during
-their implementation phases.
-
-Phase 0.2 recorded direct SANE as the leading candidate based on access to
-native frames, status codes, and session defaults. Both approaches passed
-the tested known-device and 16-bit virtual scenarios. A final choice is due
-in phase 0.6. [Comparison and measurements](feasibility/SANE-VS-KSANECORE.md)
-
-The phase 0.3 probe kept its Qt event loop responsive during a worker
-stall and recovered after forced termination and unexpected exit. It
-favored asynchronous QProcess control over process pipes and private job
-files for large payloads, subject to disk-backed and hardware validation.
-[Process isolation and IPC findings](feasibility/PROCESS-ISOLATION.md)
-
-The phase 0.4 probe retained the selection in physical coordinates and
-checked each planned rectangle against the backend's accepted edges.
-The virtual capture confirmed the coordinate-to-raster estimate. Physical
-flatbed coverage still requires hardware validation.
-[Scanner options and geometry findings](feasibility/SCANNER-GEOMETRY.md)
+The [Phase 1 subphases](ROADMAP.md#phase-1--scanner-engine) assign
+the scanner-engine work before UI and export implementation.

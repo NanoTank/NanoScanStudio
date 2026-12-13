@@ -1,11 +1,11 @@
 # Phase 0.3 — Process isolation and local IPC
 
-**Preliminary recommendation.** Manage an on-demand scanner worker with
+**Recommendation at the end of phase 0.3.** Manage an on-demand scanner worker with
 asynchronous Qt 6 `QProcess` and use its stdin and stdout for bounded
 control messages. For large scan payloads, prefer private per-job files
 written and read in blocks. Keep a credit-based pipe stream as an option
 for previews or workloads that benefit from immediate consumption. The
-final decision remains in phase 0.6.
+final decision is recorded in the [accepted architecture](../ARCHITECTURE.md#worker-lifecycle-and-control-protocol).
 
 ## Probe setup
 
