@@ -76,3 +76,8 @@ outside the planned architecture.
 The [roadmap](ROADMAP.md) specifies when to gather evidence for each phase.
 Later format and processing decisions may depend on measurements made during
 their implementation phases.
+
+Phase 0.2 recorded direct SANE as the leading candidate based on access to
+native frames, status codes, and session defaults. Both approaches passed
+the tested known-device and 16-bit virtual scenarios. A final choice is due
+in phase 0.6. [Comparison and measurements](feasibility/SANE-VS-KSANECORE.md)
