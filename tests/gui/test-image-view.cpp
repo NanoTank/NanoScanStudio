@@ -251,6 +251,88 @@ private slots:
         QVERIFY(!bounds(read()).isValid());
     }
 
+    void nativeRasterShortfalls()
+    {
+        using namespace ScanGeometry;
+        using Capture::Coordinate;
+        using Capture::Unit;
+        Capture::Geometry geometry{100.0, 100.0, {Coordinate{Unit::Millimeters, 0}, Coordinate{Unit::Millimeters, 0},
+                                                  Coordinate{Unit::Millimeters, 211.8806}, Coordinate{Unit::Millimeters, 355.5674}}};
+        Capture::Image image{ByteOrder::Unspecified, geometry,
+            {{Format::Rgb, 816, 8, 2448, 1145, true, 2802960}}, 2802960,
+            Capture::RasterEstimate{825, 1391}, geometry};
+        const auto map = mapRaster(image);
+        QVERIFY(map.approximate);
+        QCOMPARE(map.area.topLeft(), QPointF(0, 0));
+        QVERIFY(std::abs(map.area.width() - 207.264) < Epsilon);
+        QVERIFY(std::abs(map.area.height() - 290.83) < Epsilon);
+        QVERIFY(!covers(map.area, QRectF(6, 285, 10, 15)));
+        QVERIFY(covers(map.area, QRectF(12, 19, 27, 25)));
+
+        image.startedGeometry->edges[0] = Coordinate{Unit::Millimeters, 2};
+        QVERIFY(geometryChangedDuringCapture(image));
+        QVERIFY(!mapRaster(image).area.isValid());
+        image.startedGeometry.reset();
+        QVERIFY(!mapRaster(image).area.isValid());
+        image.startedGeometry = geometry;
+        image.estimate->height = -1;
+        QVERIFY(!mapRaster(image).area.isValid());
+
+        geometry = {1200.0, 1200.0, {Coordinate{Unit::Millimeters, 64.49409}, Coordinate{Unit::Millimeters, 73.19330},
+                                      Coordinate{Unit::Millimeters, 91.59161}, Coordinate{Unit::Millimeters, 98.79095}}};
+        image = {ByteOrder::Unspecified, geometry, {{Format::Rgb, 1280, 8, 3840, 1209, true, 4642560}},
+                 4642560, Capture::RasterEstimate{1280, 1209}, geometry};
+        const auto planned = expanded(QRectF(65.6, 74.4, 24.9, 23.2), 1);
+        QVERIFY(covers(mapRaster(image).area, planned));
+        QVERIFY(!mapRaster(image).approximate);
+        image.startedGeometry->xDpi = 300;
+        QVERIFY(!mapRaster(image).area.isValid());
+    }
+
+    void widerAlignedRaster()
+    {
+        using namespace ScanGeometry;
+        using Capture::Coordinate;
+        using Capture::Unit;
+        const Capture::Geometry geometry{1200.0, 1200.0, {
+            Coordinate{Unit::Millimeters, 10.999}, Coordinate{Unit::Millimeters, 17.7984},
+            Coordinate{Unit::Millimeters, 40.1963}, Coordinate{Unit::Millimeters, 45.4959}}};
+        Capture::Image image{ByteOrder::Unspecified, geometry,
+            {{Format::Rgb, 1392, 8, 4176, 1309, true, 5466384}}, 5466384,
+            Capture::RasterEstimate{1380, 1309}, geometry};
+        const auto mapping = mapRaster(image);
+        QVERIFY(mapping.approximate);
+        const auto accepted = millimeters(geometry);
+        const auto covered = accepted.intersected(mapping.area);
+        QVERIFY(covers(covered, QRectF(11.0744, 17.8501, 29.1, 27.6)));
+        QVERIFY(covers(mapping.area, QRectF(40.2, 20, 0.1, 1)));
+        QVERIFY(!covers(covered, QRectF(40.2, 20, 0.1, 1)));
+
+        image.frames.front().width = 1391;
+        QVERIFY(!mapRaster(image).area.isValid());
+        image.frames.front().width = 1536;
+        QVERIFY(!mapRaster(image).area.isValid());
+    }
+
+    void equivalentQuantizedOptions()
+    {
+        using namespace ScanGeometry;
+        const QJsonObject range{{"kind"_L1, "range"_L1}, {"min"_L1, 0}, {"max"_L1, 23304601}, {"quant"_L1, 6553}};
+        const QJsonObject before{{"name"_L1, "br-y"_L1}, {"unit"_L1, "mm"_L1}, {"type"_L1, "fixed"_L1},
+                                {"size"_L1, 4}, {"active"_L1, true}, {"writable"_L1, true},
+                                {"value"_L1, 23304601}, {"constraint"_L1, range}};
+        auto actual = before;
+        actual.insert("value"_L1, 23302468);
+        QVERIFY(equivalentValue(before, actual));
+        QVERIFY(sameCoordinateContext(QJsonObject{{"options"_L1, QJsonArray{before}}},
+                                      QJsonObject{{"options"_L1, QJsonArray{actual}}}));
+        actual.insert("value"_L1, 23302468 - 6553);
+        QVERIFY(!equivalentValue(before, actual));
+        actual = before;
+        actual.remove("value"_L1);
+        QVERIFY(!equivalentValue(before, actual));
+    }
+
     void physicalProjection()
     {
         using Capture::Coordinate;
@@ -295,6 +377,15 @@ private slots:
 
         view.findChild<QDoubleSpinBox *>(u"areaX"_s)->setValue(12.3456);
         QCOMPARE(view.selection().x(), 12.3456);
+        auto *x = view.findChild<QDoubleSpinBox *>(u"areaX"_s);
+        QCOMPARE(x->cleanText(), x->locale().toString(12.3456, 'f', 2));
+        auto *zoom = view.findChild<QDoubleSpinBox *>(u"zoomPercent"_s);
+        zoom->setValue(123.456789);
+        QCOMPARE(zoom->cleanText(), zoom->locale().toString(123.456789, 'f', 2));
+        QTest::keyClick(zoom, Qt::Key_Return);
+        QCOMPARE(canvas->zoomPercent(), 123.456789);
+        QTest::keyClick(x, Qt::Key_Return);
+        QCOMPARE(view.selection().x(), 12.3456);
         const auto selected = view.selection();
         wheel(*canvas, canvas->imageRect().center(), {0, 120});
         canvas->actualPixels();
@@ -308,6 +399,7 @@ private slots:
 
         view.setPage(grayPage(770, 300, 180, geometry));
         QVERIFY(!canvas->physicalRaster().isValid());
+        QVERIFY(!x->isEnabled());
         QCOMPARE(view.selection(), selected);
     }
 

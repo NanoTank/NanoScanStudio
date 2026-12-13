@@ -35,6 +35,7 @@ public:
     bool available() const;
     bool canScan() const;
     bool canPreview() const;
+    bool areaOptionsUncertain() const { return m_areaOptionsUncertain; }
     bool canCancel() const;
     bool isCapturing() const { return m_capture.has_value() || m_areaScan.has_value(); }
     bool isSettled() const { return m_controller.isSettled(); }
@@ -53,6 +54,7 @@ public:
     void changeOption(const Device::OptionReference &reference, Device::Action action,
                       const QJsonValue &value = QJsonValue::Undefined);
     void scan(QRectF selection = {}, double margin = 0);
+    void scanFullFlatbed();
     void preview(const QHash<QString, double> &resolutions);
     void acceptCoverage(bool accepted);
     void cancel();
@@ -63,7 +65,7 @@ signals:
     void devicesChanged();
     void optionsChanged();
     void geometryChanged();
-    void previewReady(const Capture::PageRef &page);
+    void previewReady(const Capture::PageRef &page, bool restored);
     void coverageConfirmationRequested();
     void pageReady(const Capture::PageRef &page);
     void settled();
@@ -76,7 +78,8 @@ private:
     void advance();
     void receiveDevice(quint32 request, const Device::Reply &reply);
     void receiveCapture(quint64 request, const Capture::Result &result);
-    void beginAreaScan(bool preview, QRectF selection, double margin, const QHash<QString, double> &resolutions);
+    void beginAreaScan(bool preview, QRectF selection, double margin, const QHash<QString, double> &resolutions,
+                       bool fullFlatbed = false);
     void advanceAreaScan();
     void receiveAreaOptions(const Device::Reply &reply);
     bool writeAreaOption(const QJsonObject &option, const QJsonValue &value);
@@ -108,14 +111,20 @@ private:
         bool preview = false;
         bool cancelled = false;
         bool full = false;
+        bool fullFlatbed = false;
         QRectF selection;
         QRectF planned;
-        QRectF accepted;
         double margin = 0;
         QHash<QString, double> resolutions;
         Capture::Geometry geometry;
         QJsonObject original;
         QJsonObject current;
+        QHash<QString, QJsonObject> originalWritable;
+        QSet<QString> requestedOptions;
+        QSet<QString> changedOptions;
+        QHash<QString, Device::Error> restoreErrors;
+        QStringList restoreIssues;
+        QString lastWrite;
         QHash<QString, int> attempts;
         QSet<QString> resolutionWrites;
         Stage stage = Stage::Reading;
@@ -129,6 +138,7 @@ private:
     bool m_restart = false;
     bool m_shuttingDown = false;
     bool m_closeRequested = false;
+    bool m_areaOptionsUncertain = false;
     bool m_connectionProblem = false;
 };
 

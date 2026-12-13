@@ -36,13 +36,12 @@ std::optional<Format> formatOf(SANE_Frame frame)
     }
 }
 
-Acquisition acquire(SANE_Handle handle, Writer &writer, Geometry geometry, SaneCancellation &cancellation,
-                    const std::function<void(Progress)> &progress)
+Acquisition acquire(SANE_Handle handle, Writer &writer, Image image, SaneCancellation &cancellation,
+                    const std::function<Geometry()> &readGeometry, const std::function<void(Progress)> &progress)
 {
     // SANE requires cancellation after the final EOF as well as on failure.
     const auto cancel = qScopeGuard([handle] { sane_cancel(handle); });
     std::array<SANE_Byte, BlockBytes> buffer;
-    Image image{ByteOrder::Unspecified, std::move(geometry), {}};
     do {
         const auto start = cancellation.call(handle, [handle] { return sane_start(handle); });
         if (start != SANE_STATUS_GOOD)
@@ -52,6 +51,8 @@ Acquisition acquire(SANE_Handle handle, Writer &writer, Geometry geometry, SaneC
         SANE_Parameters params{};
         if (const auto status = sane_get_parameters(handle, &params); status != SANE_STATUS_GOOD)
             return backendProblem(Stage::Parameters, status);
+        if (image.frames.empty())
+            image.startedGeometry = readGeometry();
         const auto format = formatOf(params.format);
         if (!format || (params.last_frame != SANE_FALSE && params.last_frame != SANE_TRUE))
             return Problem{Error::InvalidData, Stage::Parameters, {}};
@@ -181,7 +182,14 @@ std::variant<Capture::Problem, Capture::Image> SaneSession::capture(
         return problem;
     if (cancellation.requested())
         return Problem{Error::Cancelled, Stage::Prepare, {}};
-    auto result = acquire(m_handle, *writer, captureGeometry(), cancellation, progress);
+    Image image{ByteOrder::Unspecified, captureGeometry(), {}};
+    SANE_Parameters estimate{};
+    const auto status = cancellation.call(m_handle, [&] { return sane_get_parameters(m_handle, &estimate); });
+    if (cancellation.requested())
+        return Problem{Error::Cancelled, Stage::Prepare, {}};
+    if (status == SANE_STATUS_GOOD && estimate.pixels_per_line > 0 && (estimate.lines > 0 || estimate.lines == -1))
+        image.estimate = RasterEstimate{estimate.pixels_per_line, estimate.lines};
+    auto result = acquire(m_handle, *writer, std::move(image), cancellation, [this] { return captureGeometry(); }, progress);
     if (const auto *image = std::get_if<Image>(&result)) {
         if (cancellation.requested())
             return Problem{Error::Cancelled, Stage::Finalize, {}};

@@ -417,7 +417,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(result->page(), WaitMs);
         QCOMPARE(result->page()->image().geometry.xDpi, std::optional(50.0));
         QCOMPARE(ScanGeometry::millimeters(result->page()->image().geometry), QRectF(0, 2, 14, 16));
-        QVERIFY(status->text().contains("limited the safety margin"_L1));
+        QVERIFY(status->text().contains("reduced the requested safety margin"_L1));
         QVERIFY(!preview->page());
         QCOMPARE(preview->selection(), requested);
 
@@ -429,7 +429,9 @@ private slots:
         QCOMPARE(tabs->currentWidget(), preview);
         QCOMPARE(preview->selection(), requested);
         QCOMPARE(preview->page()->image().geometry.xDpi, std::optional(100.0));
-        QCOMPARE(canvas->physicalRaster(), QRectF(0, 0, 200, 200));
+        QCOMPARE(canvas->physicalRaster().topLeft(), QPointF(0, 0));
+        QVERIFY(std::abs(canvas->physicalRaster().width() - 200) < 0.26);
+        QVERIFY(std::abs(canvas->physicalRaster().height() - 200) < 0.26);
         QCOMPARE(result->page(), originalResult);
 
         const auto near = canvas->viewportPoint({50, 45}).toPoint();
@@ -551,6 +553,40 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!window.isVisible(), WaitMs);
     }
 
+    void unmappedPreviewOffersFullScan()
+    {
+        const Env preload("LD_PRELOAD", CAPTURE_FIXTURE);
+        const Env scenario("NANOSCAN_CAPTURE_FIXTURE", "virtual-area-unmapped");
+        remember(u"test:0"_s);
+        MainWindow window(nullptr, options());
+        window.show();
+        auto *preview = qobject_cast<ScanView *>(named<QTabWidget>(window, "scanViews"_L1)->widget(0));
+        auto *start = button(window, "startPreview"_L1);
+        auto *scan = button(window, "startScan"_L1);
+        QTRY_VERIFY_WITH_TIMEOUT(start->isEnabled(), WaitMs);
+        start->click();
+        QTRY_VERIFY_WITH_TIMEOUT(preview->page(), WaitMs);
+        QCOMPARE(preview->page()->image().geometry.xDpi, std::optional(100.0));
+        QVERIFY(!preview->findChild<ImageCanvas *>()->physicalRaster().isValid());
+        QVERIFY(!named<QDoubleSpinBox>(*preview, "areaWidth"_L1)->isEnabled());
+
+        scan->click();
+        QTRY_VERIFY(confirmation(window));
+        QVERIFY(confirmation(window)->text().contains("longer"_L1));
+        QVERIFY(confirmation(window)->text().contains("more data"_L1));
+        decide(confirmation(window), true);
+        const auto *status = named<QLabel>(window, "scanStatus"_L1);
+        QTRY_VERIFY_WITH_TIMEOUT(resultView(window)->page() || scan->isEnabled(), WaitMs);
+        QVERIFY2(resultView(window)->page(), qPrintable(status->text()));
+        const auto &image = resultView(window)->page()->image();
+        QCOMPARE(image.geometry.xDpi, std::optional(50.0));
+        QCOMPARE(ScanGeometry::millimeters(image.geometry), QRectF(0, 0, 200, 200));
+        QVERIFY(!window.close());
+        QTRY_VERIFY(confirmation(window));
+        decide(confirmation(window), true);
+        QTRY_VERIFY_WITH_TIMEOUT(!window.isVisible(), WaitMs);
+    }
+
     void restorationFailureShowsActualDpi()
     {
         const Env preload("LD_PRELOAD", CAPTURE_FIXTURE);
@@ -564,7 +600,10 @@ private slots:
         start->click();
         const auto *status = named<QLabel>(window, "scanStatus"_L1);
         QTRY_VERIFY_WITH_TIMEOUT(status->text().contains("could not be restored"_L1), 10000);
-        QVERIFY(!preview->page());
+        QVERIFY(preview->page());
+        QCOMPARE(preview->page()->image().geometry.xDpi, std::optional(100.0));
+        QVERIFY(!named<QDoubleSpinBox>(*preview, "areaWidth"_L1)->isEnabled());
+        QVERIFY(status->text().contains("resolution"_L1));
         QCOMPARE(named<QLineEdit>(window, "option-resolution"_L1)->text().toDouble(), 100);
         named<QToolButton>(window, "advancedSettings"_L1)->click();
         QCOMPARE(named<QLineEdit>(window, "option-br-x"_L1)->text().toDouble(), 30);
@@ -747,6 +786,16 @@ private slots:
             activate(source, flatbed);
         }
         QTRY_VERIFY_WITH_TIMEOUT(start->isEnabled(), 17000);
+        auto *resolution = named<QComboBox>(window, "option-resolution"_L1);
+        QVERIFY(resolution);
+        int target = -1;
+        for (int i = 0; i < resolution->count(); ++i)
+            if (resolution->itemData(i).value<QJsonValue>().toInteger() == 1200)
+                target = i;
+        QVERIFY(target >= 0);
+        activate(resolution, target);
+        QTRY_VERIFY_WITH_TIMEOUT(start->isEnabled(), 17000);
+        QCOMPARE(named<QComboBox>(window, "option-resolution"_L1)->currentData().value<QJsonValue>().toInteger(), 1200);
         start->click();
         const auto *status = named<QLabel>(window, "scanStatus"_L1);
         QTRY_VERIFY_WITH_TIMEOUT(preview->page() || start->isEnabled(), 55000);
@@ -755,11 +804,18 @@ private slots:
         auto *canvas = preview->findChild<ImageCanvas *>();
         QVERIFY2(canvas->physicalRaster().isValid(), qPrintable(status->text()));
         const auto originalPreview = preview->page();
+        QCOMPARE(originalPreview->image().geometry.xDpi, std::optional(100.0));
+        QVERIFY2(!status->text().contains("could not be restored"_L1), qPrintable(status->text()));
+        QCOMPARE(named<QComboBox>(window, "option-resolution"_L1)->currentData().value<QJsonValue>().toInteger(), 1200);
 
-        named<QDoubleSpinBox>(*preview, "areaWidth"_L1)->setValue(35);
-        named<QDoubleSpinBox>(*preview, "areaHeight"_L1)->setValue(30);
-        named<QDoubleSpinBox>(*preview, "areaX"_L1)->setValue(canvas->physicalRaster().left() + 10);
-        named<QDoubleSpinBox>(*preview, "areaY"_L1)->setValue(canvas->physicalRaster().top() + 10);
+        const auto near = canvas->viewportPoint(canvas->physicalRaster().topLeft() + QPointF(12, 19)).toPoint();
+        const auto far = canvas->viewportPoint(canvas->physicalRaster().topLeft() + QPointF(41, 46)).toPoint();
+        QTest::mousePress(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, near);
+        QTest::mouseMove(canvas->viewport(), far);
+        QTest::mouseRelease(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, far);
+        QVERIFY(preview->selection().isValid());
+        named<QDoubleSpinBox>(*preview, "areaWidth"_L1)->setValue(27.1);
+        named<QDoubleSpinBox>(*preview, "areaHeight"_L1)->setValue(25.6);
         const auto selected = preview->selection();
         QVERIFY(selected.isValid());
         scan->click();
@@ -769,7 +825,11 @@ private slots:
         QVERIFY2(result->page(), qPrintable(status->text()));
         QCOMPARE(preview->page(), originalPreview);
         QCOMPARE(preview->selection(), selected);
-        QVERIFY(ScanGeometry::covers(ScanGeometry::mappedRaster(result->page()->image()), selected));
+        const auto &image = result->page()->image();
+        QCOMPARE(image.geometry.xDpi, std::optional(1200.0));
+        QCOMPARE(image.geometry.yDpi, std::optional(1200.0));
+        QVERIFY(ScanGeometry::covers(ScanGeometry::mapRaster(image).area, selected));
+        QCOMPARE(named<QComboBox>(window, "option-resolution"_L1)->currentData().value<QJsonValue>().toInteger(), 1200);
         QVERIFY2(!status->text().contains("could not be restored"_L1), qPrintable(status->text()));
         QCOMPARE(tabs->currentWidget(), result);
         QVERIFY(!window.close());

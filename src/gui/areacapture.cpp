@@ -17,13 +17,20 @@ using namespace ScanGeometry;
 using State = ScannerController::State;
 using DeviceState = ScannerController::DeviceState;
 
-bool sameOption(const QJsonObject &original, const QJsonObject &current)
+QHash<QString, QJsonObject> indexedOptions(const QJsonObject &snapshot)
 {
-    for (const auto key : {"type"_L1, "unit"_L1, "size"_L1}) {
-        if (original.value(key) != current.value(key))
-            return false;
+    QHash<QString, QJsonObject> result;
+    for (const auto &entry : snapshot.value("options"_L1).toArray()) {
+        const auto record = entry.toObject();
+        const auto name = record.value("name"_L1).toString();
+        if (name.isEmpty())
+            continue;
+        if (result.contains(name))
+            result.insert(name, {});
+        else
+            result.insert(name, record);
     }
-    return true;
+    return result;
 }
 
 constexpr int MaxWrites = 96;
@@ -31,12 +38,13 @@ constexpr int MaxWrites = 96;
 } // namespace
 
 void ScannerSession::beginAreaScan(bool preview, QRectF selection, double margin,
-                                   const QHash<QString, double> &resolutions)
+                                   const QHash<QString, double> &resolutions, bool fullFlatbed)
 {
     m_notice.clear();
     m_areaScan.emplace();
     auto &scan = *m_areaScan;
     scan.preview = preview;
+    scan.fullFlatbed = fullFlatbed;
     scan.selection = selection;
     scan.margin = margin;
     scan.resolutions = resolutions;
@@ -54,8 +62,11 @@ bool ScannerSession::writeAreaOption(const QJsonObject &option, const QJsonValue
     ++scan.writes;
     const auto name = option.value("name"_L1).toString();
     ++scan.attempts[name];
+    scan.lastWrite = name;
     m_request = m_controller.setOption({sessionId(), scan.current.value("generation"_L1).toInt(),
                                         option.value("index"_L1).toInt()}, Device::Action::Value, value);
+    if (m_request && scan.stage == AreaScan::Stage::Preparing)
+        scan.requestedOptions.insert(name);
     return m_request.has_value();
 }
 
@@ -64,7 +75,18 @@ void ScannerSession::receiveAreaOptions(const Device::Reply &reply)
     auto &scan = *m_areaScan;
     using Stage = AreaScan::Stage;
     scan.current = reply.data.contains("options"_L1) ? reply.data : QJsonObject{};
+    if (scan.stage != Stage::Reading && !scan.current.isEmpty()) {
+        const auto latest = indexedOptions(scan.current);
+        for (auto it = scan.originalWritable.cbegin(); it != scan.originalWritable.cend(); ++it) {
+            const auto actual = latest.value(it.key());
+            if (sameOption(it.value(), actual) && actual.contains("value"_L1)
+                && it.value().value("value"_L1) != actual.value("value"_L1))
+                scan.changedOptions.insert(it.key());
+        }
+    }
     if (scan.stage == Stage::RestoreRead || scan.stage == Stage::Restoring) {
+        if (scan.stage == Stage::Restoring)
+            scan.restoreErrors.insert(scan.lastWrite, reply.error);
         if (scan.current.isEmpty()) {
             if (scan.stage == Stage::Restoring && reply.connected) {
                 scan.stage = Stage::RestoreRead;
@@ -86,8 +108,12 @@ void ScannerSession::receiveAreaOptions(const Device::Reply &reply)
             return;
         }
         scan.original = scan.current;
+        const auto indexed = indexedOptions(scan.original);
+        for (auto it = indexed.cbegin(); it != indexed.cend(); ++it)
+            if (it.value().contains("value"_L1) && it.value().value("writable"_L1).toBool())
+                scan.originalWritable.insert(it.key(), it.value());
         scan.stage = Stage::Preparing;
-        if (coordinateContext(m_snapshot) != coordinateContext(scan.current)
+        if (!sameCoordinateContext(m_snapshot, scan.current)
             || reported(m_snapshot).xDpi != reported(scan.current).xDpi
             || reported(m_snapshot).yDpi != reported(scan.current).yDpi) {
             scan.notice = tr("Scanner geometry or resolution changed. Check the refreshed settings before scanning.");
@@ -178,12 +204,13 @@ void ScannerSession::advanceAreaScan()
     const auto full = bounds(scan.current);
     const auto geometry = reported(scan.current);
     const auto accepted = millimeters(geometry);
-    if (!accepted.isValid() || ((scan.preview || scan.full) && !full.isValid())) {
+    const bool wholeSurface = scan.preview || scan.fullFlatbed || scan.full;
+    if (!accepted.isValid() || (wholeSurface && !full.isValid())) {
         fail(tr("The scanner does not report a usable physical scan area."));
         return;
     }
-    scan.planned = scan.preview ? full : expanded(scan.selection, scan.margin);
-    const auto target = scan.full ? full : scan.planned;
+    scan.planned = scan.preview || scan.fullFlatbed ? full : expanded(scan.selection, scan.margin);
+    const auto target = wholeSurface ? full : scan.planned;
     QSet<QString> blocked;
     for (auto it = scan.attempts.cbegin(); it != scan.attempts.cend(); ++it)
         if (it.value() >= 2)
@@ -203,18 +230,16 @@ void ScannerSession::advanceAreaScan()
         fail(tr("The scan area changed the main resolution. Check the settings before scanning."));
         return;
     }
-    if (!covers(accepted, scan.preview ? full : scan.selection)) {
-        if (!scan.preview && !scan.full && covers(full, scan.selection)) {
+    if (scan.selection.isValid() && !covers(accepted, scan.selection)) {
+        if (!scan.full && covers(full, scan.selection)) {
             scan.full = true;
             scan.attempts.clear();
             advanceAreaScan();
             return;
         }
-        fail(scan.preview ? tr("The scanner did not accept its full flatbed area.")
-                          : tr("The scanner cannot cover the selection. Adjust or clear the area to continue."));
+        fail(tr("The scanner cannot cover the selection. Adjust or clear the area to continue."));
         return;
     }
-    scan.accepted = accepted;
     scan.geometry = geometry;
     if (scan.full) {
         scan.stage = AreaScan::Stage::Confirming;
@@ -262,19 +287,12 @@ void ScannerSession::restoreAreaOptions()
 void ScannerSession::restoreNextOption()
 {
     auto &scan = *m_areaScan;
-    QHash<QString, QJsonObject> actual;
-    for (const auto &entry : scan.current.value("options"_L1).toArray()) {
-        const auto current = entry.toObject();
-        const auto name = current.value("name"_L1).toString();
-        if (actual.contains(name))
-            actual.insert(name, {});
-        else
-            actual.insert(name, current);
-    }
+    const auto actual = indexedOptions(scan.current);
+    const auto affected = scan.requestedOptions | scan.changedOptions;
     QList<QJsonObject> candidates;
-    for (const auto &entry : scan.original.value("options"_L1).toArray()) {
-        const auto previous = entry.toObject();
-        if (previous.contains("value"_L1) && previous.value("writable"_L1).toBool())
+    for (const auto &name : affected) {
+        const auto previous = scan.originalWritable.value(name);
+        if (!previous.isEmpty())
             candidates.append(previous);
     }
     // Restore resolution and other dependencies before the edges. On each
@@ -295,58 +313,61 @@ void ScannerSession::restoreNextOption()
         }
         return 2;
     };
-    std::stable_sort(candidates.begin(), candidates.end(), [&](const auto &a, const auto &b) {
-        return priority(a) < priority(b);
+    std::ranges::sort(candidates, [&](const auto &a, const auto &b) {
+        return std::pair{priority(a), a.value("index"_L1).toInt()}
+             < std::pair{priority(b), b.value("index"_L1).toInt()};
     });
 
-    bool restored = true;
+    scan.restoreIssues.clear();
     for (const auto &previous : std::as_const(candidates)) {
         const auto name = previous.value("name"_L1).toString();
         const auto current = actual.value(name);
-        const auto value = previous.value("value"_L1);
-        if (sameOption(previous, current) && current.value("value"_L1) == value)
+        if (equivalentValue(previous, current))
             continue;
-        if (actual.contains(name) && current.isEmpty()) {
-            const auto index = previous.value("index"_L1).toInt(-1);
-            const auto options = scan.current.value("options"_L1).toArray();
-            if (index >= 0 && index < options.size()) {
-                const auto indexed = options.at(index).toObject();
-                if (indexed.value("name"_L1).toString() == name && sameOption(previous, indexed)
-                    && indexed.value("value"_L1) == value)
-                    continue;
-            }
+
+        QString reason;
+        if (!sameOption(previous, current) || !current.contains("value"_L1) || !current.value("writable"_L1).toBool()) {
+            reason = tr("unavailable");
+        } else {
+            if (scan.writes < MaxWrites && scan.attempts.value(name) < 2
+                && writeAreaOption(current, previous.value("value"_L1)))
+                return;
+            const auto error = scan.restoreErrors.value(name, Device::Error::None);
+            reason = error == Device::Error::None ? tr("read-back differs") : deviceError(error);
         }
-        restored = false;
-        if (scan.writes < MaxWrites && scan.attempts.value(name) < 2 && sameOption(previous, current)
-            && current.value("writable"_L1).toBool() && writeAreaOption(current, value))
-            return;
+        scan.restoreIssues.append(tr("%1 (%2)").arg(name, reason));
     }
     const auto before = reported(scan.original);
     const auto after = reported(scan.current);
-    finishAreaScan(restored && coordinateContext(scan.original) == coordinateContext(scan.current)
-                   && before.xDpi == after.xDpi && before.yDpi == after.yDpi);
+    const bool geometryRestored = sameCoordinateContext(scan.original, scan.current)
+        && before.xDpi == after.xDpi && before.yDpi == after.yDpi;
+    if (!geometryRestored && scan.restoreIssues.isEmpty())
+        scan.restoreIssues.append(tr("scan geometry or resolution changed"));
+    finishAreaScan(scan.restoreIssues.isEmpty());
 }
 
 void ScannerSession::finishAreaScan(bool restored)
 {
     auto scan = std::exchange(m_areaScan, std::nullopt);
+    if (!restored)
+        m_areaOptionsUncertain = true;
+    else if (scan->preview && scan->page)
+        m_areaOptionsUncertain = false;
     if (!scan->current.isEmpty() || !restored)
         setSnapshot(scan->current);
     m_notice = scan->notice;
     if (!restored) {
-        if (scan->preview && scan->page)
-            m_notice = tr("The previous preview was kept.");
         if (!m_notice.isEmpty())
             m_notice += u' ';
         m_notice += tr("Some scanner settings could not be restored. Check the actual values or reconnect.");
+        if (!scan->restoreIssues.isEmpty())
+            m_notice += u' ' + scan->restoreIssues.join(u" · "_s);
     }
     if (!m_closeRequested && !scan->cancelled && scan->page) {
-        if (scan->preview) {
-            if (restored)
-                emit previewReady(scan->page);
-        } else {
+        if (scan->preview)
+            emit previewReady(scan->page, restored);
+        else
             emit pageReady(scan->page);
-        }
     }
     if (m_closeRequested)
         stopWhenClosed();

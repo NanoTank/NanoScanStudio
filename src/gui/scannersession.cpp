@@ -295,6 +295,7 @@ void ScannerSession::receiveDevice(quint32 request, const Device::Reply &reply)
         m_connectionProblem = error != Device::Error::None;
         if (error == Device::Error::None && reply.connected) {
             m_connected = m_selected;
+            m_areaOptionsUncertain = false;
             setSnapshot(reply.data);
         }
     } else {
@@ -332,10 +333,16 @@ void ScannerSession::scan(QRectF selection, double margin)
 {
     if (!canScan())
         return;
-    if (selection.isValid())
-        beginAreaScan(false, selection, margin, {});
-    else
+    if (!selection.isValid())
         startCapture();
+    else if (!m_areaOptionsUncertain)
+        beginAreaScan(false, selection, margin, {});
+}
+
+void ScannerSession::scanFullFlatbed()
+{
+    if (canPreview())
+        beginAreaScan(false, {}, 0, {}, true);
 }
 
 void ScannerSession::preview(const QHash<QString, double> &resolutions)
@@ -380,19 +387,25 @@ void ScannerSession::receiveCapture(quint64 request, const Capture::Result &resu
         } else {
             const auto &image = result.page->image();
             const auto accepted = ScanGeometry::millimeters(image.geometry);
-            const auto mapped = ScanGeometry::mappedRaster(image);
-            if (scan.geometry.xDpi != image.geometry.xDpi || scan.geometry.yDpi != image.geometry.yDpi) {
+            const auto raster = ScanGeometry::mapRaster(image);
+            const auto coverage = accepted.intersected(raster.area);
+            const auto started = image.startedGeometry.value_or(Capture::Geometry{});
+            const bool wrongDpi = scan.geometry.xDpi != image.geometry.xDpi || scan.geometry.yDpi != image.geometry.yDpi
+                || (started.xDpi && started.xDpi != scan.geometry.xDpi)
+                || (started.yDpi && started.yDpi != scan.geometry.yDpi);
+            if (wrongDpi) {
                 scan.notice = tr("The scanner reported a different resolution during capture. The previous image was kept.");
-            } else if (!ScanGeometry::covers(accepted, scan.preview ? scan.accepted : scan.selection)
-                       || (!scan.preview && !mapped.isValid())) {
-                scan.notice = tr("The delivered scan could not be matched to the requested area. The previous image was kept.");
+            } else if (scan.selection.isValid() && !ScanGeometry::covers(coverage, scan.selection)) {
+                scan.notice = tr("The delivered raster may cut off the selection. The previous image was kept.");
             } else {
                 scan.page = result.page;
                 scan.notice = scan.preview ? tr("Preview complete.") : tr("Scan complete.");
-                if (scan.preview && !mapped.isValid())
+                if (scan.preview && !raster.area.isValid())
                     scan.notice = tr("Preview complete. The raster does not provide a reliable physical scale.");
-                if (!scan.preview && !ScanGeometry::covers(accepted, scan.planned))
-                    scan.notice += u' ' + tr("The scanner limited the safety margin; the selection was covered.");
+                else if (raster.approximate)
+                    scan.notice += u' ' + tr("The raster size differs from the reported area. Physical coverage is approximate.");
+                if (scan.selection.isValid() && !ScanGeometry::covers(coverage, scan.planned))
+                    scan.notice += u' ' + tr("The delivered raster reduced the requested safety margin.");
             }
         }
         restoreAreaOptions();

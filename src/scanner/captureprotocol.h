@@ -46,6 +46,7 @@ struct Coordinate
 {
     Unit unit;
     double value;
+    bool operator==(const Coordinate &) const = default;
 };
 
 struct Geometry
@@ -54,6 +55,13 @@ struct Geometry
     std::optional<double> yDpi;
     // Left, top, right, bottom.
     std::array<std::optional<Coordinate>, 4> edges;
+    bool operator==(const Geometry &) const = default;
+};
+
+struct RasterEstimate
+{
+    int width;
+    int height; // -1 when the backend cannot estimate the height.
 };
 
 struct Frame
@@ -76,6 +84,8 @@ struct Image
     Geometry geometry;
     std::vector<Frame> frames;
     qint64 bytes = 0;
+    std::optional<RasterEstimate> estimate = {};
+    std::optional<Geometry> startedGeometry = {};
 };
 
 ByteOrder byteOrder(int depth);

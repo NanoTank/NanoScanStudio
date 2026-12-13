@@ -73,8 +73,8 @@ local scanner configuration. The German catalog and window icon are
 embedded in the GUI executable.
 
 ```bash
-cmake --install build --prefix "$PWD/build-image-view-3.2-acceptance"
-./build-image-view-3.2-acceptance/bin/nanoscanstudio
+cmake --install build --prefix "$PWD/build-image-view-3.2-correction-acceptance"
+./build-image-view-3.2-correction-acceptance/bin/nanoscanstudio
 ```
 
 ## Verification

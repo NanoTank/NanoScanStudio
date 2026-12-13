@@ -8,8 +8,8 @@ the backend exposes independent axis controls, the preview can use
 separate X and Y settings.
 
 Select **Preview** to acquire the available flatbed surface. The GUI
-activates Scan Preview after the capture and option restoration have
-been validated. Preview never replaces the scan result. Both captures
+activates Scan Preview after image validation and the option restoration
+attempt. Preview never replaces the scan result. Both captures
 use the existing worker, native samples and private job store. Preview
 uses normal acquisition mode and applies no automatic tone correction
 or sharpening. Manually selected backend image settings still apply.
@@ -36,6 +36,9 @@ or sharpening. Manually selected backend image settings still apply.
 
 The millimeter rulers track the image origin, scale and viewport.
 They use the validated raster and both reported axis resolutions.
+The zoom field displays up to two decimals and the area fields display
+two decimals. The underlying coordinates and view state retain their
+precision when the controls are refreshed or confirmed without an edit.
 The selection itself stays in millimeters as the view changes. Old
 previews remain visible as references when the device, source or
 physical mapping changes. Their rulers and interactive overlay are
@@ -60,20 +63,49 @@ the selection itself would be clipped, the program tries the declared
 full area and asks before scanning it if it covers the selection.
 Otherwise the user must adjust or clear the selection. Resolution
 changes that would affect a requested capture are reported. The
-validated raster is checked against the read-back and available DPI.
-A preview with a questionable mapping is marked and shown without
-physical rulers or graphical selection. A selected final capture
-requires a usable mapping before replacing the result.
+worker keeps the best-effort raster estimate before start, the final
+frame parameters after start, and the dimensions derived from the
+validated bytes. It also tries to read the geometry and resolution
+during acquisition. The accepted millimeter rectangle and the raster
+remain separate in the metadata.
+[SANE raster parameters](https://sane-project.gitlab.io/standard/api.html#sane-get-parameters)
 
-The program holds the previously displayed main settings while an
-area capture is running. It refreshes after relevant writes and
-before acquisition, then reads the actual options again before
-restoring changes. Restoration checks a fresh snapshot and uses
-readable values. SANE does not expose a generic getter for the
-automatic-selection state behind an option value. A rejected restore
-or lost connection is reported and the settings panel uses the
-actual snapshot if available. A failed preview, including restoration
-failure, keeps the previous preview and selection.
+A smaller delivered raster can support a **nominal** mapping when
+the backend reports the same millimeter coordinates and axis
+resolutions before and after start, and the estimates support a
+reduction. A wider scan line is supported when the estimate matches
+the reported geometry and the started width fits the next small
+binary alignment block. Extra columns never count toward coverage
+outside the accepted rectangle. The rulers use the accepted near
+edges and the delivered pixel count at the reported sample pitch. The interface labels the
+physical coverage as approximate. The preview has no physical editors
+if these facts do not support a mapping. The scan action then offers
+a full flatbed capture with an explicit time and data warning.
+
+A selected final capture checks the intersection of the reported
+area and the raster-derived area against the selection and its
+margin. A possible loss of the selected area keeps the previous
+result. A shortfall restricted to the margin is reported when
+publishing the result. Coverage checks assume the reported origin and
+DPI and do not measure where the optical scan starts on the platen.
+
+The program refreshes options after writes and records which options
+were requested and which readable values changed indirectly. It reads
+the options after capture and restores affected values using the
+fresh descriptors. Source and mode dependencies are handled before
+geometry, and expanding edges precede contractions. Fixed-point range
+values that fall within half a declared step and resolve to the same
+reachable grid point are equivalent. DPI values still require exact
+read-back. SANE does not expose a generic getter for the automatic
+state behind an option value.
+[SANE option read-back](https://sane-project.gitlab.io/standard/api.html#sane-control-option)
+
+Real restoration failures list the affected options or the unavailable
+scanner state. The settings panel shows the actual read-back. A
+validated preview is published even when restoration fails. A new
+preview or reconnection is required for physical area editing after
+an unresolved restoration. An acquisition failure preserves the
+previous preview and selection.
 
 ## Verification
 
@@ -90,22 +122,55 @@ ctest --test-dir build -R '^(gui\.|scanner\.capture$)' --output-on-failure
 QT_QPA_PLATFORM=offscreen QT_SCALE_FACTOR=1.5 ./build/tests/gui/test-image-view physicalProjection nativePixels
 ```
 
-For the opt-in physical test, set `NANOSCAN_PHYSICAL_DEVICE` privately
-to a known local flatbed identifier and run the test below. It captures
-a full preview and a small interior rectangle, and verifies reported
-coverage against the delivered raster. A measured target is needed
-to verify the physical origin and extent independently of the driver.
+For the opt-in native flatbed test, set `NANOSCAN_PHYSICAL_DEVICE`
+privately to a known local native SANE device. The test selects 1200
+dpi for the main scan, takes the 100-dpi preview, draws a small
+interior selection, scans it and checks the actual DPI and option
+read-back.
 
 ```bash
 QT_QPA_PLATFORM=offscreen NANOSCAN_GUI_PHYSICAL=1 ./build/tests/gui/test-scanner-window physicalPreviewArea
 ```
 
-On the available network flatbed, the eSCL path passed the full
-preview and interior-area capture, including preview and selection
-retention. The alternate driver returned a raster substantially
-smaller than the reported area and did not restore all the original
-settings. That path surfaced the restoration warning and kept the
-previous preview. Absolute physical coverage with a measured target
+### Native Brother backend findings
+
+The [phase 0 descriptor comparison](feasibility/SCANNER-GEOMETRY.md#real-backend-descriptor-comparison)
+recorded the native driver's declared maximum of approximately
+211.90 × 355.60 mm. At 100 dpi the accepted full request was
+211.88 × 355.57 mm. Those options stayed the same during acquisition.
+
+| Request | Estimated before start | Frame after start and delivered |
+| --- | ---: | ---: |
+| Full at 100 dpi | 825 × 1391 px | 816 × 1145 px |
+| Interior at 100 dpi, near (12.30, 18.70) mm | 106 × 101 px | 96 × 101 px |
+| Same interior at 1200 dpi | 1281 × 1209 px | 1280 × 1209 px |
+| Second interior at 1200 dpi, near (64.49, 73.19) mm | 1280 × 1209 px | 1280 × 1209 px |
+| Graphical selection with margin at 1200 dpi | 1380 × 1309 px | 1392 × 1309 px |
+
+The two reference rectangles spanned about 27.10 × 25.60 mm. The reported
+edges stayed fixed across resolution changes at the same position.
+The delivered widths in these cases were multiples of 16. The
+firmware's alignment rule and physical origin were not verified. The
+graphical test showed that line alignment can increase the delivered
+width as well as decrease it. The extra pixels in that test were
+excluded from the coverage decision. The
+full-height discrepancy appears once the backend starts the scan and
+is far larger than raster rounding. The delivered full preview's
+nominal extent is 207.26 × 290.83 mm at the reported 100 dpi. These
+observations support using the delivered raster at the reported pitch
+and show why the descriptor maximum cannot establish the optical
+flatbed size.
+
+On a fresh native session, the default `br-x` and `br-y` values
+read back as approximately 211.9000 and 355.6000 mm. Writing them
+returned 211.8806 and 355.5674 mm with the SANE inexact flag. Both
+pairs denote the same reachable point on the respective descriptor
+grid. The original implementation compared raw fixed-point words
+and then rejected the preview. Exact recovery of the original
+off-grid defaults was not offered by the backend.
+
+The corrected workflow was verified with the native driver at 100
+and 1200 dpi. Absolute physical coverage with a measured target
 remains open for personal acceptance.
 
 The [Release acceptance build](MAIN-WINDOW.md#build-and-run) contains

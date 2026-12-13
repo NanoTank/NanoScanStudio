@@ -31,12 +31,20 @@ qint64 resolutionWord(const WordOption &control, double dpi);
 QList<WordOption> resolutionControls(const QJsonObject &snapshot);
 Capture::Geometry reported(const QJsonObject &snapshot);
 QRectF millimeters(const Capture::Geometry &geometry);
-QRectF mappedRaster(const Capture::Image &image);
+struct RasterMapping
+{
+    QRectF area;
+    bool approximate = false;
+};
+RasterMapping mapRaster(const Capture::Image &image);
+bool geometryChangedDuringCapture(const Capture::Image &image);
 QRectF bounds(const QJsonObject &snapshot);
 QRectF expanded(QRectF selection, double margin);
 bool covers(QRectF outer, QRectF inner);
 bool flatbed(const QJsonObject &snapshot);
-QJsonObject coordinateContext(const QJsonObject &snapshot);
+bool sameCoordinateContext(const QJsonObject &before, const QJsonObject &after);
+bool sameOption(const QJsonObject &before, const QJsonObject &after);
+bool equivalentValue(const QJsonObject &before, const QJsonObject &after);
 
 struct EdgeChange
 {

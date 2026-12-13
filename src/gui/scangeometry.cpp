@@ -176,20 +176,66 @@ QRectF millimeters(const Capture::Geometry &geometry)
     return rectangle(edges);
 }
 
-QRectF mappedRaster(const Capture::Image &image)
+bool geometryChangedDuringCapture(const Capture::Image &image)
+{
+    if (!image.startedGeometry)
+        return false;
+    const auto &before = image.geometry;
+    const auto &after = *image.startedGeometry;
+    if ((after.xDpi && before.xDpi != after.xDpi) || (after.yDpi && before.yDpi != after.yDpi))
+        return true;
+    for (size_t i = 0; i < before.edges.size(); ++i)
+        if (after.edges[i] && before.edges[i] != after.edges[i])
+            return true;
+    return false;
+}
+
+RasterMapping mapRaster(const Capture::Image &image)
 {
     const auto &geometry = image.geometry;
     const auto area = millimeters(geometry);
-    if (!area.isValid() || !geometry.xDpi || !geometry.yDpi || image.frames.empty())
+    if (!area.isValid() || !geometry.xDpi || !geometry.yDpi || image.frames.empty()
+        || geometryChangedDuringCapture(image))
         return {};
     const auto &frame = image.frames.front();
-    const auto width = area.width() * *geometry.xDpi / MmPerInch;
-    const auto height = area.height() * *geometry.yDpi / MmPerInch;
-    // Allow ordinary edge/line rounding, while rejecting a materially
-    // different field of view or a pixel coordinate unit at a different scale.
-    if (std::abs(width - frame.width) > 2 || std::abs(height - frame.height()) > 2)
-        return {};
-    return area;
+    const double pitchX = MmPerInch / *geometry.xDpi;
+    const double pitchY = MmPerInch / *geometry.yDpi;
+    const double expectedX = area.width() / pitchX;
+    const double expectedY = area.height() / pitchY;
+    constexpr double RoundingPixels = 2;
+    const bool approximate = std::abs(expectedX - frame.width) > RoundingPixels
+        || std::abs(expectedY - frame.height()) > RoundingPixels;
+    if (approximate) {
+        // With a discrepancy, require independent pre-start size and active
+        // option read-back. Pixel units may use a different backend grid.
+        if (geometry.edges[0]->unit != Capture::Unit::Millimeters || image.startedGeometry != image.geometry
+            || !image.estimate || image.estimate->height <= 0)
+            return {};
+
+        const auto [width, height] = *image.estimate;
+        const auto supportsShorterRaster = [](double expected, qint64 estimated, qint64 delivered) {
+            return estimated <= expected + RoundingPixels && delivered <= expected + RoundingPixels
+                && delivered <= estimated + RoundingPixels;
+        };
+        // Some backends align scan-line widths after estimating the unaligned
+        // raster. An extension counts only when the estimate matches the
+        // geometry and the active width is the next small binary block.
+        const auto alignedWidth = [&] {
+            if (frame.width <= expectedX + RoundingPixels || std::abs(width - expectedX) > RoundingPixels)
+                return false;
+            for (int block = 4; block <= 64 && width >= 2 * block; block *= 2)
+                if (frame.width > width && frame.width % block == 0 && frame.width - width < block)
+                    return true;
+            return false;
+        };
+        const bool validWidth = std::abs(expectedX - frame.width) <= RoundingPixels
+            || supportsShorterRaster(expectedX, width, frame.width) || alignedWidth();
+        const bool validHeight = std::abs(expectedY - frame.height()) <= RoundingPixels
+            || supportsShorterRaster(expectedY, height, frame.height());
+        if (!validWidth || !validHeight)
+            return {};
+    }
+    return {QRectF(area.topLeft(), QSizeF(frame.width * pitchX, frame.height() * pitchY)), approximate};
 }
 
 QRectF bounds(const QJsonObject &snapshot)
@@ -231,6 +277,36 @@ bool flatbed(const QJsonObject &snapshot)
         || value.contains("document table"_L1, Qt::CaseInsensitive);
 }
 
+bool sameOption(const QJsonObject &before, const QJsonObject &after)
+{
+    if (before.isEmpty() || after.isEmpty())
+        return false;
+    for (const auto key : {"name"_L1, "type"_L1, "unit"_L1, "size"_L1})
+        if (before.value(key) != after.value(key))
+            return false;
+    return true;
+}
+
+bool equivalentValue(const QJsonObject &before, const QJsonObject &after)
+{
+    if (!sameOption(before, after))
+        return false;
+    if (before.value("value"_L1) == after.value("value"_L1))
+        return true;
+    const WordOption original{before};
+    const WordOption actual{after};
+    if (!original.valid() || !actual.writable() || actual.scale() == 1 || actual.unit() == "dpi"_L1)
+        return false;
+    const auto domain = after.value("constraint"_L1).toObject();
+    const auto quantum = domain.value("quant"_L1).toInteger();
+    return domain.value("kind"_L1).toString() == "range"_L1 && quantum > 0
+        && before.value("constraint"_L1) == after.value("constraint"_L1)
+        && std::abs(original.value() - actual.value()) <= quantum / 2
+        && actual.snap(original.value()) == actual.snap(actual.value());
+}
+
+namespace {
+
 QJsonObject coordinateContext(const QJsonObject &snapshot)
 {
     QJsonObject result;
@@ -239,7 +315,7 @@ QJsonObject coordinateContext(const QJsonObject &snapshot)
         if (record.isEmpty())
             return;
         QJsonObject field;
-        for (const auto key : {"value"_L1, "type"_L1, "unit"_L1, "active"_L1, "writable"_L1}) {
+        for (const auto key : {"name"_L1, "value"_L1, "type"_L1, "size"_L1, "unit"_L1, "active"_L1, "writable"_L1}) {
             if (record.contains(key))
                 field.insert(key, record.value(key));
         }
@@ -261,6 +337,27 @@ QJsonObject coordinateContext(const QJsonObject &snapshot)
         for (const auto *name : ResolutionNames)
             add(QLatin1StringView(name), false);
     return result;
+}
+
+} // namespace
+
+bool sameCoordinateContext(const QJsonObject &before, const QJsonObject &after)
+{
+    const auto left = coordinateContext(before);
+    const auto right = coordinateContext(after);
+    if (left.keys() != right.keys())
+        return false;
+    for (const auto &name : left.keys()) {
+        auto oldField = left.value(name).toObject();
+        auto newField = right.value(name).toObject();
+        if (!equivalentValue(oldField, newField))
+            return false;
+        oldField.remove("value"_L1);
+        newField.remove("value"_L1);
+        if (oldField != newField)
+            return false;
+    }
+    return true;
 }
 
 std::optional<EdgeChange> nextEdge(const QJsonObject &snapshot, QRectF area, const QSet<QString> &blocked)

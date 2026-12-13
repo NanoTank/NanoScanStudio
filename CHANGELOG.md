@@ -34,6 +34,9 @@
   in phase 3.2.
 - Verification and restoration of temporary scanner settings, with
   outward geometry rounding and bounded area averaging for reduced views.
+- Corrected native flatbed preview geometry and option restoration when
+  the delivered raster is smaller than the reported area. The native
+  Brother path was checked with a 100-dpi preview and a 1200-dpi area scan.
 
 Phase 0.1 delivers documentation and repository configuration. Application
 development follows the [roadmap](docs/ROADMAP.md).

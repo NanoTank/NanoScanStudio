@@ -292,9 +292,9 @@ MainWindow::MainWindow(QWidget *parent, ScannerController::Options options)
     applyMargin();
     connect(m_marginEnabled, &QCheckBox::toggled, this, applyMargin);
     connect(m_margin, &QDoubleSpinBox::valueChanged, this, applyMargin);
-    connect(&m_scanners, &ScannerSession::previewReady, this, [this](const auto &page) {
+    connect(&m_scanners, &ScannerSession::previewReady, this, [this](const auto &page, bool restored) {
         if (!m_closeApproved) {
-            m_previewView->setPage(page);
+            m_previewView->setPage(page, !restored);
             m_views->setCurrentWidget(m_previewView);
             updateScannerUi();
         }
@@ -429,8 +429,16 @@ QWidget *MainWindow::createScanBar()
     m_scan->setObjectName(u"startScan"_s);
     captureRow->addWidget(m_scan);
     connect(m_scan, &QPushButton::clicked, this, [this] {
-        if (m_previewView->selectionCurrent())
+        if (m_previewView->hasUnmappedPreview()) {
+            confirm(tr("Scan the whole flatbed?"),
+                    tr("Physical selection is unavailable. Scanning the whole flatbed at the main resolution may take longer and produce much more data."),
+                    tr("Scan whole flatbed"), [this](bool accepted) {
+                        if (accepted)
+                            m_scanners.scanFullFlatbed();
+                    });
+        } else if (m_previewView->selectionCurrent()) {
             m_scanners.scan(m_previewView->selection(), m_marginEnabled->isChecked() ? m_margin->value() : 0);
+        }
     });
     m_cancel = scanButton(tr("Cancel"), u"process-stop"_s, tr("Cancel the active scan."), QStyle::SP_MediaStop, capture);
     m_cancel->setObjectName(u"cancelScan"_s);
@@ -478,7 +486,15 @@ void MainWindow::updateScannerUi()
 {
     m_picker->setEnabled(m_scanners.available() && !m_scanners.known().isEmpty());
     m_connection->setText(m_scanners.connectionText());
-    m_scan->setEnabled(m_scanners.canScan() && m_previewView->selectionCurrent() && !m_confirmation);
+    const bool canScan = m_scanners.canScan() && !m_confirmation;
+    const bool selectedArea = m_previewView->selection().isValid();
+    const bool physicalBlocked = selectedArea && m_scanners.areaOptionsUncertain();
+    const bool wholeFlatbed = m_previewView->hasUnmappedPreview();
+    m_scan->setEnabled(canScan && (wholeFlatbed ? m_scanners.canPreview()
+                                               : m_previewView->selectionCurrent() && !physicalBlocked));
+    m_scan->setToolTip(wholeFlatbed ? tr("Scan the whole flatbed at the main resolution.")
+        : physicalBlocked ? tr("Reconnect or make a new preview before scanning the selection.")
+        : tr("Acquire a scan with the current settings."));
     m_preview->setEnabled(m_scanners.canPreview() && !m_confirmation);
     m_preview->setToolTip(m_scanners.canScan() && !m_scanners.canPreview()
         ? tr("Preview requires a flatbed source with a readable full scan area.")
@@ -488,7 +504,7 @@ void MainWindow::updateScannerUi()
     const bool canChangeMargin = !m_scanners.isCapturing() && !m_confirmation && !m_closeApproved;
     m_marginEnabled->setEnabled(canChangeMargin);
     m_margin->setEnabled(canChangeMargin && m_marginEnabled->isChecked());
-    m_previewView->setAreaEditable(m_scanners.canScan() && !m_confirmation);
+    m_previewView->setAreaEditable(canScan && !m_scanners.areaOptionsUncertain(), canScan);
     m_cancel->setEnabled(m_scanners.canCancel());
     m_discard->setEnabled(m_resultView->page() && !m_scanners.isCapturing() && !m_confirmation && !m_closeApproved);
     m_scanStatus->setText(m_scanners.status());
@@ -506,16 +522,15 @@ void MainWindow::updateScannerUi()
 void MainWindow::updateAreaContext()
 {
     const auto &snapshot = m_scanners.snapshot();
-    const auto context = ScanGeometry::coordinateContext(snapshot);
     const auto session = m_scanners.sessionId();
     const auto device = m_scanners.selected();
     const bool deviceChanged = m_previewDevice != device;
-    const bool changed = deviceChanged || m_areaSession != session || m_areaContext != context;
+    const bool changed = deviceChanged || m_areaSession != session || !ScanGeometry::sameCoordinateContext(m_areaContext, snapshot);
     if (deviceChanged)
         m_previewPreferences.clear();
     m_previewDevice = device;
     m_areaSession = session;
-    m_areaContext = context;
+    m_areaContext = snapshot;
     m_previewView->setAreaContext(ScanGeometry::bounds(snapshot), changed);
     rebuildPreviewResolutions();
     updateScannerUi();

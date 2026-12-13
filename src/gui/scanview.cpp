@@ -127,7 +127,7 @@ protected:
         const double estimate = std::max(64, fontMetrics().horizontalAdvance(u"−000.00"_s) + 10) / scale;
         const double base = std::pow(10.0, std::floor(std::log10(estimate)));
         const double ratio = estimate / base;
-        const double major = base * (ratio <= 1 ? 1 : ratio <= 2 ? 2 : ratio <= 5 ? 5 : 10);
+        const double major = std::max(0.01, base * (ratio <= 1 ? 1 : ratio <= 2 ? 2 : ratio <= 5 ? 5 : 10));
         const double step = major / 5;
         if (!(step > 0) || !std::isfinite(step))
             return;
@@ -142,7 +142,6 @@ protected:
         painter.setClipRect(QRectF(from, 0, to - from, thickness));
         painter.drawLine(QPointF(from, thickness - 1), QPointF(to, thickness - 1));
         const double firstIndex = std::ceil((start + (from - origin) / scale) / step);
-        const int decimals = std::clamp(int(std::ceil(-std::log10(major))), 0, 8);
         for (int i = 0; i < 1 + (to - from) / (step * scale); ++i) {
             const double index = firstIndex + i;
             const double value = index * step;
@@ -150,7 +149,7 @@ protected:
             const bool labelled = std::fmod(index, 5) == 0;
             painter.drawLine(QPointF(position, thickness - 1), QPointF(position, thickness - (labelled ? 7 : 4)));
             if (labelled)
-                painter.drawText(QPointF(position + 3, fontMetrics().ascent()), locale().toString(value, 'f', decimals));
+                painter.drawText(QPointF(position + 3, fontMetrics().ascent()), locale().toString(value, 'f', 2));
         }
     }
 
@@ -159,22 +158,7 @@ private:
     Qt::Orientation m_orientation;
 };
 
-class AreaMillimeters final : public QDoubleSpinBox
-{
-public:
-    using QDoubleSpinBox::QDoubleSpinBox;
-
-    QSize minimumSizeHint() const override
-    {
-        auto size = QDoubleSpinBox::minimumSizeHint();
-        size.setWidth(fontMetrics().horizontalAdvance(u"000.0000 mm"_s) + 32);
-        return size;
-    }
-
-    QSize sizeHint() const override { return minimumSizeHint(); }
-};
-
-class ZoomPercent final : public QDoubleSpinBox
+class DisplaySpinBox : public QDoubleSpinBox
 {
 public:
     using QDoubleSpinBox::QDoubleSpinBox;
@@ -182,7 +166,48 @@ public:
 protected:
     QString textFromValue(double value) const override
     {
-        auto text = QDoubleSpinBox::textFromValue(value);
+        auto format = locale();
+        if (!isGroupSeparatorShown())
+            format.setNumberOptions(format.numberOptions() | QLocale::OmitGroupSeparator);
+        return format.toString(value, 'f', 2);
+    }
+
+    double valueFromText(const QString &text) const override
+    {
+        auto entered = text.trimmed();
+        if (!prefix().isEmpty() && entered.startsWith(prefix()))
+            entered.remove(0, prefix().size());
+        if (!suffix().isEmpty() && entered.endsWith(suffix()))
+            entered.chop(suffix().size());
+        // Accepting an untouched formatted value must not round the model.
+        return entered.trimmed() == textFromValue(value()) ? value() : QDoubleSpinBox::valueFromText(text);
+    }
+};
+
+class AreaMillimeters final : public DisplaySpinBox
+{
+public:
+    using DisplaySpinBox::DisplaySpinBox;
+
+    QSize minimumSizeHint() const override
+    {
+        auto size = DisplaySpinBox::minimumSizeHint();
+        size.setWidth(fontMetrics().horizontalAdvance(u"000.00 mm"_s) + 32);
+        return size;
+    }
+
+    QSize sizeHint() const override { return minimumSizeHint(); }
+};
+
+class ZoomPercent final : public DisplaySpinBox
+{
+public:
+    using DisplaySpinBox::DisplaySpinBox;
+
+protected:
+    QString textFromValue(double value) const override
+    {
+        auto text = DisplaySpinBox::textFromValue(value);
         const auto point = locale().decimalPoint();
         const auto zero = locale().zeroDigit();
         if (text.contains(point)) {
@@ -304,13 +329,16 @@ const Capture::PageRef &ScanView::page() const
     return m_image->page();
 }
 
-void ScanView::setPage(Capture::PageRef page)
+void ScanView::setPage(Capture::PageRef page, bool keepStaleSelection)
 {
     const bool ready = bool(page);
     if (m_areaNotice) {
-        m_raster = page ? ScanGeometry::mappedRaster(page->image()) : QRectF{};
+        const auto mapping = page ? ScanGeometry::mapRaster(page->image()) : ScanGeometry::RasterMapping{};
+        m_raster = mapping.area;
+        m_previewApproximate = mapping.approximate;
+        m_previewAccepted = page ? ScanGeometry::millimeters(page->image().geometry) : QRectF{};
         m_previewCurrent = ready;
-        if (!m_selectionCurrent)
+        if (!m_selectionCurrent && !keepStaleSelection)
             clearSelection();
     }
     m_image->setPage(std::move(page));
@@ -339,9 +367,13 @@ void ScanView::setPage(Capture::PageRef page)
         details.append(tr("Vertical resolution: %L1 dpi").arg(*image.geometry.yDpi));
     const auto area = ScanGeometry::millimeters(image.geometry);
     if (area.isValid())
-        details.append(tr("Scanner area %L1, %L2 · %L3 × %L4 mm")
+        details.append(tr("Reported scanner area %L1, %L2 · %L3 × %L4 mm")
                            .arg(area.x(), 0, 'f', 2).arg(area.y(), 0, 'f', 2)
                            .arg(area.width(), 0, 'f', 2).arg(area.height(), 0, 'f', 2));
+    const auto mapping = ScanGeometry::mapRaster(image);
+    if (mapping.approximate)
+        details.append(tr("Nominal raster extent %L1 × %L2 mm")
+                        .arg(mapping.area.width(), 0, 'f', 2).arg(mapping.area.height(), 0, 'f', 2));
     m_metadata->setText(details.join(u"  ·  "_s));
 }
 
@@ -359,7 +391,7 @@ QWidget *ScanView::createAreaFields()
         field->setObjectName(ids[i]);
         field->setAccessibleName(tr("%1 in millimeters").arg(labels[i]));
         field->setSuffix(tr(" mm"));
-        field->setDecimals(4);
+        field->setDecimals(12);
         field->setSingleStep(0.1);
         field->setKeyboardTracking(false);
         field->setEnabled(false);
@@ -387,11 +419,12 @@ void ScanView::setAreaContext(QRectF bounds, bool changed)
     updateArea();
 }
 
-void ScanView::setAreaEditable(bool editable)
+void ScanView::setAreaEditable(bool editable, bool canClear)
 {
-    if (m_areaEditable == editable)
+    if (m_areaEditable == editable && m_canClear == canClear)
         return;
     m_areaEditable = editable;
+    m_canClear = canClear;
     updateArea();
 }
 
@@ -414,25 +447,34 @@ void ScanView::setSelection(QRectF selection)
     emit areaChanged();
 }
 
+QRectF ScanView::selectionBounds() const
+{
+    if (!page())
+        return m_bounds;
+    return m_previewCurrent ? m_bounds.intersected(m_raster).intersected(m_previewAccepted) : QRectF{};
+}
+
 void ScanView::editField(size_t field, double value)
 {
-    if (!m_areaEditable || !m_bounds.isValid() || !m_selectionCurrent)
+    const auto limits = selectionBounds();
+    if (!m_areaEditable || !limits.isValid() || !m_selectionCurrent
+        || (m_selection.isValid() && !ScanGeometry::covers(limits, m_selection)))
         return;
-    auto area = m_selection.isValid() ? m_selection : m_bounds;
-    const double minWidth = std::min(0.01, m_bounds.width());
-    const double minHeight = std::min(0.01, m_bounds.height());
+    auto area = m_selection.isValid() ? m_selection : limits;
+    const double minWidth = std::min(0.01, limits.width());
+    const double minHeight = std::min(0.01, limits.height());
     switch (field) {
     case 0:
-        area.moveLeft(std::max(m_bounds.left(), std::min(value, m_bounds.right() - area.width())));
+        area.moveLeft(std::max(limits.left(), std::min(value, limits.right() - area.width())));
         break;
     case 1:
-        area.moveTop(std::max(m_bounds.top(), std::min(value, m_bounds.bottom() - area.height())));
+        area.moveTop(std::max(limits.top(), std::min(value, limits.bottom() - area.height())));
         break;
     case 2:
-        area.setWidth(std::clamp(value, minWidth, m_bounds.right() - area.left()));
+        area.setWidth(std::clamp(value, minWidth, std::max(minWidth, limits.right() - area.left())));
         break;
     case 3:
-        area.setHeight(std::clamp(value, minHeight, m_bounds.bottom() - area.top()));
+        area.setHeight(std::clamp(value, minHeight, std::max(minHeight, limits.bottom() - area.top())));
         break;
     }
     setSelection(area);
@@ -441,17 +483,18 @@ void ScanView::editField(size_t field, double value)
 void ScanView::updateArea()
 {
     const auto raster = m_previewCurrent ? m_raster : QRectF{};
-    const auto limits = raster.intersected(m_bounds);
+    const auto limits = selectionBounds();
     const auto selection = m_selectionCurrent ? m_selection : QRectF{};
     m_image->setPhysicalArea(raster, limits, m_areaEditable && m_selectionCurrent
                             && (!selection.isValid() || ScanGeometry::covers(limits, selection)));
     m_image->setSelection(selection, m_margin);
     m_pan->setEnabled(bool(page()));
-    m_clear->setEnabled(m_areaEditable && m_selection.isValid());
+    m_clear->setEnabled(m_canClear && m_selection.isValid());
 
-    const auto area = m_selection.isValid() ? m_selection : m_bounds;
+    const auto area = m_selection.isValid() ? m_selection : limits;
     const std::array values{area.x(), area.y(), area.width(), area.height()};
-    const bool enabled = m_areaEditable && m_bounds.isValid() && m_selectionCurrent;
+    const bool enabled = m_areaEditable && limits.isValid() && m_selectionCurrent
+        && (!selection.isValid() || ScanGeometry::covers(limits, selection));
     for (size_t i = 0; i < values.size(); ++i) {
         auto *field = m_fields[i];
         const QSignalBlocker block(field);
@@ -464,11 +507,16 @@ void ScanView::updateArea()
         notice = tr("Scanner geometry changed. Clear the old area or make a new preview.");
     else if (page() && !m_previewCurrent)
         notice = tr("This preview belongs to previous scanner settings. Make a new preview for physical selection.");
-    else if (page() && !raster.isValid())
-        notice = tr("The preview has no reliable physical scale.");
-    else if (selection.isValid() && m_margin > 0
-             && !ScanGeometry::covers(m_bounds, ScanGeometry::expanded(selection, m_margin)))
-        notice = tr("The scanner boundary limits the safety margin.");
+    else if (hasUnmappedPreview())
+        notice = tr("Physical selection is unavailable for this preview. You can scan the whole flatbed.");
+    else if (m_previewCurrent && m_previewApproximate)
+        notice = tr("Rulers use the reported origin and DPI with the delivered raster. Physical coverage is approximate.");
+    if (selection.isValid() && limits.isValid() && m_margin > 0
+        && !ScanGeometry::covers(limits, ScanGeometry::expanded(selection, m_margin))) {
+        if (!notice.isEmpty())
+            notice += u' ';
+        notice += tr("The scanner boundary limits the safety margin.");
+    }
     m_areaNotice->setText(notice);
     m_areaNotice->setVisible(!notice.isEmpty());
 }

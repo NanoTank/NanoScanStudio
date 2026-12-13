@@ -257,6 +257,26 @@
         <source>Resolution for the preview scan.</source>
         <translation>Auflösung für den Vorschauscan.</translation>
     </message>
+    <message>
+        <source>Scan the whole flatbed?</source>
+        <translation>Gesamtes Flachbett scannen?</translation>
+    </message>
+    <message>
+        <source>Physical selection is unavailable. Scanning the whole flatbed at the main resolution may take longer and produce much more data.</source>
+        <translation>Die physische Bereichsauswahl ist nicht verfügbar. Ein Scan des gesamten Flachbetts mit der Hauptauflösung kann länger dauern und deutlich mehr Daten erzeugen.</translation>
+    </message>
+    <message>
+        <source>Scan whole flatbed</source>
+        <translation>Gesamtes Flachbett scannen</translation>
+    </message>
+    <message>
+        <source>Scan the whole flatbed at the main resolution.</source>
+        <translation>Das gesamte Flachbett mit der Hauptauflösung scannen.</translation>
+    </message>
+    <message>
+        <source>Reconnect or make a new preview before scanning the selection.</source>
+        <translation>Verbinde den Scanner erneut oder erstelle vor dem Bereichsscan eine neue Vorschau.</translation>
+    </message>
 </context>
 <context>
     <name>NanoScanStudio::ScanView</name>
@@ -466,10 +486,6 @@
         <translation>Mit der linken Maustaste auswählen oder die Größe ändern. Mit der mittleren Maustaste verschieben und mit dem Mausrad zoomen. Pfeiltasten verschieben die Auswahl um 0,1 mm, mit Umschalt um 1 mm. Strg+Pfeiltasten scrollen.</translation>
     </message>
     <message>
-        <source>Scanner area %L1, %L2 · %L3 × %L4 mm</source>
-        <translation>Scannerbereich %L1, %L2 · %L3 × %L4 mm</translation>
-    </message>
-    <message>
         <source>X</source>
         <translation>X</translation>
     </message>
@@ -502,10 +518,6 @@
         <translation>Diese Vorschau gehört zu früheren Scannereinstellungen. Erstelle für die grafische Auswahl eine neue Vorschau.</translation>
     </message>
     <message>
-        <source>The preview has no reliable physical scale.</source>
-        <translation>Für die Vorschau fehlt ein verlässlicher physischer Maßstab.</translation>
-    </message>
-    <message>
         <source>The scanner boundary limits the safety margin.</source>
         <translation>Die Scannergrenze begrenzt den Sicherheitsrand.</translation>
     </message>
@@ -532,6 +544,22 @@
     <message>
         <source>Vertical ruler in millimeters</source>
         <translation>Vertikales Lineal in Millimetern</translation>
+    </message>
+    <message>
+        <source>Reported scanner area %L1, %L2 · %L3 × %L4 mm</source>
+        <translation>Gemeldeter Scannerbereich %L1, %L2 · %L3 × %L4 mm</translation>
+    </message>
+    <message>
+        <source>Nominal raster extent %L1 × %L2 mm</source>
+        <translation>Nominelle Rasterfläche %L1 × %L2 mm</translation>
+    </message>
+    <message>
+        <source>Physical selection is unavailable for this preview. You can scan the whole flatbed.</source>
+        <translation>Für diese Vorschau ist keine physische Bereichsauswahl möglich. Du kannst das gesamte Flachbett scannen.</translation>
+    </message>
+    <message>
+        <source>Rulers use the reported origin and DPI with the delivered raster. Physical coverage is approximate.</source>
+        <translation>Die Lineale verwenden den gemeldeten Ursprung und die DPI des gelieferten Rasters. Die physische Abdeckung ist näherungsweise.</translation>
     </message>
 </context>
 <context>
@@ -1459,20 +1487,12 @@
         <translation>Der Scanner meldete bei der Aufnahme eine abweichende Auflösung. Das bisherige Bild bleibt erhalten.</translation>
     </message>
     <message>
-        <source>The delivered scan could not be matched to the requested area. The previous image was kept.</source>
-        <translation>Der gelieferte Scan ließ sich dem gewünschten Bereich nicht zuordnen. Das bisherige Bild bleibt erhalten.</translation>
-    </message>
-    <message>
         <source>Preview complete.</source>
         <translation>Vorschau fertig.</translation>
     </message>
     <message>
         <source>Preview complete. The raster does not provide a reliable physical scale.</source>
         <translation>Vorschau fertig. Aus den Bilddaten lässt sich kein verlässlicher physischer Maßstab ableiten.</translation>
-    </message>
-    <message>
-        <source>The scanner limited the safety margin; the selection was covered.</source>
-        <translation>Der Scanner hat den Sicherheitsrand begrenzt und die gesamte Auswahl abgedeckt.</translation>
     </message>
     <message>
         <source>Checking scan area and resolution…</source>
@@ -1539,20 +1559,40 @@
         <translation>Der Scanbereich hat die Hauptauflösung verändert. Prüfe vor dem Scan die Einstellungen.</translation>
     </message>
     <message>
-        <source>The scanner did not accept its full flatbed area.</source>
-        <translation>Der Scanner hat den vollständigen Flachbettbereich nicht angenommen.</translation>
-    </message>
-    <message>
         <source>The scanner cannot cover the selection. Adjust or clear the area to continue.</source>
         <translation>Der Scanner kann die Auswahl nicht vollständig abdecken. Passe die Auswahl an oder entferne sie.</translation>
     </message>
     <message>
-        <source>The previous preview was kept.</source>
-        <translation>Die bisherige Vorschau bleibt erhalten.</translation>
-    </message>
-    <message>
         <source>Some scanner settings could not be restored. Check the actual values or reconnect.</source>
         <translation>Einige Scannereinstellungen konnten nicht wiederhergestellt werden. Prüfe die ausgelesenen Werte oder verbinde den Scanner erneut.</translation>
+    </message>
+    <message>
+        <source>The delivered raster may cut off the selection. The previous image was kept.</source>
+        <translation>Das gelieferte Raster könnte Teile der Auswahl abschneiden. Das bisherige Bild bleibt erhalten.</translation>
+    </message>
+    <message>
+        <source>The raster size differs from the reported area. Physical coverage is approximate.</source>
+        <translation>Die Rastergröße weicht vom gemeldeten Bereich ab. Die physische Abdeckung ist näherungsweise.</translation>
+    </message>
+    <message>
+        <source>The delivered raster reduced the requested safety margin.</source>
+        <translation>Das gelieferte Raster hat den gewünschten Sicherheitsrand verkleinert.</translation>
+    </message>
+    <message>
+        <source>unavailable</source>
+        <translation>nicht verfügbar</translation>
+    </message>
+    <message>
+        <source>read-back differs</source>
+        <translation>ausgelesener Wert weicht ab</translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>scan geometry or resolution changed</source>
+        <translation>Scanbereich oder Auflösung hat sich geändert</translation>
     </message>
 </context>
 </TS>
