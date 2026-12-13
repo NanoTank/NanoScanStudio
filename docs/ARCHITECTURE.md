@@ -36,6 +36,9 @@ independent of the worker lifecycle once they have a validated page.
 
 ## Worker lifecycle and control protocol
 
+The [phase 1.1 scanner engine](SCANNER-ENGINE.md) implements the
+process lifecycle and initial version 1 command set.
+
 Start the worker on demand and manage it through `QProcess` signals
 on the owning Qt event loop. Track process launch, protocol readiness,
 device open, and capability initialization separately. A job then moves

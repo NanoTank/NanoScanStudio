@@ -31,6 +31,10 @@ Reuse the recorded physical measurements for unchanged hardware
 scenarios. The [phase 0 acceptance record](feasibility/PHASE-0-ACCEPTANCE.md)
 gives the executed checks and their limits.
 
+For phase 1.1, run the [scanner-engine CTest label](SCANNER-ENGINE.md#build-and-test)
+with the production worker and the synthetic peer. Physical scanner
+acceptance starts with later scanner-engine subphases.
+
 ## Planned test coverage
 
 As implementation progresses, consider Qt Test and CTest for fast,

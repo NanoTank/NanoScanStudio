@@ -8,9 +8,10 @@ schnell, zuverlässig und komfortabel machen. Im geplanten Ablauf öffnet der
 Benutzer das Programm, erstellt eine Vorschau, wählt den Scanbereich, scannt,
 begradigt bei Bedarf und speichert das Ergebnis.
 
-**Stand** — Die Machbarkeitsprüfung in Phase 0 ist abgeschlossen. Die
-Architektur steht. Die Roadmap sieht in Phase 1 zuerst die Scanner-Engine
-vor. Die ausführbare Anwendung folgt in späteren Phasen.
+**Stand** — Die Machbarkeitsprüfung ist abgeschlossen. Phase 1.1 liefert
+einen Scanner-Controller ohne Benutzeroberfläche, einen Worker und ein
+versioniertes Steuerprotokoll. Gerätezugriff und grafische Anwendung
+folgen in späteren Phasen.
 
 ## Geplante Funktionen
 

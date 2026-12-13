@@ -7,9 +7,9 @@ aims to make precise photo digitization and everyday document scanning fast,
 reliable, and easy to use. The planned workflow is to open the application,
 preview the original, select the scan area, scan, optionally deskew, and save.
 
-**Status** — Phase 0 feasibility is complete and the architecture is
-defined. The roadmap starts implementation with the scanner engine in
-phase 1. The runnable application follows in later phases.
+**Status** — Feasibility is complete. Phase 1.1 provides a headless
+scanner controller, worker and versioned control protocol. Device
+access and the graphical application follow in later phases.
 
 ## Planned capabilities
 
