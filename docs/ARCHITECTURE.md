@@ -81,3 +81,9 @@ Phase 0.2 recorded direct SANE as the leading candidate based on access to
 native frames, status codes, and session defaults. Both approaches passed
 the tested known-device and 16-bit virtual scenarios. A final choice is due
 in phase 0.6. [Comparison and measurements](feasibility/SANE-VS-KSANECORE.md)
+
+The phase 0.3 probe kept its Qt event loop responsive during a worker
+stall and recovered after forced termination and unexpected exit. It
+favored asynchronous QProcess control over process pipes and private job
+files for large payloads, subject to disk-backed and hardware validation.
+[Process isolation and IPC findings](feasibility/PROCESS-ISOLATION.md)
