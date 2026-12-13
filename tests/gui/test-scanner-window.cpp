@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "mainwindow.h"
+#include "imagecanvas.h"
 #include "scanview.h"
 
 #include <QComboBox>
@@ -13,7 +14,7 @@
 #include <QProgressBar>
 #include <QPushButton>
 #include <QSettings>
-#include <QSpinBox>
+#include <QDoubleSpinBox>
 #include <QTabWidget>
 #include <QTemporaryDir>
 #include <QThreadPool>
@@ -237,6 +238,18 @@ private slots:
                                  && !named<QComboBox>(window, "option-three-pass"_L1)->isEnabled(), WaitMs);
         QCOMPARE(named<QComboBox>(window, "option-mode"_L1)->currentText(), u"Grayscale"_s);
 
+        auto *fixed = named<QLineEdit>(window, "option-fixed"_L1);
+        QVERIFY(fixed);
+        const qint64 word = qRound64(1.234567890625 * 65536);
+        enter(fixed, u"1.234567890625"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(button(window, "startScan"_L1)->isEnabled(), WaitMs);
+        fixed = named<QLineEdit>(window, "option-fixed"_L1);
+        QCOMPARE(fixed->text(), u"1.23457"_s);
+        QCOMPARE(qRound64(fixed->text().toDouble() * 65536), word);
+        enter(fixed, fixed->text());
+        QVERIFY(button(window, "startScan"_L1)->isEnabled());
+        QCOMPARE(named<QLineEdit>(window, "option-fixed"_L1), fixed);
+
         auto *inexact = named<QLineEdit>(window, "option-int-inexact"_L1);
         QVERIFY(inexact);
         enter(inexact, u"40"_s);
@@ -288,7 +301,7 @@ private slots:
         auto *result = resultView(window);
         auto *preview = qobject_cast<ScanView *>(tabs->widget(0));
         QVERIFY(scan && cancel && discard && progress && status && result && preview);
-        auto *previewZoom = named<QSpinBox>(*preview, "zoomPercent"_L1);
+        auto *previewZoom = named<QDoubleSpinBox>(*preview, "zoomPercent"_L1);
         previewZoom->setValue(175);
 
         QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled(), WaitMs);
@@ -297,6 +310,10 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(result->page(), WaitMs);
         const auto first = result->page();
         QCOMPARE(tabs->currentWidget(), result);
+        auto *image = result->findChild<ImageCanvas *>();
+        QVERIFY(image && image->isVisible() && image->page() == first);
+        QVERIFY(image->imageRect().width() <= image->viewport()->width() + 0.001);
+        QVERIFY(image->imageRect().height() <= image->viewport()->height() + 0.001);
         QVERIFY(named<QLabel>(*result, "scanMetadata"_L1)->text().contains("16 bit"_L1));
         QCOMPARE(previewZoom->value(), 175);
         QVERIFY(!preview->page());
@@ -414,6 +431,24 @@ private slots:
             button(window, "manageScanners"_L1)->click();
             const auto *dialog = named<QDialog>(window, "scannerDialog"_L1);
             QCOMPARE(button(*dialog, "searchScanners"_L1)->text(), u"&Suchen"_s);
+        }
+        remember(u"test:0"_s);
+        {
+            MainWindow window(nullptr, options());
+            window.resize(1600, 800);
+            window.show();
+            auto *scan = button(window, "startScan"_L1);
+            QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled(), WaitMs);
+            named<QToolButton>(window, "advancedSettings"_L1)->click();
+            auto *geometry = named<QLineEdit>(window, "option-tl-x"_L1);
+            QVERIFY(geometry);
+            QCOMPARE(geometry->accessibleName(), u"Linke Kante"_s);
+            const auto *backend = named<QLineEdit>(window, "option-int-inexact"_L1);
+            QVERIFY(backend && backend->accessibleName().contains("inexact"_L1, Qt::CaseInsensitive));
+            const auto *status = named<QLabel>(window, "scanStatus"_L1);
+            QTRY_VERIFY(status->width() >= status->fontMetrics().horizontalAdvance(status->text()));
+            window.close();
+            QTRY_VERIFY_WITH_TIMEOUT(!window.isVisible(), WaitMs);
         }
         qApp->removeTranslator(&german);
     }

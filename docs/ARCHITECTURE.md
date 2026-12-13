@@ -51,12 +51,13 @@ image validation.
 ## Preview and result state
 
 Scan Preview and Scan Result own separate read-only `PageRef`
-references, zoom, scroll positions and view parameters. The preview
-owns the physical scan selection and its safety margin. Acquisition
-preserves the preview reference and selection. Use bounded view caches
-and derived tiles or strips to avoid duplicating full-resolution images
-in memory. Corrections and the comparison view share the unchanged
-scan source through its read-only reference.
+references, zoom, scroll positions and view parameters. The shared
+[image canvas](IMAGE-VIEW.md) reads bounded display tiles from those
+references in background tasks. It prioritizes the current viewport
+and discards stale work. The preview owns the physical scan selection
+and its safety margin from phase 3.2 onward. Acquisition preserves the
+preview reference and selection. Corrections and the comparison view
+share the unchanged scan source through its read-only reference.
 
 The application promotes a completed capture to Scan Result only after
 the current attempt validates and any required confirmation for
@@ -282,8 +283,9 @@ probe covers only its recorded scenario.
 | 1.3 hardware follow-up | Confirm the native 16-bit path and delivered scan geometry on a representative physical scanner after agreeing on a targeted check. Virtual and controlled coverage is recorded in the [phase 1.3 verification](SCAN-CAPTURE.md#verification). |
 | 9 | Verify end-to-end memory and disk use under load on an 8 GB system, including page cache and driver allocations. |
 | 1.4 hardware follow-up | Confirm behavior across representative backends, actual device disconnects, uninterruptible kernel operations and independently surviving driver helpers. The [phase 1 acceptance report](PHASE-1-ACCEPTANCE.md) records the virtual, controlled and physical checks. |
-| 2 | Complete the project owner's functional acceptance. The [phase 2 report](PHASE-2-ACCEPTANCE.md) records the approved layout and the scanner, responsiveness and desktop checks. |
-| 3 | Verify physical preview-to-capture alignment and coverage with a measured reflective flatbed fixture at relevant DPI, sources and routes. Validate margin, edge clipping, incomplete read-back and pixel-unit mappings. |
+| 3.1 follow-up | Complete the owner's visual and functional acceptance. See the [image view checks](IMAGE-VIEW.md#verification) for the automated coverage. |
+| 3.2 | Verify physical preview-to-capture alignment and coverage with a measured reflective flatbed fixture at relevant DPI, sources and routes. Validate margin, edge clipping, incomplete read-back and pixel-unit mappings. |
+| 3.3 | Verify image diagnostics and complete phase 3 milestone acceptance. |
 | 4 | Verify native 16-bit preservation through capture-to-export, profile association, known ICC transforms, profile and DPI round trips, unsupported-format reporting, histograms and clipping indicators. Defer IT8 characterization to phase 7 if suitable calibrated references become available. |
 | 5 | Verify optional deskew, retention of corners and precision, unmodified output when disabled, and working-set limits on large scans. |
 | 6 | Check PDF page sizes, resolution, page order, profile/compression behavior and failure cleanup on multiple pages. |

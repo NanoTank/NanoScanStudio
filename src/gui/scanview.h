@@ -6,8 +6,12 @@
 #include <QWidget>
 
 class QLabel;
+class QStackedWidget;
+class QToolButton;
 
 namespace NanoScanStudio {
+
+class ImageCanvas;
 
 class ScanView final : public QWidget
 {
@@ -17,13 +21,14 @@ public:
     enum class Kind { Preview, Result };
 
     explicit ScanView(Kind kind, QWidget *parent = nullptr);
-    const Capture::PageRef &page() const { return m_page; }
+    const Capture::PageRef &page() const;
     void setPage(Capture::PageRef page);
 
 private:
     QWidget *createToolbar(Kind kind);
-    Capture::PageRef m_page;
-    QLabel *m_emptyMessage = nullptr;
+    ImageCanvas *m_image = nullptr;
+    QStackedWidget *m_content = nullptr;
+    QList<QToolButton *> m_zoomButtons;
     QLabel *m_metadata = nullptr;
 };
 

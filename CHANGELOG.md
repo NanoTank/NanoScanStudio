@@ -27,6 +27,8 @@
   for scanner management, dynamic hardware options, scan progress and
   cancellation, and validated result retention and discard.
 - Added the approved application icon to the window and desktop integration.
+- Added fitted and native-pixel scan display, independent zoom and pan,
+  and asynchronous bounded rendering in phase 3.1.
 
 Phase 0.1 delivers documentation and repository configuration. Application
 development follows the [roadmap](docs/ROADMAP.md).

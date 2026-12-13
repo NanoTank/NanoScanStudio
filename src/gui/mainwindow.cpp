@@ -77,6 +77,17 @@ protected:
     QSplitterHandle *createHandle() override { return new KeyboardSplitterHandle(this); }
 };
 
+class ScanStatusLabel final : public QLabel
+{
+public:
+    using QLabel::QLabel;
+
+    QSize sizeHint() const override
+    {
+        return {fontMetrics().horizontalAdvance(text()), fontMetrics().height()};
+    }
+};
+
 class ScanActionBar final : public QWidget
 {
 public:
@@ -100,6 +111,14 @@ public:
     }
 
 protected:
+    bool event(QEvent *event) override
+    {
+        const bool handled = QWidget::event(event);
+        if (event->type() == QEvent::LayoutRequest)
+            updateLayout();
+        return handled;
+    }
+
     void resizeEvent(QResizeEvent *event) override
     {
         QWidget::resizeEvent(event);
@@ -363,11 +382,10 @@ QWidget *MainWindow::createScanBar()
     auto *activity = new QWidget;
     auto *activityRow = new QHBoxLayout(activity);
     activityRow->setContentsMargins(0, 0, 0, 0);
-    m_scanStatus = new QLabel(activity);
+    m_scanStatus = new ScanStatusLabel(activity);
     m_scanStatus->setObjectName(u"scanStatus"_s);
     m_scanStatus->setWordWrap(true);
     m_scanStatus->setTextFormat(Qt::PlainText);
-    m_scanStatus->setMaximumWidth(25 * m_scanStatus->fontMetrics().height());
     m_progress = new QProgressBar(activity);
     m_progress->setObjectName(u"scanProgress"_s);
     m_progress->setAccessibleName(tr("Scan progress"));

@@ -1,0 +1,333 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "imagecanvas.h"
+#include "imagetile.h"
+#include "scanview.h"
+
+#include <QDirIterator>
+#include <QDoubleSpinBox>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QScrollBar>
+#include <QTabWidget>
+#include <QTemporaryDir>
+#include <QToolButton>
+#include <QWheelEvent>
+#include <QtEndian>
+#include <QtTest>
+
+#include <algorithm>
+#include <cmath>
+
+using namespace NanoScanStudio;
+using namespace Qt::StringLiterals;
+
+namespace {
+
+using Capture::ByteOrder;
+using Capture::Format;
+using ImageDisplay::TilePixels;
+
+Capture::PageRef writePage(const Capture::Image &layout, QByteArrayView data)
+{
+    Capture::Problem problem;
+    const auto store = Capture::JobStore::create(problem);
+    const auto job = store ? store->createJob(problem) : nullptr;
+    auto writer = job ? Capture::Writer::open(job->target(), problem) : nullptr;
+    if (!writer)
+        return {};
+    if (data.isEmpty())
+        return {};
+    for (qint64 offset = 0; offset < layout.bytes;) {
+        const auto start = offset % data.size();
+        const auto count = std::min({layout.bytes - offset, qint64(data.size()) - start, qint64(Capture::BlockBytes)});
+        if (writer->append(data.sliced(start, count)).error != Capture::Error::None)
+            return {};
+        offset += count;
+    }
+    if (writer->finish(layout.bytes).error != Capture::Error::None)
+        return {};
+    writer.reset();
+    return job->validate(Capture::encodeImage(layout)).page;
+}
+
+Capture::PageRef grayPage(int width, int height, uchar shade, Capture::Geometry geometry = {})
+{
+    const int stride = width + 3;
+    const qint64 bytes = qint64(stride) * height;
+    return writePage({ByteOrder::Unspecified, geometry, {{Format::Gray, width, 8, stride, height, true, bytes}}, bytes},
+                     QByteArray(int(qMin(qint64(Capture::BlockBytes), bytes)), char(shade)));
+}
+
+int sampleValue(int depth, int x, int y, int c)
+{
+    if (depth == 1)
+        return ((x >> c) + y + c) % 2;
+    if (depth == 8)
+        return (3 * x + 17 * y + 71 * c) % 256;
+    // Values on opposite sides of an 8-bit rounding boundary share a high byte.
+    const int base = (x + 29 * y + 59 * c) % 200;
+    return 257 * base + 128 + (x % 2);
+}
+
+QColor viewportPixel(const ImageCanvas &canvas, QPointF pos)
+{
+    const auto display = canvas.viewport()->grab().toImage();
+    const auto physical = (pos * display.devicePixelRatio()).toPoint();
+    return display.pixelColor(physical);
+}
+
+void wheel(ImageCanvas &canvas, QPointF point, QPoint delta)
+{
+    auto *viewport = canvas.viewport();
+    QWheelEvent event(point, viewport->mapToGlobal(point.toPoint()), {}, delta, Qt::NoButton,
+                      Qt::NoModifier, Qt::NoScrollPhase, false);
+    QCoreApplication::sendEvent(viewport, &event);
+}
+
+qint64 residentAnonymous()
+{
+    QFile status(u"/proc/self/status"_s);
+    if (!status.open(QIODevice::ReadOnly))
+        return 0;
+    for (const auto &line : status.readAll().split('\n'))
+        if (line.startsWith("RssAnon:"))
+            return line.mid(8).simplified().split(' ').constFirst().toLongLong() * 1024;
+    return 0;
+}
+
+} // namespace
+
+class TestImageView : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void initTestCase()
+    {
+        QVERIFY(m_cache.isValid());
+        qputenv("XDG_CACHE_HOME", QFile::encodeName(m_cache.path()));
+    }
+
+    void sourceLayouts_data()
+    {
+        QTest::addColumn<int>("depth");
+        QTest::addColumn<QString>("layout");
+        for (const int depth : {1, 8, 16}) {
+            for (const auto layout : {u"gray"_s, u"packed"_s, u"planar"_s}) {
+                const auto name = QString::number(depth) + u'-' + layout;
+                QTest::newRow(qPrintable(name)) << depth << layout;
+            }
+        }
+    }
+
+    void sourceLayouts()
+    {
+        QFETCH(int, depth);
+        QFETCH(QString, layout);
+        constexpr int width = TilePixels + 3;
+        constexpr int height = 3;
+        const bool gray = layout == "gray"_L1;
+        const bool packed = layout == "packed"_L1;
+        const QList<Format> formats = gray ? QList{Format::Gray} : packed ? QList{Format::Rgb}
+                                                   : QList{Format::Blue, Format::Red, Format::Green};
+        Capture::Image image{Capture::byteOrder(depth), {}, {}};
+        QByteArray raw;
+        for (int i = 0; i < formats.size(); ++i) {
+            const auto format = formats[i];
+            const int count = packed ? 3 : 1;
+            const int rowSamples = count * (depth == 1 ? (width + 7) / 8 : width * depth / 8);
+            const int stride = rowSamples + 3 + i;
+            image.frames.push_back({format, width, depth, stride, -1, i == formats.size() - 1, stride * height});
+            for (int y = 0; y < height; ++y) {
+                QByteArray row(stride, char(0xde));
+                std::fill_n(row.data(), rowSamples, char(0));
+                for (int x = 0; x < width; ++x) {
+                    for (int c = 0; c < count; ++c) {
+                        const int plane = (gray || packed) ? c : int(format) - int(Format::Red);
+                        const int sample = sampleValue(depth, x, y, plane);
+                        if (depth == 1)
+                            row[(x / 8) * count + c] |= char(sample << (7 - x % 8));
+                        else if (depth == 8)
+                            row[x * count + c] = char(sample);
+                        else
+                            qToUnaligned(quint16(sample), row.data() + 2 * (x * count + c));
+                    }
+                }
+                raw += row;
+            }
+        }
+        image.bytes = raw.size();
+        const auto page = writePage(image, raw);
+        QVERIFY(page);
+
+        std::atomic_bool cancelled{false};
+        for (int column : {0, 1}) {
+            const auto tile = ImageDisplay::renderTile(*page, {column, 0, 1, 1}, cancelled);
+            QCOMPARE(tile.size(), QSize(column == 0 ? TilePixels : 3, height));
+            for (int y = 0; y < height; ++y) {
+                for (int localX = 0; localX < tile.width(); ++localX) {
+                    const int x = column * TilePixels + localX;
+                    const auto channel = [&](int c) {
+                        const int sample = sampleValue(depth, x, y, gray ? 0 : c);
+                        return depth == 1 ? (gray ? 1 - sample : sample) * 255
+                                          : depth == 16 ? qRound(255.0 * sample / 65535) : sample;
+                    };
+                    QCOMPARE(tile.pixel(localX, y), qRgb(channel(0), channel(1), channel(2)));
+                }
+            }
+        }
+        const auto coarse = ImageDisplay::renderTile(*page, {0, 0, 2, 2}, cancelled);
+        QCOMPARE(coarse.size(), QSize((width + 1) / 2, (height + 1) / 2));
+        if (gray && depth == 1)
+            QCOMPARE(coarse.pixelColor(0, 0), QColor(128, 128, 128));
+        QByteArray after(raw.size(), Qt::Uninitialized);
+        QCOMPARE(page->read(0, std::span(after.data(), size_t(after.size()))), after.size());
+        QCOMPARE(after, raw);
+        cancelled.store(true);
+        QVERIFY(ImageDisplay::renderTile(*page, {0, 0, 1, 1}, cancelled).isNull());
+    }
+
+    void zoomPanAndViewState()
+    {
+        const auto page = grayPage(1000, 1000, 79, {300.0, 600.0, {}});
+        QVERIFY(page);
+        QTabWidget tabs;
+        auto *preview = new ScanView(ScanView::Kind::Preview);
+        auto *result = new ScanView(ScanView::Kind::Result);
+        tabs.addTab(preview, u"Preview"_s);
+        tabs.addTab(result, u"Result"_s);
+        tabs.resize(730, 530);
+        tabs.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&tabs));
+        preview->setPage(page);
+        result->setPage(page);
+        auto *canvas = preview->findChild<ImageCanvas *>();
+        QVERIFY(canvas);
+        QCOMPARE(canvas->imageRect().width() / canvas->imageRect().height(), 2.0);
+        QVERIFY(canvas->imageRect().width() <= canvas->viewport()->width() + 0.001);
+        auto *actual = preview->findChild<QToolButton *>(u"zoomActual"_s);
+        auto *zoom = preview->findChild<QDoubleSpinBox *>(u"zoomPercent"_s);
+        QVERIFY(actual && zoom);
+        actual->click();
+        const qreal dpr = canvas->viewport()->devicePixelRatioF();
+        QCOMPARE(zoom->value(), 100.0);
+        QVERIFY(qAbs(canvas->imageRect().width() * dpr - 1000) < .001);
+        QVERIFY(qAbs(canvas->imageRect().height() * dpr - 1000) < .001);
+        QVERIFY(qAbs(canvas->imageRect().x() * dpr - qRound(canvas->imageRect().x() * dpr)) < .001);
+        const QPointF point(260, 145);
+        const auto sourceBefore = (point - canvas->imageRect().topLeft()) / canvas->imageRect().width();
+        wheel(*canvas, point, {0, 45});
+        QVERIFY(zoom->value() > 100 && zoom->value() < 110);
+        const auto sourceAfter = (point - canvas->imageRect().topLeft()) / canvas->imageRect().width();
+        QVERIFY((sourceAfter - sourceBefore).manhattanLength() < 1e-8);
+
+        zoom->setValue(210.25);
+        const auto initial = canvas->imageRect().topLeft();
+        const QPoint start(300, 180);
+        const QPoint delta(72, 35);
+        QTest::mousePress(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, start);
+        QMouseEvent move(QEvent::MouseMove, start + delta, canvas->viewport()->mapToGlobal(start + delta),
+                         Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(canvas->viewport(), &move);
+        QTest::mouseRelease(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, start + delta);
+        QVERIFY((canvas->imageRect().topLeft() - initial - QPointF(delta)).manhattanLength() < .001);
+        canvas->verticalScrollBar()->setValue(canvas->verticalScrollBar()->value() + 20);
+        QVERIFY(canvas->imageRect().top() < initial.y() + delta.y());
+        const QRectF moved = canvas->imageRect();
+
+        tabs.setCurrentWidget(result);
+        auto *other = result->findChild<ImageCanvas *>();
+        auto *otherZoom = result->findChild<QDoubleSpinBox *>(u"zoomPercent"_s);
+        QVERIFY(other && otherZoom);
+        QCOMPARE(other->imageRect().width() / other->imageRect().height(), 2.0);
+        otherZoom->setValue(150.0);
+        tabs.setCurrentWidget(preview);
+        QCOMPARE(zoom->value(), 210.25);
+        QCOMPARE(canvas->imageRect(), moved);
+        QTRY_COMPARE(viewportPixel(*canvas, point), QColor(79, 79, 79));
+    }
+
+    void nativePixels()
+    {
+        constexpr int width = 24;
+        constexpr int height = 12;
+        QByteArray scan(width * height, Qt::Uninitialized);
+        for (int i = 0; i < scan.size(); ++i)
+            scan[i] = char(i % 2 == 0 ? 37 : 212);
+        const auto page = writePage(
+            {ByteOrder::Unspecified, {}, {{Format::Gray, width, 8, width, height, true, scan.size()}}, scan.size()}, scan);
+        QVERIFY(page);
+        ImageCanvas canvas;
+        canvas.resize(460, 360);
+        canvas.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&canvas));
+        canvas.setPage(page);
+        canvas.actualPixels();
+        const auto dpr = canvas.viewport()->devicePixelRatioF();
+        if (qEnvironmentVariable("QT_SCALE_FACTOR") == "1.5"_L1)
+            QCOMPARE(dpr, 1.5);
+        const auto origin = (canvas.imageRect().topLeft() * dpr).toPoint();
+        QTRY_COMPARE(canvas.viewport()->grab().toImage().pixelColor(origin), QColor(37, 37, 37));
+        const auto shown = canvas.viewport()->grab().toImage();
+        for (int x = 0; x < width; ++x) {
+            const int gray = x % 2 == 0 ? 37 : 212;
+            QCOMPARE(shown.pixelColor(origin + QPoint{x, height / 2}), QColor(gray, gray, gray));
+        }
+    }
+
+    void largeAndObsoleteTiles()
+    {
+        ImageCanvas canvas;
+        canvas.resize(760, 500);
+        canvas.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&canvas));
+        const auto point = QPointF(canvas.viewport()->width() / 2, canvas.viewport()->height() / 2);
+        auto small = grayPage(1024, 1024, 18);
+        QVERIFY(small);
+        canvas.setPage(small);
+        QTRY_COMPARE(viewportPixel(canvas, point), QColor(18, 18, 18));
+        const qint64 initialRss = residentAnonymous();
+
+        auto large = grayPage(16000, 8000, 209);
+        QVERIFY(large && large->image().bytes > 120'000'000);
+        const QString job = large->target().job;
+        std::weak_ptr<const Capture::Page> old = large;
+        canvas.setPage(std::move(large));
+        QTRY_COMPARE(viewportPixel(canvas, point), QColor(209, 209, 209));
+        QVERIFY(residentAnonymous() - initialRss < 32 * 1024 * 1024);
+
+        QElapsedTimer responsiveness;
+        responsiveness.start();
+        QTimer timer;
+        int ticks = 0;
+        connect(&timer, &QTimer::timeout, &canvas, [&] { ++ticks; });
+        timer.start(1);
+        for (int i = 0; i < 40; ++i) {
+            canvas.setZoomPercent((i % 5 + 1) * 82.75);
+            QCoreApplication::processEvents();
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(ticks > 0, 800);
+        QVERIFY(responsiveness.elapsed() < 1000);
+        canvas.setPage(small);
+        canvas.actualPixels();
+        QTRY_COMPARE(viewportPixel(canvas, point), QColor(18, 18, 18));
+        QTRY_VERIFY(old.expired());
+        QTRY_VERIFY(!containsJob(job));
+        QTest::qWait(50);
+        QCOMPARE(viewportPixel(canvas, point), QColor(18, 18, 18));
+        canvas.setPage({});
+        QVERIFY(!canvas.page());
+    }
+
+private:
+    bool containsJob(const QString &name) const
+    {
+        QDirIterator entries(m_cache.path(), {name}, QDir::Dirs, QDirIterator::Subdirectories);
+        return entries.hasNext();
+    }
+
+    QTemporaryDir m_cache{QDir::currentPath() + "/test-image-view-XXXXXX"_L1};
+};
+
+QTEST_MAIN(TestImageView)
+#include "test-image-view.moc"

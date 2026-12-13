@@ -1,8 +1,9 @@
 # Phase 2 acceptance
 
 The project owner accepted the phase 2.1 window and revised design.
-Phase 2.2 connects that window to the scanner engine. The Release
-acceptance build remains available for the owner's functional review.
+The owner also completed the phase 2 functional acceptance, confirming
+scanner communication, dynamic options, image capture, cancellation
+and restoration of the saved scanner at startup.
 
 ## Verified
 
@@ -23,7 +24,8 @@ check was run separately with the local SANE setup.
 
 ## Functional acceptance build
 
-Run the Release acceptance build from the project directory.
+The phase 2 acceptance build was retired after acceptance. The
+following command records how the accepted build was launched.
 
 ```bash
 ./build-gui-2.2-acceptance/bin/nanoscanstudio
@@ -44,8 +46,6 @@ NANOSCAN_GUI_PHYSICAL=1 ./build/tests/gui/test-scanner-window physicalScanner
 
 ## Open checks
 
-- The project owner's functional acceptance and visual confirmation of
-  the icon in their desktop launcher remain pending.
 - Additional desktop environments, native X11 sessions, other scanner
   backends and physical device loss remain compatibility checks.
 - Image display, interactive preview and physical scan-area mapping

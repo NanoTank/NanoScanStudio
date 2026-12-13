@@ -1,17 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "scanview.h"
 
+#include "imagecanvas.h"
+
 #include <QAction>
+#include <QDoubleSpinBox>
 #include <QFrame>
 #include <QGridLayout>
 #include <QIcon>
 #include <QLabel>
 #include <QPainter>
 #include <QPainterPath>
-#include <QSpinBox>
+#include <QSignalBlocker>
+#include <QStackedWidget>
 #include <QStyle>
 #include <QToolBar>
 #include <QToolButton>
+
+#include <utility>
 
 namespace NanoScanStudio {
 namespace {
@@ -77,6 +83,27 @@ protected:
     }
 };
 
+class ZoomPercent final : public QDoubleSpinBox
+{
+public:
+    using QDoubleSpinBox::QDoubleSpinBox;
+
+protected:
+    QString textFromValue(double value) const override
+    {
+        auto text = QDoubleSpinBox::textFromValue(value);
+        const auto point = locale().decimalPoint();
+        const auto zero = locale().zeroDigit();
+        if (text.contains(point)) {
+            while (text.endsWith(zero))
+                text.chop(zero.size());
+            if (text.endsWith(point))
+                text.chop(point.size());
+        }
+        return text;
+    }
+};
+
 QToolButton *viewButton(const QString &name, const QString &icon, const QString &fallback,
                         const QString &tooltip, QWidget *parent)
 {
@@ -108,6 +135,7 @@ ScanView::ScanView(Kind kind, QWidget *parent)
 {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
+    m_image = new ImageCanvas(this);
     layout->addWidget(createToolbar(kind));
 
     auto *frame = new QFrame(this);
@@ -138,36 +166,54 @@ ScanView::ScanView(Kind kind, QWidget *parent)
     canvas->setFrameShape(QFrame::StyledPanel);
     canvas->setBackgroundRole(QPalette::Base);
     canvas->setAutoFillBackground(true);
-    auto *empty = new QVBoxLayout(canvas);
+    auto *contents = new QVBoxLayout(canvas);
+    contents->setContentsMargins(0, 0, 0, 0);
+    m_content = new QStackedWidget(canvas);
+    contents->addWidget(m_content, 1);
+    auto *placeholder = new QWidget(m_content);
+    auto *empty = new QVBoxLayout(placeholder);
     empty->addStretch(1);
-    empty->addWidget(new EmptyImageIcon(canvas), 0, Qt::AlignHCenter);
-    m_emptyMessage = new QLabel(kind == Kind::Preview ? tr("No preview yet") : tr("No scan result yet"), canvas);
-    m_emptyMessage->setAlignment(Qt::AlignCenter);
-    empty->addWidget(m_emptyMessage);
+    empty->addWidget(new EmptyImageIcon(placeholder), 0, Qt::AlignHCenter);
+    auto *emptyMessage = new QLabel(kind == Kind::Preview ? tr("No preview yet") : tr("No scan result yet"), placeholder);
+    emptyMessage->setAlignment(Qt::AlignCenter);
+    empty->addWidget(emptyMessage);
+    empty->addStretch(1);
+    m_content->addWidget(placeholder);
+    m_content->addWidget(m_image);
+    m_image->setObjectName(u"scanImage"_s);
+    m_image->setAccessibleName(kind == Kind::Preview ? tr("Preview image") : tr("Scanned image"));
+    m_image->setToolTip(tr("Roll the mouse wheel to zoom around the pointer. Drag to move the image."));
     m_metadata = new QLabel(canvas);
     m_metadata->setObjectName(u"scanMetadata"_s);
     m_metadata->setAlignment(Qt::AlignCenter);
     m_metadata->setTextFormat(Qt::PlainText);
     m_metadata->setWordWrap(true);
     m_metadata->hide();
-    empty->addWidget(m_metadata);
-    empty->addStretch(1);
+    contents->addWidget(m_metadata);
 
     stage->addWidget(canvas, 1, 1);
     layout->addWidget(frame, 1);
 }
 
+const Capture::PageRef &ScanView::page() const
+{
+    return m_image->page();
+}
+
 void ScanView::setPage(Capture::PageRef page)
 {
-    m_page = std::move(page);
-    m_emptyMessage->setVisible(!m_page);
-    m_metadata->setVisible(bool(m_page));
-    if (!m_page) {
+    const bool ready = bool(page);
+    m_image->setPage(std::move(page));
+    m_content->setCurrentIndex(ready ? 1 : 0);
+    for (auto *button : std::as_const(m_zoomButtons))
+        button->setEnabled(ready);
+    m_metadata->setVisible(ready);
+    if (!ready) {
         m_metadata->clear();
         return;
     }
 
-    const auto &image = m_page->image();
+    const auto &image = m_image->page()->image();
     const auto &frame = image.frames.front();
     const auto color = frame.format == Capture::Format::Gray ? tr("Grayscale") : tr("RGB");
     QStringList details{tr("Validated scan"),
@@ -179,7 +225,7 @@ void ScanView::setPage(Capture::PageRef page)
         details.append(tr("Horizontal resolution: %L1 dpi").arg(*image.geometry.xDpi));
     else if (image.geometry.yDpi)
         details.append(tr("Vertical resolution: %L1 dpi").arg(*image.geometry.yDpi));
-    m_metadata->setText(details.join(u'\n'));
+    m_metadata->setText(details.join(u"  ·  "_s));
 }
 
 QWidget *ScanView::createToolbar(Kind kind)
@@ -188,22 +234,40 @@ QWidget *ScanView::createToolbar(Kind kind)
     auto *row = new QHBoxLayout(bar);
     row->setContentsMargins(0, 0, 0, 0);
 
-    const auto zoomUnavailable = tr("Image zoom requires an image in this view.");
-    row->addWidget(viewButton(tr("Zoom out"), u"zoom-out"_s, u"−"_s, zoomUnavailable, bar));
-    row->addWidget(viewButton(tr("Zoom in"), u"zoom-in"_s, u"+"_s, zoomUnavailable, bar));
-    auto *zoom = new QSpinBox(bar);
+    const auto addZoom = [&](const QString &name, const QString &icon, const QString &fallback,
+                             const QString &tooltip, const QString &id, auto action) {
+        auto *button = viewButton(name, icon, fallback, tooltip, bar);
+        button->setObjectName(id);
+        connect(button, &QToolButton::clicked, m_image, action);
+        m_zoomButtons.append(button);
+        row->addWidget(button);
+    };
+    addZoom(tr("Zoom out"), u"zoom-out"_s, u"−"_s, tr("Reduce magnification around the center."), u"zoomOut"_s,
+            [this] { m_image->zoomBy(1 / 1.25); });
+    addZoom(tr("Zoom in"), u"zoom-in"_s, u"+"_s, tr("Increase magnification around the center."), u"zoomIn"_s,
+            [this] { m_image->zoomBy(1.25); });
+    auto *zoom = new ZoomPercent(bar);
     zoom->setObjectName(u"zoomPercent"_s);
     zoom->setAccessibleName(tr("Zoom percentage"));
-    zoom->setRange(1, 9999);
+    zoom->setDecimals(8);
+    zoom->setRange(0.00000001, 10000);
+    zoom->setSingleStep(5);
     zoom->setSuffix(tr("%", "Zoom percentage suffix"));
     zoom->setValue(100);
     zoom->setButtonSymbols(QAbstractSpinBox::NoButtons);
     zoom->setKeyboardTracking(false);
     zoom->setAlignment(Qt::AlignRight);
-    zoom->setToolTip(tr("Set the zoom percentage for this view. The view needs an image to apply zoom."));
+    zoom->setToolTip(tr("Enter a zoom percentage for this view."));
+    connect(zoom, &QDoubleSpinBox::valueChanged, m_image, &ImageCanvas::setZoomPercent);
+    connect(m_image, &ImageCanvas::zoomChanged, zoom, [zoom](qreal percent) {
+        const QSignalBlocker updating(zoom);
+        zoom->setValue(percent);
+    });
     row->addWidget(zoom);
-    row->addWidget(viewButton(tr("Fit to view"), u"zoom-fit-best"_s, tr("Fit"), zoomUnavailable, bar));
-    row->addWidget(viewButton(tr("Actual size"), u"zoom-original"_s, tr("100%"), zoomUnavailable, bar));
+    addZoom(tr("Fit to view"), u"zoom-fit-best"_s, tr("Fit"),
+            tr("Show the entire image using the scanner’s pixel proportions."), u"zoomFit"_s, &ImageCanvas::fitToView);
+    addZoom(tr("Actual pixels"), u"zoom-original"_s, tr("100%"),
+            tr("Show one source pixel per physical display pixel."), u"zoomActual"_s, &ImageCanvas::actualPixels);
 
     auto *tools = new QToolBar(bar);
     tools->setMovable(false);

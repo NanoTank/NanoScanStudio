@@ -12,13 +12,12 @@ start collapsed. The horizontal splitter can be dragged or adjusted
 with the arrow keys while its handle has focus.
 
 Scan Preview and Scan Result are separate tabs with their own canvases
-and left-aligned toolbars. Each zoom field accepts a percentage and
-retains its own value while switching tabs. Applying zoom requires the
-image display in phase 3. Scan Preview reserves ruler strips and
+and left-aligned toolbars. Each view retains its zoom and image position.
+The [image view](IMAGE-VIEW.md) fits a new validated scan to the result
+tab and supports native pixel inspection and navigation. Scan Preview reserves ruler strips and
 controls for panning, selection, geometry, safety margin and preview
 resolution. Scan Result reserves controls for diagnostics, color,
-deskew, crop and comparison. Scan Result shows metadata after validation.
-Both canvases remain reserved for image display in phase 3.
+deskew, crop and comparison. Scan Result shows metadata below the image.
 
 The permanent bar below the divider keeps Preview, Scan and Cancel on
 the left and Discard and Save on the right. A flexible middle area
@@ -32,8 +31,11 @@ Open **Manage scanners…** to discover devices, add them to the local
 registry, select or rename them, remove entries, and retry a connection.
 The settings panel shows options from the current SANE session and
 refreshes them from device read-back after each change. Advanced
-options remain collapsed by default. After a successful scan, the
-result tab displays pixel dimensions, sample depth, channel count,
+options remain collapsed by default. Standard SANE option identifiers
+select localized names. Other options show their backend labels.
+Fixed-point values use up to five decimal places, enough to round-trip
+each native SANE word. After a successful scan, the
+result tab displays pixel dimensions, sample depth, grayscale or RGB,
 byte count and available per-axis resolution. Confirm replacement,
 discard or closing when a result remains unsaved.
 
@@ -69,8 +71,8 @@ local scanner configuration. The German catalog and window icon are
 embedded in the GUI executable.
 
 ```bash
-cmake --install build --prefix "$PWD/build-gui-2.2-acceptance"
-./build-gui-2.2-acceptance/bin/nanoscanstudio
+cmake --install build --prefix "$PWD/build-image-view-3.1-acceptance"
+./build-image-view-3.1-acceptance/bin/nanoscanstudio
 ```
 
 ## Verification
@@ -90,6 +92,6 @@ Visual inspection used the German window at 1700 × 760 logical pixels
 with a light palette and at 620 × 420 at 150% with a dark palette.
 The installed desktop entry passed `desktop-file-validate`.
 
-The project owner accepted the phase 2.1 design and its revision. See
-the [phase 2 acceptance report](PHASE-2-ACCEPTANCE.md) for phase 2.2
-connection, capture and platform checks.
+The [phase 2 acceptance report](PHASE-2-ACCEPTANCE.md) records the
+accepted design and functional checks. The [phase 3.1 tests](IMAGE-VIEW.md#verification)
+cover the image view and navigation.

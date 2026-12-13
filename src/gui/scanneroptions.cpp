@@ -4,6 +4,7 @@
 #include "scannersession.h"
 
 #include <QComboBox>
+#include <QCoreApplication>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
@@ -44,12 +45,109 @@ QString displayString(const QString &wire)
     return QByteArrayView(bytes).isValidUtf8() ? QString::fromUtf8(bytes) : wire;
 }
 
+QString optionTitle(const QJsonObject &option)
+{
+    // Standard SANE option identifiers, independent of the backend's locale and labels.
+    static constexpr std::pair<QLatin1StringView, const char *> titles[]{
+        {"standard"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Standard settings")},
+        {"geometry"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Geometry")},
+        {"enhancement"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Image enhancement")},
+        {"advanced"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Advanced settings")},
+        {"sensors"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Sensors")},
+        {"preview"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Preview")},
+        {"preview-in-gray"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Grayscale preview")},
+        {"depth"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Bit depth")},
+        {"mode"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Color mode")},
+        {"speed"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Scan speed")},
+        {"source"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Source")},
+        {"backtrack"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Allow backtracking")},
+        {"tl-x"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Left edge")},
+        {"tl-y"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Top edge")},
+        {"br-x"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Right edge")},
+        {"br-y"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Bottom edge")},
+        {"resolution"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Resolution")},
+        {"x-resolution"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Horizontal resolution")},
+        {"y-resolution"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Vertical resolution")},
+        {"page-width"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Page width")},
+        {"page-height"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Page height")},
+        {"custom-gamma"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Custom gamma")},
+        {"gamma-table"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Gamma table")},
+        {"red-gamma-table"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Red gamma table")},
+        {"green-gamma-table"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Green gamma table")},
+        {"blue-gamma-table"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Blue gamma table")},
+        {"brightness"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Brightness")},
+        {"contrast"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Contrast")},
+        {"grain"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Grain size")},
+        {"halftoning"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Halftoning")},
+        {"black-level"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Black level")},
+        {"white-level"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "White level")},
+        {"white-level-r"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Red white level")},
+        {"white-level-g"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Green white level")},
+        {"white-level-b"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Blue white level")},
+        {"shadow"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Shadow")},
+        {"shadow-r"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Red shadow")},
+        {"shadow-g"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Green shadow")},
+        {"shadow-b"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Blue shadow")},
+        {"highlight"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Highlight")},
+        {"highlight-r"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Red highlight")},
+        {"highlight-g"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Green highlight")},
+        {"highlight-b"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Blue highlight")},
+        {"hue"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Hue")},
+        {"saturation"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Saturation")},
+        {"filename"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "File name")},
+        {"halftone-size"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Halftone size")},
+        {"halftone-pattern"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Halftone pattern")},
+        {"resolution-bind"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Link axis resolutions")},
+        {"negative"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Negative")},
+        {"quality-cal"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Quality calibration")},
+        {"double-res"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Double resolution")},
+        {"rgb-bind"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Link color channels")},
+        {"threshold"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Threshold")},
+        {"analog-gamma"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Analog gamma")},
+        {"analog-gamma-r"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Red analog gamma")},
+        {"analog-gamma-g"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Green analog gamma")},
+        {"analog-gamma-b"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Blue analog gamma")},
+        {"analog-gamma-bind"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Link analog gamma")},
+        {"warmup"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Warm-up")},
+        {"cal-exposure-time"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Calibration exposure time")},
+        {"cal-exposure-time-r"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Red calibration exposure time")},
+        {"cal-exposure-time-g"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Green calibration exposure time")},
+        {"cal-exposure-time-b"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Blue calibration exposure time")},
+        {"scan-exposure-time"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Scan exposure time")},
+        {"scan-exposure-time-r"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Red scan exposure time")},
+        {"scan-exposure-time-g"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Green scan exposure time")},
+        {"scan-exposure-time-b"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Blue scan exposure time")},
+        {"select-exposure-time"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Select exposure time")},
+        {"cal-lamp-density"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Calibration lamp intensity")},
+        {"scan-lamp-density"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Scan lamp intensity")},
+        {"select-lamp-density"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Select lamp intensity")},
+        {"lamp-off-at-exit"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Turn lamp off on exit")},
+        {"focus"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Focus")},
+        {"autofocus"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Autofocus")},
+        {"infra-red"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Infrared")},
+        {"scan"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Scan")},
+        {"email"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Email")},
+        {"fax"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Fax")},
+        {"copy"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Copy")},
+        {"pdf"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "PDF")},
+        {"cancel"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Cancel")},
+        {"page-loaded"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Page loaded")},
+        {"cover-open"_L1, QT_TRANSLATE_NOOP("NanoScanStudio::ScannerOptions", "Cover open")},
+    };
+    const auto name = option.value("name"_L1).toString();
+    for (const auto &[id, title] : titles)
+        if (name == id)
+            return QCoreApplication::translate("NanoScanStudio::ScannerOptions", title);
+    const auto title = option.value("title"_L1).toString();
+    return title.isEmpty() ? displayString(name) : title;
+}
+
 QString wordText(qint64 word, bool fixed)
 {
     const auto locale = valueLocale();
     if (!fixed)
         return locale.toString(word);
-    auto text = locale.toString(double(word) / FixedScale, 'f', 16);
+    auto text = locale.toString(double(word) / FixedScale, 'f', 5);
     if (text.contains(locale.decimalPoint())) {
         while (text.endsWith(locale.zeroDigit()))
             text.chop(locale.zeroDigit().size());
@@ -191,7 +289,7 @@ void ScannerOptions::rebuildAdvanced()
         const int index = option.value("index"_L1).toInt();
         const auto type = option.value("type"_L1).toString();
         if (type == "group"_L1) {
-            group = option.value("title"_L1).toString();
+            group = optionTitle(option);
             continue;
         }
         if (!index || basicIndices.contains(index) || !option.value("available"_L1).toBool(true))
@@ -205,9 +303,7 @@ void ScannerOptions::rebuildAdvanced()
             heading->setFont(font);
             form->addRow(heading);
         }
-        auto label = option.value("title"_L1).toString();
-        if (label.isEmpty())
-            label = displayString(option.value("name"_L1).toString());
+        auto label = optionTitle(option);
         if (label.isEmpty())
             label = tr("Scanner option %1").arg(index);
         auto *caption = new QLabel(label);
@@ -377,14 +473,15 @@ QWidget *ScannerOptions::editor(const QJsonObject &option, const QString &label)
             layout->addWidget(new QLabel(unit, row));
         if (writable) {
             const int size = option.value("size"_L1).toInt();
-            connect(entry, &QLineEdit::editingFinished, this, [this, entry, ref, accepted, numeric, size, option] {
+            connect(entry, &QLineEdit::editingFinished, this, [this, entry, ref, accepted, numeric, size, option, value] {
                 const auto input = entry->text();
                 if (input == accepted)
                     return;
                 entry->setText(accepted);
                 if (numeric) {
                     if (const auto parsed = parseWord(input, option)) {
-                        m_session.changeOption(ref, Device::Action::Value, *parsed);
+                        if (QJsonValue(*parsed) != value)
+                            m_session.changeOption(ref, Device::Action::Value, *parsed);
                         return;
                     }
                 } else {
@@ -465,7 +562,8 @@ void ScannerOptions::openArrayEditor(QWidget *owner, const QJsonObject &option, 
                 return;
             }
             dialog->accept();
-            m_session.changeOption(ref, Device::Action::Value, parsed);
+            if (parsed != option.value("value"_L1).toArray())
+                m_session.changeOption(ref, Device::Action::Value, parsed);
         });
     }
     dialog->open();

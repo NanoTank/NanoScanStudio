@@ -82,7 +82,10 @@ page references and use bounded image buffers.
 
 ## Preview and scan geometry
 
-- Provide free zoom, mouse-wheel zoom, panning, fit to view, and 100% display.
+- Provide continuous pointer-centered mouse-wheel zoom, editable zoom,
+  panning, scrolling, fit to view and 100% native-pixel display.
+  Fit accounts for the two scan DPI axes. The native-pixel command maps
+  one source pixel to one physical display pixel, including HiDPI.
   Supply a movable, resizable selection with precise edge and corner
   handles, millimeter rulers, numerical position and size, and keyboard
   fine adjustment.

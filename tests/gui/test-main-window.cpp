@@ -12,7 +12,7 @@
 #include <QScrollBar>
 #include <QSettings>
 #include <QSplitter>
-#include <QSpinBox>
+#include <QDoubleSpinBox>
 #include <QTabWidget>
 #include <QTemporaryDir>
 #include <QToolBar>
@@ -105,8 +105,8 @@ private slots:
         QCOMPARE(views->tabText(0), u"Scan preview"_s);
         QCOMPARE(views->tabText(1), u"Scan result"_s);
 
-        auto *previewZoom = views->widget(0)->findChild<QSpinBox *>(u"zoomPercent"_s);
-        auto *resultZoom = views->widget(1)->findChild<QSpinBox *>(u"zoomPercent"_s);
+        auto *previewZoom = views->widget(0)->findChild<QDoubleSpinBox *>(u"zoomPercent"_s);
+        auto *resultZoom = views->widget(1)->findChild<QDoubleSpinBox *>(u"zoomPercent"_s);
         QVERIFY(previewZoom && resultZoom && previewZoom != resultZoom);
         for (int i = 0; i < views->count(); ++i) {
             const auto *page = views->widget(i);
@@ -134,7 +134,7 @@ private slots:
         QVERIFY(progressEnd <= positions[3].x());
         const int largeProgress = progress->width();
 
-        const auto typeZoom = [](QSpinBox *zoom, const QString &value) {
+        const auto typeZoom = [](QDoubleSpinBox *zoom, const QString &value) {
             auto *editor = zoom->findChild<QLineEdit *>();
             editor->setFocus();
             editor->selectAll();
