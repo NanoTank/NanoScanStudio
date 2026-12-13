@@ -36,15 +36,21 @@ independent of the worker lifecycle once they have a validated page.
 
 ## Worker lifecycle and control protocol
 
+The [phase 1.1 scanner engine](SCANNER-ENGINE.md) implements the
+process lifecycle and initial version 1 command set. The
+[phase 1.4 recovery extension](SCANNER-RECOVERY.md) implements capture
+cancellation and controlled reconnection.
+
 Start the worker on demand and manage it through `QProcess` signals
 on the owning Qt event loop. Track process launch, protocol readiness,
 device open, and capability initialization separately. A job then moves
 through ready, acquiring and validating states to a terminal outcome.
 A worker control loop can receive commands while its device executor
 waits in a blocking backend call.
-A stop request marks the acquisition as cancelling before sending the
-command. The owning event loop stays alive until an asynchronous exit
-notification has been handled. [Qt QProcess](https://doc.qt.io/qt-6/qprocess.html)
+A capture cancellation marks the current acquisition as cancelling
+before sending the command. The owning event loop stays alive through
+cooperative acknowledgement or confirmed process exit.
+[Qt QProcess](https://doc.qt.io/qt-6/qprocess.html)
 
 - Exchange length-prefixed UTF-8 JSON messages over stdin and stdout.
   The initial protocol uses a four-byte unsigned big-endian length and
@@ -88,6 +94,9 @@ device behavior are verified in the phases listed below.
 
 ## Capabilities and physical scan geometry
 
+The [phase 1.2 session and option model](SANE-SESSIONS.md) exposes the
+SANE geometry and DPI descriptors to later application phases.
+
 Read SANE descriptors at runtime and retain option name, data type,
 unit, size, range or value list, quantization, access, availability,
 and backend-specific presentation. Keep native integer or fixed-point
@@ -121,6 +130,10 @@ of acceptance. [Geometry findings](feasibility/SCANNER-GEOMETRY.md),
 [measured route offset](feasibility/PHOTO-QUALITY.md#backend-comparison-tone-precision-and-color)
 
 ## Frame completion and active job files
+
+Phase 1.3 implements this path in the worker, controller and job store.
+The [capture implementation](SCAN-CAPTURE.md) documents the source format,
+file leases, production limits and verification.
 
 After `sane_start()`, read actual frame parameters. Keep dimensions
 or unknown height, packing and channel/plane layout, bits per sample,
@@ -232,12 +245,10 @@ probe covers only its recorded scenario.
 
 | Phase | Check and required evidence |
 | --- | --- |
-| 1.1 | Exercise missing executable, failed startup, handshake timeout, pipe closure mid-message and malformed, oversized, out-of-order or stale protocol traffic. Prove bounded queues and responsiveness while a worker is stalled. |
 | 1.2 | Validate direct open and discovery on representative configured USB and local-network scanners, including offline access, active/inactive options, reloads, inexact values and backend-specific constraints. |
-| 1.3 | Verify valid and corrupt, truncated, oversized or missing payloads, false success, invalid stride or depth, unknown height and multipart SANE frames. Check planar RGB sequencing, mismatched planes and partial-page rejection. |
-| 1.3 | Verify full-depth 16-bit values using virtual fixtures and real 16-bit-capable hardware when available. Check byte order, packing and 1-, 8- and 16-bit paths as supported. |
-| 1.3 and 9 | Exercise disk-backed data, disk exhaustion, quota, short writes and I/O faults. Prove job cleanup, access restrictions, concurrent instances and stale-job recovery. Verify end-to-end memory and disk use under load on an 8 GB system in phase 9. |
-| 1.4 | Check cancellation during actual data transfer, real driver and device disconnects, reconnect and hardware readiness. Exercise ignored cancel/terminate, unexpected loss of the app, blocked kernel calls and any driver helpers. |
+| 1.3 hardware follow-up | Confirm the native 16-bit path and delivered scan geometry on a representative physical scanner after agreeing on a targeted check. Virtual and controlled coverage is recorded in the [phase 1.3 verification](SCAN-CAPTURE.md#verification). |
+| 9 | Verify end-to-end memory and disk use under load on an 8 GB system, including page cache and driver allocations. |
+| 1.4 hardware follow-up | Confirm behavior across representative backends, actual device disconnects, uninterruptible kernel operations and independently surviving driver helpers. The [phase 1 acceptance report](PHASE-1-ACCEPTANCE.md) records the virtual, controlled and physical checks. |
 | 2 | Measure usable startup independently of discovery. Verify responsiveness and visible error states on Wayland and X11 with relevant themes and HiDPI. |
 | 3 | Verify physical preview-to-capture alignment and coverage with a measured reflective flatbed fixture at relevant DPI, sources and routes. Validate margin, edge clipping, incomplete read-back and pixel-unit mappings. |
 | 4 | Verify native 16-bit preservation through capture-to-export, profile association, known ICC transforms, profile and DPI round trips, unsupported-format reporting, histograms and clipping indicators. Defer IT8 characterization to phase 7 if suitable calibrated references become available. |
@@ -245,7 +256,7 @@ probe covers only its recorded scenario.
 | 6 | Check PDF page sizes, resolution, page order, profile/compression behavior and failure cleanup on multiple pages. |
 | 7 | Revisit multisampling or other deferred photo methods only with justified comparison data and suitable hardware or reference targets. |
 | 8 | Verify real ADF and duplex sequencing, side order, variable page lengths, jams, empty feeders, cancellation and retention of completed pages. |
-| 9 | Verify AppImage startup and backend loading across supported distributions, host SANE ABI and configuration, USB permissions, local-network discovery and access, Qt platform and image plugins, and redistribution compliance. |
+| 9 | Verify AppImage startup and backend loading across supported distributions, host SANE ABI and configuration, USB permissions, local-network discovery and access, Qt platform and image plugins, and redistribution compliance. Verify Active Job Store support on target cache filesystems and mounts, including the current filesystem allowlist and path, locking, and ownership checks. |
 
 The [Phase 1 subphases](ROADMAP.md#phase-1--scanner-engine) assign
 the scanner-engine work before UI and export implementation.

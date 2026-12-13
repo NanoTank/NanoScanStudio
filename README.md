@@ -7,9 +7,10 @@ aims to make precise photo digitization and everyday document scanning fast,
 reliable, and easy to use. The planned workflow is to open the application,
 preview the original, select the scan area, scan, optionally deskew, and save.
 
-**Status** — Phase 0 feasibility is complete and the architecture is
-defined. The roadmap starts implementation with the scanner engine in
-phase 1. The runnable application follows in later phases.
+**Status** — The headless scanner engine provides direct SANE device
+sessions, dynamic options, validated native-depth capture into private
+job files, cancellation and controlled reconnection. The graphical
+application follows in phase 2.
 
 ## Planned capabilities
 

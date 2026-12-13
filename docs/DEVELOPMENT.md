@@ -11,10 +11,10 @@ Phase 0 established Linux x86_64, C++20, CMake, Ninja and Qt 6 for
 implementation. The headless scanner engine uses Qt Core and direct
 libsane. The user interface uses Qt Widgets. The
 [architecture document](ARCHITECTURE.md) assigns later dependencies
-to the phases that need them. Establish minimum supported versions
-and document reproducible configuration, build, and test commands as
-the product targets are introduced. Python analysis and the KSaneCore
-comparison remain development probes.
+to the phases that need them. The
+[scanner-engine guide](SCANNER-ENGINE.md#build-and-test) documents
+the production build and test commands. Python analysis and the
+KSaneCore comparison remain development probes.
 
 Use the conventions in [.editorconfig](../.editorconfig). Future project-owned
 source files should use an appropriate comment such as

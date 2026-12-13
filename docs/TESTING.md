@@ -31,6 +31,26 @@ Reuse the recorded physical measurements for unchanged hardware
 scenarios. The [phase 0 acceptance record](feasibility/PHASE-0-ACCEPTANCE.md)
 gives the executed checks and their limits.
 
+For phase 1.1, run the [scanner-engine CTest label](SCANNER-ENGINE.md#build-and-test)
+with the production worker and the synthetic peer. Physical scanner
+acceptance starts with later scanner-engine subphases.
+
+For phase 1.2, run the [SANE session tests](SANE-SESSIONS.md#verification)
+on the virtual backend. Check the existing codec and worker lifecycle
+tests when their shared protocol changes. Use the opt-in read-only
+hardware check when a physical scanner is available.
+
+For phase 1.3, run the [capture CTest label](SCAN-CAPTURE.md#verification)
+on a supported local filesystem. The capture tests use the virtual SANE
+device, controlled frame and disk faults, and a synthetic protocol peer.
+Run the session and lifecycle checks when a change touches their paths.
+
+For phase 1.4, use the capture target for cancellation, timeout and
+recovery scenarios. At the phase 1 milestone, run the full production
+CTest suite once and record the targeted physical results in the
+[acceptance report](PHASE-1-ACCEPTANCE.md). The physical capture check is
+opt-in and uses the existing local SANE configuration.
+
 ## Planned test coverage
 
 As implementation progresses, consider Qt Test and CTest for fast,

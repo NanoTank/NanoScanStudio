@@ -10,6 +10,14 @@
 - Completed phase 0 feasibility and accepted direct libsane, an asynchronous
   scanner worker, bounded control messages and private job storage. Recorded
   the photo-quality findings, open checks and scanner-engine subphases.
+- Added the headless scanner controller, worker executable and bounded
+  version 1 control protocol with targeted CTest coverage in phase 1.1.
+- Added worker-owned SANE device sessions, dynamic option snapshots and
+  validated option changes with read-back in phase 1.2.
+- Added bounded native-depth capture, private disk-backed job files, and
+  asynchronous page validation in phase 1.3.
+- Added asynchronous scan cancellation, timeout escalation, and direct
+  reconnection to known devices in phase 1.4.
 
 Phase 0.1 delivers documentation and repository configuration. Application
 development follows the [roadmap](docs/ROADMAP.md).
