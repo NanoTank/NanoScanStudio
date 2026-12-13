@@ -11,8 +11,9 @@ begradigt bei Bedarf und speichert das Ergebnis.
 **Stand** — Die Scanner-Engine unterstützt direkte SANE-Gerätesitzungen,
 dynamische Optionen, validierte Bilderfassung in nativer Farbtiefe mit
 privaten Auftragsdateien, Scanabbruch und kontrollierte Wiederverbindung.
-Phase 2.1 ergänzt das [Qt-Widgets-Hauptfenster](docs/MAIN-WINDOW.md).
-Phase 2.2 verbindet es mit der Scanner-Engine.
+Phase 2.1 ergänzt das [Qt-Widgets-Hauptfenster](docs/MAIN-WINDOW.md) mit
+getrennten Reitern für Scanvorschau und Scanergebnis und einer dauerhaft
+sichtbaren Aktionsleiste. Phase 2.2 verbindet es mit der Scanner-Engine.
 
 ## Geplante Funktionen
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "mainwindow.h"
 
-#include "previewpane.h"
+#include "scanview.h"
 
 #include <QApplication>
 #include <QCloseEvent>
@@ -10,7 +10,6 @@
 #include <QFrame>
 #include <QIcon>
 #include <QLabel>
-#include <QLineEdit>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QScreen>
@@ -20,6 +19,7 @@
 #include <QSplitter>
 #include <QStyleOptionFocusRect>
 #include <QStylePainter>
+#include <QTabWidget>
 #include <QToolButton>
 
 namespace NanoScanStudio {
@@ -73,6 +73,65 @@ protected:
     QSplitterHandle *createHandle() override { return new KeyboardSplitterHandle(this); }
 };
 
+class ScanActionBar final : public QWidget
+{
+public:
+    ScanActionBar(QWidget *capture, QWidget *activity, QWidget *result, QWidget *parent)
+        : QWidget(parent)
+        , m_capture(capture)
+        , m_activity(activity)
+        , m_result(result)
+        , m_grid(new QGridLayout(this))
+    {
+        setObjectName(u"scanActionBar"_s);
+        m_grid->setContentsMargins(0, 0, 0, 0);
+        m_grid->setColumnStretch(1, 1);
+        m_grid->addWidget(m_capture, 0, 0);
+        m_grid->addWidget(m_result, 0, 2);
+
+        // The middle group can move below the buttons before its preferred
+        // width constrains the window. Both sets of buttons keep their widths.
+        m_activity->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        m_grid->addWidget(m_activity, 0, 1);
+    }
+
+protected:
+    void resizeEvent(QResizeEvent *event) override
+    {
+        QWidget::resizeEvent(event);
+        updateLayout();
+    }
+
+    void changeEvent(QEvent *event) override
+    {
+        QWidget::changeEvent(event);
+        if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange)
+            updateLayout();
+    }
+
+private:
+    void updateLayout()
+    {
+        const int inlineWidth = m_capture->sizeHint().width() + m_activity->sizeHint().width()
+            + m_result->sizeHint().width() + 2 * qMax(0, m_grid->horizontalSpacing());
+        const bool stacked = width() < inlineWidth;
+        if (m_stacked == stacked)
+            return;
+        m_stacked = stacked;
+        m_grid->removeWidget(m_activity);
+        if (m_stacked)
+            m_grid->addWidget(m_activity, 1, 0, 1, 3);
+        else
+            m_grid->addWidget(m_activity, 0, 1);
+    }
+
+    QWidget *m_capture;
+    QWidget *m_activity;
+    QWidget *m_result;
+    QGridLayout *m_grid;
+    bool m_stacked = false;
+};
+
 QLabel *sectionTitle(const QString &text, QWidget *parent)
 {
     auto *title = new QLabel(text, parent);
@@ -110,6 +169,18 @@ QPushButton *unavailableButton(const QString &name, const QString &icon, const Q
     return button;
 }
 
+QPushButton *scanButton(const QString &name, const QString &icon, const QString &tooltip,
+                        QStyle::StandardPixmap fallback, QWidget *parent)
+{
+    auto *button = unavailableButton(name, icon, tooltip, parent);
+    if (button->icon().isNull())
+        button->setIcon(button->style()->standardIcon(fallback, nullptr, button));
+    const int iconSize = button->style()->pixelMetric(QStyle::PM_ToolBarIconSize, nullptr, button);
+    button->setIconSize({iconSize, iconSize});
+    button->setMinimumHeight(qMax(button->sizeHint().height(), 2 * button->fontMetrics().height()));
+    return button;
+}
+
 QFormLayout *settingsForm(QVBoxLayout *column)
 {
     auto *form = new QFormLayout;
@@ -136,11 +207,16 @@ MainWindow::MainWindow(QWidget *parent)
     m_workspace->setObjectName(u"workspace"_s);
     m_workspace->setChildrenCollapsible(false);
     m_workspace->addWidget(createSettingsPanel());
-    m_workspace->addWidget(new PreviewPane(m_workspace));
+    auto *views = new QTabWidget(m_workspace);
+    views->setObjectName(u"scanViews"_s);
+    views->setDocumentMode(true);
+    views->addTab(new ScanView(ScanView::Kind::Preview, views), tr("Scan preview"));
+    views->addTab(new ScanView(ScanView::Kind::Result, views), tr("Scan result"));
+    m_workspace->addWidget(views);
     m_workspace->setStretchFactor(0, 0);
     m_workspace->setStretchFactor(1, 1);
     auto *divider = m_workspace->handle(1);
-    divider->setAccessibleName(tr("Settings and preview divider"));
+    divider->setAccessibleName(tr("Settings and image views divider"));
     divider->setToolTip(tr("Drag the divider or use the Left and Right keys to resize the panes."));
     layout->addWidget(m_workspace, 1);
     layout->addWidget(separator(central));
@@ -173,6 +249,7 @@ QWidget *MainWindow::createDeviceBar()
     auto *picker = unavailableChoice(tr("No scanner selected"), tr("Scanner selection is unavailable in this version."), bar);
     picker->setObjectName(u"scannerPicker"_s);
     picker->setMinimumContentsLength(19);
+    picker->setMaximumWidth(500);
     picker->setAccessibleName(tr("Scanner"));
     label->setBuddy(picker);
 
@@ -205,7 +282,6 @@ QWidget *MainWindow::createSettingsPanel()
     layout->addWidget(sectionTitle(tr("Scan settings"), panel));
 
     const auto deviceTooltip = tr("Scanner options are unavailable in this version.");
-    const auto outputTooltip = tr("File settings become available with export.");
     const auto placeholder = u"—"_s;
 
     auto *form = settingsForm(layout);
@@ -213,18 +289,6 @@ QWidget *MainWindow::createSettingsPanel()
     for (const auto &name : {tr("Source"), tr("Resolution"), tr("Color mode"), tr("Bit depth"),
                              tr("Paper size"), tr("Scan area")})
         form->addRow(name, unavailableChoice(placeholder, deviceTooltip, panel));
-
-    layout->addWidget(separator(panel));
-    layout->addWidget(sectionTitle(tr("Output"), panel));
-    auto *output = settingsForm(layout);
-    output->addRow(tr("File format"), unavailableChoice(placeholder, outputTooltip, panel));
-    for (const auto &name : {tr("File name"), tr("Destination folder")}) {
-        auto *field = new QLineEdit(panel);
-        field->setPlaceholderText(placeholder);
-        field->setToolTip(outputTooltip);
-        field->setEnabled(false);
-        output->addRow(name, field);
-    }
 
     layout->addWidget(separator(panel));
     m_advanced = new QToolButton(panel);
@@ -257,28 +321,37 @@ QWidget *MainWindow::createSettingsPanel()
 
 QWidget *MainWindow::createScanBar()
 {
-    auto *bar = new QWidget(this);
-    auto *row = new QHBoxLayout(bar);
-    row->setContentsMargins(0, 0, 0, 0);
+    auto *capture = new QWidget;
+    auto *captureRow = new QHBoxLayout(capture);
+    captureRow->setContentsMargins(0, 0, 0, 0);
+    const auto message = tr("Scan actions are unavailable in this version.");
+    captureRow->addWidget(scanButton(tr("Preview"), u"view-preview"_s, message, QStyle::SP_FileDialogContentsView, capture));
+    captureRow->addWidget(scanButton(tr("Scan"), u"document-scan"_s, message, QStyle::SP_DriveHDIcon, capture));
+    captureRow->addWidget(scanButton(tr("Cancel"), u"process-stop"_s, tr("There is no active scan to cancel."),
+                                     QStyle::SP_MediaStop, capture));
 
-    auto *status = new QLabel(tr("No scan running"), bar);
-    auto *progress = new QProgressBar(bar);
+    auto *activity = new QWidget;
+    auto *activityRow = new QHBoxLayout(activity);
+    activityRow->setContentsMargins(0, 0, 0, 0);
+    auto *status = new QLabel(tr("No scan running"), activity);
+    auto *progress = new QProgressBar(activity);
     progress->setObjectName(u"scanProgress"_s);
     progress->setAccessibleName(tr("Scan progress"));
     progress->setValue(0);
     progress->setTextVisible(false);
     progress->setEnabled(false);
-    progress->setMaximumWidth(12 * fontMetrics().height());
+    progress->setMinimumWidth(12 * status->fontMetrics().height());
+    progress->setMinimumHeight(qMax(progress->sizeHint().height(), status->fontMetrics().height()));
+    activityRow->addWidget(status);
+    activityRow->addWidget(progress, 1);
 
-    const auto message = tr("Scan actions are unavailable in this version.");
-    row->addWidget(status);
-    row->addWidget(progress, 1);
-    row->addStretch(1);
-    row->addWidget(unavailableButton(tr("Preview"), u"view-preview"_s, message, bar));
-    row->addWidget(unavailableButton(tr("Scan"), u"document-scan"_s, message, bar));
-    row->addWidget(unavailableButton(tr("Scan and save"), u"document-save"_s, message, bar));
-    row->addWidget(unavailableButton(tr("Cancel"), u"process-stop"_s, tr("There is no active scan to cancel."), bar));
-    return bar;
+    auto *result = new QWidget;
+    auto *resultRow = new QHBoxLayout(result);
+    resultRow->setContentsMargins(0, 0, 0, 0);
+    const auto noResult = tr("There is no scan result yet.");
+    resultRow->addWidget(scanButton(tr("Discard"), u"user-trash"_s, noResult, QStyle::SP_TrashIcon, result));
+    resultRow->addWidget(scanButton(tr("Save…"), u"document-save"_s, noResult, QStyle::SP_DialogSaveButton, result));
+    return new ScanActionBar(capture, activity, result, this);
 }
 
 void MainWindow::closeEvent(QCloseEvent *event)

@@ -10,8 +10,9 @@ preview the original, select the scan area, scan, optionally deskew, and save.
 **Status** — The scanner engine provides direct SANE sessions, dynamic
 options, validated native-depth capture into private job files,
 cancellation and controlled reconnection. Phase 2.1 adds the
-[Qt Widgets main window](docs/MAIN-WINDOW.md). Phase 2.2 connects it
-to the scanner engine.
+[Qt Widgets main window](docs/MAIN-WINDOW.md) with separate scan preview
+and result tabs and a permanent action bar. Phase 2.2 connects it to
+the scanner engine.
 
 ## Planned capabilities
 

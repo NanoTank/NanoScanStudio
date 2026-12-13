@@ -21,6 +21,8 @@
 - Added the native Qt Widgets main window with a resizable preview layout,
   desktop integration, English and German interface text, and saved
   window settings in phase 2.1.
+- Revised the phase 2.1 layout after visual review with separate preview
+  and result tabs, independent zoom fields, and a permanent action bar.
 
 Phase 0.1 delivers documentation and repository configuration. Application
 development follows the [roadmap](docs/ROADMAP.md).

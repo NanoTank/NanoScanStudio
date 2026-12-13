@@ -6,14 +6,26 @@ independent of this executable in this subphase. Device controls and
 scan or export actions show their unavailable state. Setup, discovery
 and the capture lifecycle enter the interface in phase 2.2.
 
-The scanner bar shows the selected-device state and the places for
-scanner management and application settings. The left pane groups
-capture and output fields and scrolls as available height shrinks.
-Advanced options start collapsed. The horizontal splitter can be
-dragged or adjusted with the arrow keys while its handle has focus.
-The preview pane provides a canvas, reserved ruler strips and controls
-for future preview tools. Its empty state contains no scanner data or
-sample image. The bottom bar shows scan actions and idle progress.
+The scanner bar limits the selector to 500 logical pixels, with the
+connection state immediately beside it. The left pane holds scan
+settings and scrolls as available height shrinks. Advanced options
+start collapsed. The horizontal splitter can be dragged or adjusted
+with the arrow keys while its handle has focus.
+
+Scan Preview and Scan Result are separate tabs with their own canvases
+and left-aligned toolbars. Each zoom field accepts a percentage and
+retains its own value while switching tabs. Applying zoom requires the
+image display in phase 3. Scan Preview reserves ruler strips and
+controls for panning, selection, geometry, safety margin and preview
+resolution. Scan Result reserves controls for diagnostics, color,
+deskew, crop and comparison. Both canvases start empty.
+
+The permanent bar below the divider keeps Preview, Scan and Cancel on
+the left and Discard and Save on the right. A flexible middle area
+shows progress and status. On compact windows it moves below both
+button groups. The [approved scan workflow](REQUIREMENTS.md#scan-workflow)
+and [view and result state](ARCHITECTURE.md#preview-and-result-state)
+define the later behavior. Output options belong to the Save dialog.
 
 The application uses the active Qt platform plugin, desktop style, fonts,
 themed icons and palette. Layouts use logical pixels. Qt handles display
@@ -55,14 +67,18 @@ Run the focused GUI checks with CTest.
 ctest --test-dir build -L gui-2.1 --output-on-failure
 ```
 
-The Qt Test target checks large and compact layouts, disabled controls
-and empty device choices, keyboard operation, window and splitter
-persistence, and light and dark palette rendering. Visual inspection
-used the German window at 1160 × 760 logical pixels and the compact
-760 × 420 window at 150% scaling. The desktop entry passed
-`desktop-file-validate`.
+The Qt Test target checks the selector width on a wide window, direct
+editing of independent zoom values, stable action positions across tab
+changes, progress placement on compact windows, keyboard operation,
+and window and splitter persistence. The two canvases and the action
+layout passed the focused checks, including a 150% scaling run.
+Visual inspection used the German window at 1700 × 760 logical pixels
+with a light palette and at 620 × 420 at 150% with a dark palette.
+The installed desktop entry passed `desktop-file-validate`.
 
-On the KDE Plasma desktop with Qt 6.10.2, the installed Release build
-committed its first Wayland window buffer in 147 ms. The X11 window
-became viewable through XWayland in 148 ms. Neither launch started a
-scanner worker. The project owner's visual acceptance remains pending.
+The initial phase 2.1 Release build committed its first Wayland buffer
+in 147 ms and became viewable through XWayland in 148 ms on KDE Plasma
+with Qt 6.10.2. The revised Release build presented a window in a
+targeted KDE Wayland check and left the scanner worker stopped. The
+project owner accepted the initial window design and will review the
+revision from the replacement Release build.

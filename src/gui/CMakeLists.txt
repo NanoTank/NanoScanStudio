@@ -2,7 +2,7 @@
 find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets LinguistTools)
 include(GNUInstallDirs)
 
-add_library(nanoscan_main_window STATIC mainwindow.cpp mainwindow.h previewpane.cpp previewpane.h)
+add_library(nanoscan_main_window STATIC mainwindow.cpp mainwindow.h scanview.cpp scanview.h)
 set_target_properties(nanoscan_main_window PROPERTIES AUTOMOC ON)
 target_include_directories(nanoscan_main_window PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(nanoscan_main_window PUBLIC Qt6::Widgets)

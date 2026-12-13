@@ -27,10 +27,10 @@ workflows belong to later work as appropriate.
 | --- | --- | --- |
 | 1 | [Scanner engine, device management, and asynchronous communication](#phase-1--scanner-engine). | Accept each headless subphase below and verify the full scanner-engine workflow before starting the UI. |
 | 2 | [Main application and native KDE-compatible interface](#phase-2--main-application). | Accept the window and desktop integration, then verify the asynchronous scanner workflow through the interface. |
-| 3 | High-quality preview, precise scan area selection, and diagnostic histograms and clipping indicators. | Verify stable physical selection across view changes, coverage against a measured flatbed fixture or a reported shortfall, and correct preview diagnostics across supported bit depths. |
-| 4 | Profiles, ICC color management, image formats, and high-quality export. | Exercise profile management and device compatibility. Verify ICC association and transforms and exercise PNG, TIFF, and JPEG exports, including native precision, DPI, and profile preservation where supported. |
+| 3 | Interactive Scan Preview, Scan Result display, precise scan area selection, and histogram and clipping diagnostics. | Verify independent zoom and scrolling, physical selection retained through scans, coverage against a measured flatbed fixture or a reported shortfall, and correct diagnostics across supported bit depths. |
+| 4 | Profiles, ICC color management, image formats, the Save dialog, and high-quality export. | Exercise profile management and device compatibility. Verify ICC association and transforms and exercise PNG, TIFF, and JPEG exports, including native precision, DPI, and profile preservation where supported. |
 | 5 | Automatic deskew and optional corrections. | Verify automatic and manual correction, preview, preserved corners and bit depth, and the unchanged path with corrections disabled. |
-| 6 | Single-page and multi-page PDF export. | Verify physical dimensions, image fidelity, page management, and temporary job cleanup after saving or discarding. |
+| 6 | PDF options in the Save dialog and single-page and multi-page PDF export. | Verify physical dimensions, image fidelity, page management, and temporary job cleanup after saving or discarding. |
 | 7 | Advanced photo digitization with demonstrated quality gains. | Reconsider deferred techniques only with repeatable evidence or, for IT8 calibration, appropriate reference data. Document benefits, costs and hardware limits before adopting a technique. |
 | 8 | Automatic document feeder and duplex. | Verify sequencing, simplex and duplex capture on available hardware, and retention of completed job pages after cancellation or a recoverable feeder error. |
 | 9 | Distribution, compatibility, and final quality assurance. | Check the supported environments, the 8 GB RAM test scenario, reproducible builds, and package licensing and source obligations. Perform full quality checks before any explicitly authorized release. |
@@ -54,8 +54,9 @@ and ADF and duplex delivery to phase 8.
 
 | Subphase | Scope | Acceptance |
 | --- | --- | --- |
-| 2.1 | [Qt Widgets main window, layout and native desktop integration](MAIN-WINDOW.md). | Verify startup without discovery, compact and expanded layouts, keyboard operation, theme and display scaling, saved window state, and English and German text. Keep a Release build for the project owner's visual acceptance. |
-| 2.2 | Connect the main window to the scanner engine. | Verify scanner selection and management, asynchronous connection and discovery on request, advertised options, capture progress, cancellation, and recovery. Confirm that slow or unreachable devices leave the window responsive. |
+| 2.1 | [Qt Widgets main window, independent view tabs, permanent action bar, and native desktop integration](MAIN-WINDOW.md). | Verify startup without discovery, stable actions across tab switches, independent zoom entry, compact and expanded layouts, keyboard operation, theme and display scaling, saved window state, and English and German text. Keep a Release build for the project owner's visual acceptance. |
+| 2.2 | Connect the main window to the scanner engine and implement the capture and result lifecycle. | Verify scanner selection and management, asynchronous connection and discovery on request, advertised options, capture progress, cancellation, and recovery. Check automatic activation of validated results, retention after failed or cancelled captures, and confirmation before replacing, discarding, or closing with an unsaved result. Confirm that slow or unreachable devices leave the window responsive. |
 
-Interactive preview and physical scan-area selection remain in phase 3.
-Profile management and image export are assigned to phases 4 and 6.
+Interactive preview, physical scan-area selection, and image display
+remain in phase 3. Profiles and raster export are assigned to phase 4,
+image corrections to phases 4 and 5, and PDF export to phase 6.

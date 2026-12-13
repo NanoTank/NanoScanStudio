@@ -21,7 +21,7 @@ implementation and outstanding validation.
 
 | Component | Owns | Interface |
 | --- | --- | --- |
-| Qt 6 Widgets application | Device and profile UI, preview, physical selection, scan controls, and status | Submits application-level requests and receives state, progress, capabilities and page references. The GUI event loop remains independent of device calls, spool validation, image processing and export. |
+| Qt 6 Widgets application | Device and profile UI, independent preview and result views, physical selection, scan controls, and status | Submits application-level requests and receives state, progress, capabilities and page references. The GUI event loop remains independent of device calls, spool validation, image processing and export. |
 | Scanner controller | Asynchronous `QProcess`, protocol, connection and capture state, cancellation and recovery | Sends versioned commands and receives typed events. The controller gives the worker a job location and accepts completed pages through the job store. |
 | Scanner worker | Direct libsane session, discovery, opening devices, option descriptors and read-back, frame acquisition and spool writing | Returns device capabilities, accepted settings, capture metadata, progress and terminal outcomes. Only the worker calls libsane. |
 | Active job store | Private directories, file ownership, limits, validated source pages and derived data | Grants writers a job-owned file and gives consumers a read-only page reference with metadata only after validation. |
@@ -37,6 +37,25 @@ independent of the worker lifecycle once they have a validated page.
 The [phase 2.1 main window](MAIN-WINDOW.md) establishes the widget
 layout and platform integration. Phase 2.2 adds the connection to the
 scanner controller.
+
+## Preview and result state
+
+Scan Preview and Scan Result own separate read-only `PageRef`
+references, zoom, scroll positions and view parameters. The preview
+owns the physical scan selection and its safety margin. Acquisition
+preserves the preview reference and selection. Use bounded view caches
+and derived tiles or strips to avoid duplicating full-resolution images
+in memory. Corrections and the comparison view share the unchanged
+scan source through its read-only reference.
+
+The application promotes a completed capture to Scan Result only after
+the current attempt validates and any required confirmation for
+replacing unsaved work succeeds. It then activates Scan Result. Preserve
+the existing result if capture fails, the user cancels, or they decline
+replacement. Cancel targets the in-flight capture. Discard releases the
+displayed result after confirmation when unsaved. Closing with unsaved
+work also requires confirmation. Export receives the selected result
+reference and settings from the Save dialog.
 
 ## Worker lifecycle and control protocol
 

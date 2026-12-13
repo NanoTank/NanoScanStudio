@@ -4,10 +4,6 @@
 <context>
     <name>NanoScanStudio::MainWindow</name>
     <message>
-        <source>Settings and preview divider</source>
-        <translation>Trenner zwischen Einstellungen und Vorschau</translation>
-    </message>
-    <message>
         <source>Drag the divider or use the Left and Right keys to resize the panes.</source>
         <translation>Ziehe den Trenner oder nutze die Pfeiltasten links und rechts, um die Bereiche zu vergrößern oder zu verkleinern.</translation>
     </message>
@@ -56,8 +52,16 @@
         <translation>Scaneinstellungen</translation>
     </message>
     <message>
-        <source>File settings become available with export.</source>
-        <translation>Die Dateieinstellungen werden mit dem Export verfügbar.</translation>
+        <source>There is no scan result yet.</source>
+        <translation>Es liegt noch kein Scanergebnis vor.</translation>
+    </message>
+    <message>
+        <source>Discard</source>
+        <translation>Verwerfen</translation>
+    </message>
+    <message>
+        <source>Save…</source>
+        <translation>Speichern…</translation>
     </message>
     <message>
         <source>Scanner options are unavailable in this version.</source>
@@ -96,22 +100,6 @@
         <translation>Scanbereich</translation>
     </message>
     <message>
-        <source>Output</source>
-        <translation>Ausgabe</translation>
-    </message>
-    <message>
-        <source>File format</source>
-        <translation>Ausgabeformat</translation>
-    </message>
-    <message>
-        <source>File name</source>
-        <translation>Dateiname</translation>
-    </message>
-    <message>
-        <source>Destination folder</source>
-        <translation>Zielverzeichnis</translation>
-    </message>
-    <message>
         <source>&amp;Advanced scanner settings</source>
         <translation>Er&amp;weiterte Scannereinstellungen</translation>
     </message>
@@ -136,16 +124,24 @@
         <translation>Die Scanfunktionen sind in dieser Version noch nicht verfügbar.</translation>
     </message>
     <message>
+        <source>Scan preview</source>
+        <translation>Scanvorschau</translation>
+    </message>
+    <message>
+        <source>Scan result</source>
+        <translation>Scanergebnis</translation>
+    </message>
+    <message>
+        <source>Settings and image views divider</source>
+        <translation>Trenner zwischen Einstellungen und Bildansichten</translation>
+    </message>
+    <message>
         <source>Preview</source>
         <translation>Vorschau</translation>
     </message>
     <message>
         <source>Scan</source>
         <translation>Scannen</translation>
-    </message>
-    <message>
-        <source>Scan and save</source>
-        <translation>Scannen und speichern</translation>
     </message>
     <message>
         <source>Cancel</source>
@@ -157,67 +153,7 @@
     </message>
 </context>
 <context>
-    <name>NanoScanStudio::PreviewPane</name>
-    <message>
-        <source>Preview</source>
-        <translation>Vorschau</translation>
-    </message>
-    <message>
-        <source>This control requires an interactive preview.</source>
-        <translation>Diese Funktion benötigt eine interaktive Vorschau.</translation>
-    </message>
-    <message>
-        <source>Fit to view</source>
-        <translation>In Ansicht einpassen</translation>
-    </message>
-    <message>
-        <source>100%</source>
-        <translation>100 %</translation>
-    </message>
-    <message>
-        <source>Fit</source>
-        <translation>Einpassen</translation>
-    </message>
-    <message>
-        <source>Zoom out</source>
-        <translation>Verkleinern</translation>
-    </message>
-    <message>
-        <source>Zoom in</source>
-        <translation>Vergrößern</translation>
-    </message>
-    <message>
-        <source>Select scan area</source>
-        <translation>Scanbereich auswählen</translation>
-    </message>
-    <message>
-        <source>Area</source>
-        <translation>Bereich</translation>
-    </message>
-    <message>
-        <source>Area selection requires an interactive preview.</source>
-        <translation>Die Bereichsauswahl benötigt eine interaktive Vorschau.</translation>
-    </message>
-    <message>
-        <source>Deskew</source>
-        <translation>Begradigen</translation>
-    </message>
-    <message>
-        <source>Deskew is unavailable in this version.</source>
-        <translation>Die Begradigung ist in dieser Version noch nicht verfügbar.</translation>
-    </message>
-    <message>
-        <source>Histogram and clipping</source>
-        <translation>Histogramm und Clipping</translation>
-    </message>
-    <message>
-        <source>Histogram</source>
-        <translation>Histogramm</translation>
-    </message>
-    <message>
-        <source>Histogram and clipping indicators require a preview image.</source>
-        <translation>Histogramm und Clipping-Anzeigen benötigen ein Vorschaubild.</translation>
-    </message>
+    <name>NanoScanStudio::ScanView</name>
     <message>
         <source>The horizontal ruler requires an interactive preview.</source>
         <translation>Das horizontale Lineal benötigt eine interaktive Vorschau.</translation>
@@ -229,6 +165,151 @@
     <message>
         <source>No preview yet</source>
         <translation>Noch keine Vorschau</translation>
+    </message>
+    <message>
+        <source>No scan result yet</source>
+        <translation>Noch kein Scanergebnis</translation>
+    </message>
+    <message>
+        <source>Image zoom requires an image in this view.</source>
+        <translation>Zum Zoomen muss in dieser Ansicht ein Bild vorliegen.</translation>
+    </message>
+    <message>
+        <source>Zoom out</source>
+        <translation>Verkleinern</translation>
+    </message>
+    <message>
+        <source>Zoom in</source>
+        <translation>Vergrößern</translation>
+    </message>
+    <message>
+        <source>Zoom percentage</source>
+        <translation>Zoom in Prozent</translation>
+    </message>
+    <message>
+        <source>%</source>
+        <comment>Zoom percentage suffix</comment>
+        <translation> %</translation>
+    </message>
+    <message>
+        <source>Set the zoom percentage for this view. The view needs an image to apply zoom.</source>
+        <translation>Zoom in Prozent für diese Ansicht eingeben. Die Vergrößerung wird angewendet, sobald hier ein Bild vorliegt.</translation>
+    </message>
+    <message>
+        <source>Fit to view</source>
+        <translation>In Ansicht einpassen</translation>
+    </message>
+    <message>
+        <source>Fit</source>
+        <translation>Einpassen</translation>
+    </message>
+    <message>
+        <source>Actual size</source>
+        <translation>Originalgröße</translation>
+    </message>
+    <message>
+        <source>100%</source>
+        <translation>100 %</translation>
+    </message>
+    <message>
+        <source>Scan preview tools</source>
+        <translation>Werkzeuge für die Scanvorschau</translation>
+    </message>
+    <message>
+        <source>This control requires an interactive preview.</source>
+        <translation>Diese Funktion benötigt eine interaktive Vorschau.</translation>
+    </message>
+    <message>
+        <source>Pan preview</source>
+        <translation>Scanvorschau verschieben</translation>
+    </message>
+    <message>
+        <source>Pan</source>
+        <translation>Verschieben</translation>
+    </message>
+    <message>
+        <source>Select scan area</source>
+        <translation>Scanbereich auswählen</translation>
+    </message>
+    <message>
+        <source>Area</source>
+        <translation>Bereich</translation>
+    </message>
+    <message>
+        <source>Scan geometry</source>
+        <translation>Geometrie des Scanbereichs</translation>
+    </message>
+    <message>
+        <source>Geometry</source>
+        <translation>Geometrie</translation>
+    </message>
+    <message>
+        <source>Safety margin</source>
+        <translation>Sicherheitsrand</translation>
+    </message>
+    <message>
+        <source>Margin</source>
+        <translation>Rand</translation>
+    </message>
+    <message>
+        <source>Preview resolution</source>
+        <translation>Vorschauauflösung</translation>
+    </message>
+    <message>
+        <source>Resolution</source>
+        <translation>Auflösung</translation>
+    </message>
+    <message>
+        <source>Preview resolution requires a connected scanner.</source>
+        <translation>Die Vorschauauflösung erfordert einen verbundenen Scanner.</translation>
+    </message>
+    <message>
+        <source>Scan result tools</source>
+        <translation>Werkzeuge für das Scanergebnis</translation>
+    </message>
+    <message>
+        <source>This control requires a scanned result.</source>
+        <translation>Dieses Werkzeug benötigt ein Scanergebnis.</translation>
+    </message>
+    <message>
+        <source>Histogram and clipping</source>
+        <translation>Histogramm und Clipping</translation>
+    </message>
+    <message>
+        <source>Histogram</source>
+        <translation>Histogramm</translation>
+    </message>
+    <message>
+        <source>Color management and corrections</source>
+        <translation>Farbmanagement und Farbkorrekturen</translation>
+    </message>
+    <message>
+        <source>Color</source>
+        <translation>Farbe</translation>
+    </message>
+    <message>
+        <source>Automatic and manual deskew</source>
+        <translation>Automatisch oder manuell begradigen</translation>
+    </message>
+    <message>
+        <source>Deskew</source>
+        <translation>Begradigen</translation>
+    </message>
+    <message>
+        <source>Crop result</source>
+        <translation>Scanergebnis beschneiden</translation>
+    </message>
+    <message>
+        <source>Crop</source>
+        <translation>Beschneiden</translation>
+    </message>
+    <message>
+        <source>Compare original and corrected result</source>
+        <translation>Original und korrigiertes Ergebnis vergleichen</translation>
+    </message>
+    <message>
+        <source>Compare</source>
+        <translation>Vergleichen</translation>
     </message>
 </context>
 </TS>
