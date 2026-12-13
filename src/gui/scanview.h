@@ -16,6 +16,7 @@ class QToolButton;
 namespace NanoScanStudio {
 
 class ImageCanvas;
+class ImageDiagnostics;
 
 class ScanView final : public QWidget
 {
@@ -48,6 +49,8 @@ private:
     void editField(size_t field, double value);
     QWidget *createToolbar(Kind kind);
     ImageCanvas *m_image = nullptr;
+    ImageDiagnostics *m_diagnostics = nullptr;
+    QAction *m_diagnosticsAction = nullptr;
     QStackedWidget *m_content = nullptr;
     QList<QToolButton *> m_zoomButtons;
     QLabel *m_metadata = nullptr;

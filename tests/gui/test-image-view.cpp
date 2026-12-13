@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "imagecanvas.h"
+#include "imagehistogram.h"
+#include "pagesamples.h"
 #include "imagetile.h"
 #include "scanview.h"
 #include "scangeometry.h"
 
+#include <QAction>
+#include <QComboBox>
 #include <QDirIterator>
 #include <QDoubleSpinBox>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QJsonArray>
+#include <QLabel>
+#include <QSettings>
 #include <QScrollBar>
 #include <QTabWidget>
 #include <QTemporaryDir>
@@ -61,6 +67,18 @@ Capture::PageRef grayPage(int width, int height, uchar shade, Capture::Geometry 
                      QByteArray(int(qMin(qint64(Capture::BlockBytes), bytes)), char(shade)));
 }
 
+Capture::PageRef rgb16Page(int width, int height, std::span<const quint16> samples)
+{
+    const int stride = width * 6;
+    const qint64 bytes = qint64(stride) * height;
+    const QByteArrayView data(reinterpret_cast<const char *>(samples.data()), qsizetype(samples.size_bytes()));
+    const Capture::Image image{Capture::byteOrder(16), {300.0, 600.0, {}},
+                               {{Format::Rgb, width, 16, stride, height, true, bytes}}, bytes};
+    if (bytes > data.size() && data.size() < Capture::BlockBytes)
+        return writePage(image, data.toByteArray().repeated(Capture::BlockBytes / data.size()));
+    return writePage(image, data);
+}
+
 int sampleValue(int depth, int x, int y, int c)
 {
     if (depth == 1)
@@ -109,6 +127,16 @@ private slots:
     {
         QVERIFY(m_cache.isValid());
         qputenv("XDG_CACHE_HOME", QFile::encodeName(m_cache.path()));
+        QLocale::setDefault(QLocale::c());
+        qApp->setOrganizationName(u"NanoTank"_s);
+        qApp->setApplicationName(u"NanoScanStudioImageTest"_s);
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_cache.path());
+    }
+
+    void init()
+    {
+        QSettings().clear();
     }
 
     void cleanupTestCase()
@@ -120,19 +148,21 @@ private slots:
     {
         QTest::addColumn<int>("depth");
         QTest::addColumn<QString>("layout");
+        QTest::addColumn<int>("width");
         for (const int depth : {1, 8, 16}) {
             for (const auto layout : {u"gray"_s, u"packed"_s, u"planar"_s}) {
                 const auto name = QString::number(depth) + u'-' + layout;
-                QTest::newRow(qPrintable(name)) << depth << layout;
+                QTest::newRow(qPrintable(name)) << depth << layout << TilePixels + 3;
             }
         }
+        QTest::newRow("16-planar-wide") << 16 << u"planar"_s << 4099;
     }
 
     void sourceLayouts()
     {
         QFETCH(int, depth);
         QFETCH(QString, layout);
-        constexpr int width = TilePixels + 3;
+        QFETCH(int, width);
         constexpr int height = 3;
         const bool gray = layout == "gray"_L1;
         const bool packed = layout == "packed"_L1;
@@ -169,7 +199,7 @@ private slots:
         QVERIFY(page);
 
         std::atomic_bool cancelled{false};
-        for (int column : {0, 1}) {
+        for (int column : {0, width / TilePixels}) {
             const auto tile = ImageDisplay::renderTile(*page, {column, 0, 1, 1}, cancelled);
             QCOMPARE(tile.size(), QSize(column == 0 ? TilePixels : 3, height));
             for (int y = 0; y < height; ++y) {
@@ -185,14 +215,213 @@ private slots:
             }
         }
         const auto coarse = ImageDisplay::renderTile(*page, {0, 0, 2, 2}, cancelled);
-        QCOMPARE(coarse.size(), QSize((width + 1) / 2, (height + 1) / 2));
+        QCOMPARE(coarse.size(), QSize(qMin(TilePixels, (width + 1) / 2), (height + 1) / 2));
         if (gray && depth == 1)
             QCOMPARE(coarse.pixelColor(0, 0), QColor(128, 128, 128));
+        using namespace ImageHistogram;
+        const auto histogram = calculate(*page, cancelled);
+        QVERIFY(histogram);
+        QCOMPARE(histogram->pixels, quint64(width * height));
+        QCOMPARE(histogram->depth, depth);
+        QCOMPARE(histogram->isColor(), !gray);
+        const size_t levels = 1u << depth;
+        Bins expectedR(levels), expectedG(levels), expectedB(levels);
+        Bins expectedBrightness(depth == 1 ? 256 : levels);
+        for (int y = 0; y < height; ++y) {
+            for (int x = 0; x < width; ++x) {
+                const int r = sampleValue(depth, x, y, 0);
+                if (gray) {
+                    ++expectedR[depth == 1 ? 1 - r : r];
+                    continue;
+                }
+                const int g = sampleValue(depth, x, y, 1);
+                const int b = sampleValue(depth, x, y, 2);
+                ++expectedR[r];
+                ++expectedG[g];
+                ++expectedB[b];
+                const int code = qRound((0.2126 * r + 0.7152 * g + 0.0722 * b) * (depth == 1 ? 255 : 1));
+                ++expectedBrightness[code];
+            }
+        }
+        QVERIFY(histogram->bins(gray ? Channel::Gray : Channel::Red) == expectedR);
+        if (!gray) {
+            QVERIFY(histogram->bins(Channel::Green) == expectedG);
+            QVERIFY(histogram->bins(Channel::Blue) == expectedB);
+            QVERIFY(histogram->bins(Channel::Brightness) == expectedBrightness);
+        }
+
         QByteArray after(raw.size(), Qt::Uninitialized);
         QCOMPARE(page->read(0, std::span(after.data(), size_t(after.size()))), after.size());
         QCOMPARE(after, raw);
         cancelled.store(true);
         QVERIFY(ImageDisplay::renderTile(*page, {0, 0, 1, 1}, cancelled).isNull());
+        QVERIFY(!ImageHistogram::calculate(*page, cancelled));
+    }
+
+    void nativeHistogramEndpoints()
+    {
+        using namespace ImageHistogram;
+        const Capture::Frame layout{Format::Rgb, 1, 16, 6, 1, true, 6};
+        const uchar big[]{0x12, 0x34, 0x12, 0x35, 0xff, 0xff};
+        const uchar little[]{0x34, 0x12, 0x35, 0x12, 0xff, 0xff};
+        QCOMPARE(PageSamples::nativeSample(big, layout, ByteOrder::BigEndian, 0, 0), 0x1234);
+        QCOMPARE(PageSamples::nativeSample(little, layout, ByteOrder::LittleEndian, 0, 1), 0x1235);
+        QCOMPARE(PageSamples::nativeSample(big, layout, ByteOrder::BigEndian, 0, 2), 65535);
+
+        const std::array<quint16, 12> source{0, 65535, 0, 1, 0, 0, 2, 65535, 65534, 65535, 65534, 65534};
+        const auto page = rgb16Page(4, 1, source);
+        QVERIFY(page);
+        std::atomic_bool cancelled{false};
+        const auto histogram = calculate(*page, cancelled);
+        QVERIFY(histogram);
+        const auto &red = histogram->bins(Channel::Red);
+        QCOMPARE(red.size(), 65536);
+        QCOMPARE(red[0], 1u);
+        QCOMPARE(red[1], 1u);
+        QCOMPARE(red[2], 1u);
+        QCOMPARE(red[65535], 1u);
+        QCOMPARE(histogram->bins(Channel::Green).back(), 2u);
+        QCOMPARE(histogram->bins(Channel::Blue).front(), 2u);
+        QCOMPARE(histogram->bins(Channel::Blue).back(), 0u);
+        QCOMPARE(histogram->bins(Channel::Brightness)[0], 1u);
+    }
+
+    void diagnosticsPanel_data()
+    {
+        QTest::addColumn<bool>("dark");
+        QTest::newRow("light") << false;
+        QTest::newRow("dark") << true;
+    }
+
+    void diagnosticsPanel()
+    {
+        QFETCH(bool, dark);
+        ScanView view(ScanView::Kind::Result);
+        view.resize(740, 520);
+        QPalette colors = view.palette();
+        colors.setColor(QPalette::Base, dark ? QColor(20, 23, 28) : QColor(250, 249, 246));
+        colors.setColor(QPalette::Text, dark ? Qt::white : Qt::black);
+        view.setPalette(colors);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+
+        auto *action = view.findChild<QAction *>(u"toggleDiagnostics"_s);
+        auto *panel = view.findChild<QWidget *>(u"imageDiagnostics"_s);
+        auto *plot = view.findChild<QWidget *>(u"histogramPlot"_s);
+        auto *channels = view.findChild<QComboBox *>(u"histogramChannel"_s);
+        auto *black = view.findChild<QLabel *>(u"blackClipping0"_s);
+        auto *white = view.findChild<QLabel *>(u"whiteClipping1"_s);
+        QVERIFY(action && panel && plot && channels && black && white);
+        QVERIFY(!action->isEnabled() && !panel->isVisible());
+
+        const std::array<quint16, 12> samples{0, 65535, 0, 1, 0, 0, 2, 65535, 65534, 65535, 65534, 65534};
+        const auto page = rgb16Page(4, 1, samples);
+        QVERIFY(page);
+        view.setPage(page);
+        auto *canvas = view.findChild<ImageCanvas *>();
+        const int before = canvas->height();
+        QVERIFY(action->isEnabled() && !panel->isVisible());
+        action->trigger();
+        QTRY_COMPARE(black->text(), u"25.00"_s);
+        QCOMPARE(white->text(), u"50.00"_s);
+        QVERIFY(white->toolTip().contains(u"2 of 4"_s));
+        QCOMPARE(channels->count(), 5);
+        const auto *meta = view.findChild<QLabel *>(u"scanMetadata"_s);
+        QVERIFY(meta->text().contains(u"4 × 1 px"_s));
+        QVERIFY(meta->text().contains(u"300 × 600 dpi"_s));
+        QVERIFY(meta->text().contains(u"16 bit"_s));
+        QVERIFY(canvas->height() < before);
+        const auto rgb = plot->grab().toImage();
+        QCOMPARE(rgb.pixelColor(4, 4), colors.color(QPalette::Base));
+        channels->setCurrentIndex(4);
+        QVERIFY(plot->grab().toImage() != rgb);
+
+        ScanView restored(ScanView::Kind::Result);
+        QVERIFY(restored.findChild<QAction *>(u"toggleDiagnostics"_s)->isChecked());
+        action->trigger();
+        QTRY_COMPARE(canvas->height(), before);
+        QVERIFY(!QSettings().value(u"ImageView/diagnosticsVisible"_s).toBool());
+        action->trigger();
+        QCOMPARE(black->text(), u"25.00"_s);
+
+        // Seven white pixels and one black pixel, with ignored padding and tail bits.
+        const QByteArray packed = QByteArray::fromHex("80ff");
+        const auto binary = writePage({ByteOrder::Unspecified, {}, {{Format::Gray, 8, 1, 2, 1, true, 2}}, 2}, packed);
+        QVERIFY(binary);
+        view.setPage(binary);
+        QVERIFY(black->text().isEmpty());
+        QTRY_COMPARE(black->text(), u"12.50"_s);
+        QCOMPARE(view.findChild<QLabel *>(u"whiteClipping0"_s)->text(), u"87.50"_s);
+        QCOMPARE(channels->count(), 1);
+        view.setPage({});
+        QVERIFY(!panel->isVisible() && !action->isEnabled());
+        QVERIFY(black->text().isEmpty());
+    }
+
+    void largeHistogramAndPageChanges()
+    {
+        const std::array<quint16, 3> color{0, 65535, 65534};
+        auto large = rgb16Page(8192, 4096, color);
+        QVERIFY(large);
+        const auto small = grayPage(64, 32, 255);
+        QVERIFY(small);
+        ScanView view(ScanView::Kind::Result);
+        view.resize(800, 580);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        auto *canvas = view.findChild<ImageCanvas *>();
+        auto *action = view.findChild<QAction *>(u"toggleDiagnostics"_s);
+        auto *black = view.findChild<QLabel *>(u"blackClipping0"_s);
+        auto *white = view.findChild<QLabel *>(u"whiteClipping0"_s);
+        auto *status = view.findChild<QLabel *>(u"histogramStatus"_s);
+        view.setPage(large);
+        const auto initialRss = residentAnonymous();
+        QVERIFY(initialRss > 0);
+        qint64 peak = initialRss;
+        QTimer timer;
+        QElapsedTimer elapsed;
+        int ticks = 0;
+        qint64 previous = 0;
+        qint64 longest = 0;
+        connect(&timer, &QTimer::timeout, &view, [&] {
+            ++ticks;
+            peak = qMax(peak, residentAnonymous());
+            longest = qMax(longest, elapsed.elapsed() - previous);
+            previous = elapsed.elapsed();
+        });
+        elapsed.start();
+        timer.start(5);
+        action->trigger();
+        QVERIFY(status->isVisible());
+        canvas->setZoomPercent(150);
+        wheel(*canvas, canvas->viewport()->rect().center(), {0, 120});
+        QTRY_COMPARE_WITH_TIMEOUT(black->text(), u"100.00"_s, 8000);
+        const auto duration = elapsed.elapsed();
+        timer.stop();
+        QVERIFY(ticks > 0 && longest < 500);
+        QVERIFY(peak - initialRss < 32 * 1024 * 1024);
+        qInfo() << "Histogram profile" << large->image().bytes << "source bytes," << duration << "ms,"
+                << peak - initialRss << "additional anonymous resident bytes," << longest << "ms longest timer gap";
+
+        canvas->horizontalScrollBar()->setValue(canvas->horizontalScrollBar()->maximum() / 2);
+        canvas->fitToView();
+        QCOMPARE(black->text(), u"100.00"_s);
+        QVERIFY(!status->isVisible());
+
+        view.setPage(small);
+        QTRY_COMPARE(white->text(), u"100.00"_s);
+        const QString job = large->target().job;
+        std::weak_ptr<const Capture::Page> obsolete = large;
+        view.setPage(std::move(large));
+        QVERIFY(black->text().isEmpty() && status->isVisible());
+        QTest::qWait(10);
+        view.setPage(small);
+        QTRY_COMPARE(white->text(), u"100.00"_s);
+        QTRY_VERIFY(obsolete.expired());
+        QTRY_VERIFY(!containsJob(job));
+        QCOMPARE(black->text(), u"0.00"_s);
+        QVERIFY(!status->isVisible());
+        view.setPage({});
     }
 
     void boxReduction()

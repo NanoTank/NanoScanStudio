@@ -15,8 +15,9 @@ and their available options. The [result view](docs/IMAGE-VIEW.md) shows
 validated scans with zoom, pan and capture metadata. Phase 3.2 adds
 [full-flatbed preview and physical scan-area selection](docs/SCAN-AREA.md),
 with separate preview DPI, millimeter rulers, numerical entry and a
-configurable safety margin. See the
-[phase 2 acceptance report](docs/PHASE-2-ACCEPTANCE.md).
+configurable safety margin. The result view also offers
+[source-based histograms and clipping indicators](docs/IMAGE-DIAGNOSTICS.md).
+See the [phase 3 acceptance report](docs/PHASE-3-ACCEPTANCE.md).
 
 ## Planned capabilities
 

@@ -16,8 +16,9 @@ Scanner und deren verfügbare Optionen. Die [Ergebnisansicht](docs/IMAGE-VIEW.md
 zeigt validierte Scans mit Zoom, Verschieben und Aufnahmemetadaten.
 Phase 3.2 ergänzt [Flachbettvorschau und physische Bereichsauswahl](docs/SCAN-AREA.md)
 mit separater Vorschauauflösung, Millimeterlinealen, numerischer Eingabe
-und konfigurierbarem Sicherheitsrand.
-Die Prüfungen stehen im [Abnahmebericht für Phase 2](docs/PHASE-2-ACCEPTANCE.md).
+und konfigurierbarem Sicherheitsrand. Die Ergebnisansicht bietet außerdem
+[Histogramme und Clipping-Indikatoren aus den Quelldaten](docs/IMAGE-DIAGNOSTICS.md).
+Die Prüfungen stehen im [Abnahmebericht für Phase 3](docs/PHASE-3-ACCEPTANCE.md).
 
 ## Geplante Funktionen
 

@@ -2,6 +2,7 @@
 #include "scanview.h"
 
 #include "imagecanvas.h"
+#include "imagediagnostics.h"
 #include "scangeometry.h"
 
 #include <QAction>
@@ -13,6 +14,7 @@
 #include <QLocale>
 #include <QPainter>
 #include <QPainterPath>
+#include <QSettings>
 #include <QSignalBlocker>
 #include <QStackedWidget>
 #include <QStyle>
@@ -252,6 +254,8 @@ ScanView::ScanView(Kind kind, QWidget *parent)
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     m_image = new ImageCanvas(this);
+    if (kind == Kind::Result)
+        m_diagnostics = new ImageDiagnostics(this);
     layout->addWidget(createToolbar(kind));
     if (kind == Kind::Preview) {
         layout->addWidget(createAreaFields());
@@ -322,6 +326,8 @@ ScanView::ScanView(Kind kind, QWidget *parent)
 
     stage->addWidget(canvas, 1, 1);
     layout->addWidget(frame, 1);
+    if (m_diagnostics)
+        layout->addWidget(m_diagnostics);
 }
 
 const Capture::PageRef &ScanView::page() const
@@ -341,6 +347,11 @@ void ScanView::setPage(Capture::PageRef page, bool keepStaleSelection)
         if (!m_selectionCurrent && !keepStaleSelection)
             clearSelection();
     }
+    if (m_diagnostics) {
+        m_diagnostics->setPage(page);
+        m_diagnosticsAction->setEnabled(ready);
+        m_diagnostics->setVisible(ready && m_diagnosticsAction->isChecked());
+    }
     m_image->setPage(std::move(page));
     m_content->setCurrentIndex(ready ? 1 : 0);
     if (m_areaNotice)
@@ -359,12 +370,14 @@ void ScanView::setPage(Capture::PageRef page, bool keepStaleSelection)
     QStringList details{tr("Validated scan"),
         tr("%L1 × %L2 px · %3 · %L4 bit per channel").arg(frame.width).arg(frame.height()).arg(color).arg(frame.depth),
         tr("%L1 bytes").arg(image.bytes)};
-    if (image.geometry.xDpi && image.geometry.yDpi)
-        details.append(tr("%L1 × %L2 dpi").arg(*image.geometry.xDpi).arg(*image.geometry.yDpi));
-    else if (image.geometry.xDpi)
-        details.append(tr("Horizontal resolution: %L1 dpi").arg(*image.geometry.xDpi));
-    else if (image.geometry.yDpi)
-        details.append(tr("Vertical resolution: %L1 dpi").arg(*image.geometry.yDpi));
+    const auto xDpi = image.startedGeometry && image.startedGeometry->xDpi ? image.startedGeometry->xDpi : image.geometry.xDpi;
+    const auto yDpi = image.startedGeometry && image.startedGeometry->yDpi ? image.startedGeometry->yDpi : image.geometry.yDpi;
+    if (xDpi && yDpi)
+        details.append(tr("%L1 × %L2 dpi").arg(*xDpi).arg(*yDpi));
+    else if (xDpi)
+        details.append(tr("Horizontal resolution: %L1 dpi").arg(*xDpi));
+    else if (yDpi)
+        details.append(tr("Vertical resolution: %L1 dpi").arg(*yDpi));
     const auto area = ScanGeometry::millimeters(image.geometry);
     if (area.isValid())
         details.append(tr("Reported scanner area %L1, %L2 · %L3 × %L4 mm")
@@ -588,7 +601,17 @@ QWidget *ScanView::createToolbar(Kind kind)
     } else {
         tools->setAccessibleName(tr("Scan result tools"));
         const auto resultUnavailable = tr("This control requires a scanned result.");
-        addViewTool(tools, tr("Histogram and clipping"), u"office-chart-bar"_s, tr("Histogram"), resultUnavailable);
+        m_diagnosticsAction = tools->addAction(QIcon::fromTheme(u"office-chart-bar"_s), tr("Histogram and clipping"));
+        m_diagnosticsAction->setObjectName(u"toggleDiagnostics"_s);
+        m_diagnosticsAction->setIconText(tr("Histogram"));
+        m_diagnosticsAction->setToolTip(tr("Show or hide the histogram and clipping percentages."));
+        m_diagnosticsAction->setCheckable(true);
+        m_diagnosticsAction->setChecked(QSettings().value(u"ImageView/diagnosticsVisible"_s, false).toBool());
+        m_diagnosticsAction->setEnabled(false);
+        connect(m_diagnosticsAction, &QAction::toggled, this, [this](bool visible) {
+            QSettings().setValue(u"ImageView/diagnosticsVisible"_s, visible);
+            m_diagnostics->setVisible(visible && bool(page()));
+        });
         addViewTool(tools, tr("Color management and corrections"), u"preferences-desktop-color"_s,
                     tr("Color"), resultUnavailable);
         addViewTool(tools, tr("Automatic and manual deskew"), u"transform-rotate"_s, tr("Deskew"), resultUnavailable);

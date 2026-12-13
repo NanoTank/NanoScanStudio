@@ -4,6 +4,7 @@
 #include "scanview.h"
 #include "scangeometry.h"
 
+#include <QAction>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -657,6 +658,10 @@ private slots:
             QCOMPARE(button(window, "manageScanners"_L1)->text(), u"Scanner verwalten"_s);
             QCOMPARE(named<QLabel>(window, "scanStatus"_L1)->text(),
                      u"Füge über „Scanner verwalten“ deinen ersten Scanner hinzu."_s);
+            const auto *diagnostics = named<QAction>(window, "toggleDiagnostics"_L1);
+            QVERIFY(diagnostics);
+            QCOMPARE(diagnostics->text(), u"Histogramm und Clipping"_s);
+            QCOMPARE(diagnostics->toolTip(), u"Histogramm und Clipping-Prozentwerte ein- oder ausblenden."_s);
             window.show();
             button(window, "manageScanners"_L1)->click();
             const auto *dialog = named<QDialog>(window, "scannerDialog"_L1);

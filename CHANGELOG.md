@@ -37,6 +37,9 @@
 - Corrected native flatbed preview geometry and option restoration when
   the delivered raster is smaller than the reported area. The native
   Brother path was checked with a 100-dpi preview and a 1200-dpi area scan.
+- Added a collapsible histogram and clipping panel in Scan Result.
+  Background analysis counts native grayscale and RGB samples, with
+  full 16-bit precision when available.
 
 Phase 0.1 delivers documentation and repository configuration. Application
 development follows the [roadmap](docs/ROADMAP.md).

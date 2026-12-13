@@ -10,6 +10,81 @@
     </message>
 </context>
 <context>
+    <name>NanoScanStudio::ImageDiagnostics</name>
+    <message>
+        <source>Histogram</source>
+        <translation>Histogramm</translation>
+    </message>
+    <message>
+        <source>The horizontal axis shows sample levels. The vertical axis shows counts per displayed bin on a linear scale. The display groups adjacent 16-bit levels.</source>
+        <translation>Die waagerechte Achse zeigt die Tonwertstufen. Die senkrechte Achse zeigt auf einer linearen Skala die Anzahl je dargestellter Klasse. Benachbarte 16-Bit-Stufen werden für die Anzeige zusammengefasst.</translation>
+    </message>
+    <message>
+        <source>Histogram channel</source>
+        <translation>Histogrammkanal</translation>
+    </message>
+    <message>
+        <source>Choose which source channels to show. Brightness uses weighted RGB sample values.</source>
+        <translation>Wähle die angezeigten Quellkanäle. Die Helligkeit wird aus gewichteten RGB-Werten berechnet.</translation>
+    </message>
+    <message>
+        <source>Black (%)</source>
+        <translation>Schwarz (%)</translation>
+    </message>
+    <message>
+        <source>White (%)</source>
+        <translation>Weiß (%)</translation>
+    </message>
+    <message>
+        <source>Black and white are the percentages of pixels at the native minimum and maximum in each channel. Both levels are expected in binary scans. Pure tones can be intentional.</source>
+        <translation>Schwarz und Weiß geben je Kanal den Anteil der Pixel mit dem kleinsten und größten nativen Tonwert an. Bei 1-Bit-Scans sind beide Stufen zu erwarten. Reines Schwarz oder Weiß kann beabsichtigt sein.</translation>
+    </message>
+    <message>
+        <source>RGB</source>
+        <translation>RGB</translation>
+    </message>
+    <message>
+        <source>Red</source>
+        <translation>Rot</translation>
+    </message>
+    <message>
+        <source>Green</source>
+        <translation>Grün</translation>
+    </message>
+    <message>
+        <source>Blue</source>
+        <translation>Blau</translation>
+    </message>
+    <message>
+        <source>Brightness (Y′)</source>
+        <translation>Helligkeit (Y′)</translation>
+    </message>
+    <message>
+        <source>Grayscale</source>
+        <translation>Graustufen</translation>
+    </message>
+    <message>
+        <source>Calculating histogram…</source>
+        <translation>Histogramm wird berechnet …</translation>
+    </message>
+    <message>
+        <source>Could not read the scan for analysis.</source>
+        <translation>Der Scan konnte für die Analyse nicht gelesen werden.</translation>
+    </message>
+    <message>
+        <source>%L1 of %L2 pixels at native level %L3. Pure tones can be intentional.</source>
+        <translation>%L1 von %L2 Pixeln haben den nativen Tonwert %L3. Reines Schwarz oder Weiß kann beabsichtigt sein.</translation>
+    </message>
+    <message>
+        <source>%1 black (%)</source>
+        <translation>%1 Schwarz (%)</translation>
+    </message>
+    <message>
+        <source>%1 white (%)</source>
+        <translation>%1 Weiß (%)</translation>
+    </message>
+</context>
+<context>
     <name>NanoScanStudio::MainWindow</name>
     <message>
         <location filename="../mainwindow.cpp" line="244"/>
@@ -560,6 +635,10 @@
     <message>
         <source>Rulers use the reported origin and DPI with the delivered raster. Physical coverage is approximate.</source>
         <translation>Die Lineale verwenden den gemeldeten Ursprung und die DPI des gelieferten Rasters. Die physische Abdeckung ist näherungsweise.</translation>
+    </message>
+    <message>
+        <source>Show or hide the histogram and clipping percentages.</source>
+        <translation>Histogramm und Clipping-Prozentwerte ein- oder ausblenden.</translation>
     </message>
 </context>
 <context>

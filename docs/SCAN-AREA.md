@@ -170,9 +170,11 @@ and then rejected the preview. Exact recovery of the original
 off-grid defaults was not offered by the backend.
 
 The corrected workflow was verified with the native driver at 100
-and 1200 dpi. Absolute physical coverage with a measured target
-remains open for personal acceptance.
+and 1200 dpi. The project owner confirmed all ten phase 3.2 personal
+acceptance points, including the geometry and restoration correction.
+Absolute physical coverage still requires independent measurement
+with a measured reference. [Phase 3 acceptance](PHASE-3-ACCEPTANCE.md)
 
 The [Release acceptance build](MAIN-WINDOW.md#build-and-run) contains
 both the application and scanner worker. The full phase 3 milestone
-test suite is scheduled after phase 3.3.
+test suite is recorded in the [phase 3 acceptance report](PHASE-3-ACCEPTANCE.md).

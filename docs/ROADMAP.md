@@ -28,12 +28,12 @@ workflows belong to later work as appropriate.
 | 1 | [Scanner engine, device management, and asynchronous communication](#phase-1--scanner-engine). | Accept each headless subphase below and verify the full scanner-engine workflow before starting the UI. |
 | 2 | [Main application and native KDE-compatible interface](#phase-2--main-application). | Accept the window and desktop integration, then verify the asynchronous scanner workflow through the interface. |
 | 3 | [Image display, interactive preview, and image diagnostics](#phase-3--image-views-and-preview). | Verify independent zoom and scrolling, physical selection retained through scans, coverage against a measured flatbed fixture or a reported shortfall, and correct diagnostics across supported bit depths. |
-| 4 | Profiles, ICC color management, image formats, the Save dialog, and high-quality export. | Exercise profile management and device compatibility. Verify ICC association and transforms and exercise PNG, TIFF, and JPEG exports, including native precision, DPI, and profile preservation where supported. |
+| 4 | Profiles, ICC color management, image formats, the Save dialog, high-quality export, and [handoff to an external application](#phase-4--external-application-handoff). | Exercise profile management and device compatibility. Verify ICC association and transforms and exercise PNG, TIFF, and JPEG exports, including native precision, DPI, and profile preservation where supported. Verify lossless handoff and button states. |
 | 5 | Automatic deskew and optional corrections. | Verify automatic and manual correction, preview, preserved corners and bit depth, and the unchanged path with corrections disabled. |
 | 6 | PDF options in the Save dialog and single-page and multi-page PDF export. | Verify physical dimensions, image fidelity, page management, and temporary job cleanup after saving or discarding. |
 | 7 | Advanced photo digitization with demonstrated quality gains. | Reconsider deferred techniques only with repeatable evidence or, for IT8 calibration, appropriate reference data. Document benefits, costs and hardware limits before adopting a technique. |
 | 8 | Automatic document feeder and duplex. | Verify sequencing, simplex and duplex capture on available hardware, and retention of completed job pages after cancellation or a recoverable feeder error. |
-| 9 | Distribution, compatibility, and final quality assurance. | Check the supported environments, the 8 GB RAM test scenario, reproducible builds, and package licensing and source obligations. Perform full quality checks before any explicitly authorized release. |
+| 9 | Distribution, compatibility, and final quality assurance. | Check the supported environments, the 8 GB RAM test scenario, reproducible builds, and package licensing and source obligations. Measure startup under comparable conditions, including the owner's observation that phase 3.2 felt slightly slower while remaining satisfactory. Perform full quality checks before any explicitly authorized release. |
 
 ### Phase 1 — Scanner engine
 
@@ -67,7 +67,22 @@ acceptance.
 | --- | --- | --- |
 | 3.1 | [Image display and navigation](IMAGE-VIEW.md). | Show validated scans from read-only pages. Verify native and fitted zoom, pointer anchoring, pan, independent view state, HiDPI, and bounded asynchronous rendering. Keep the Release build for personal visual and functional acceptance. |
 | 3.2 | [Preview scan and physical scan-area selection](SCAN-AREA.md). | Verify millimeter rulers, separate preview resolution, physical selection and numerical entry, safety margin, device read-back and retained preview. Check coverage with a measured fixture. |
-| 3.3 | Image diagnostics and milestone acceptance. | Verify histograms and clipping across bit depths. Run the full production suite once and consolidate the phase 3 acceptance evidence. |
+| 3.3 | [Image diagnostics](IMAGE-DIAGNOSTICS.md) and [milestone acceptance](PHASE-3-ACCEPTANCE.md). | Verify histograms and clipping across bit depths. Run the full production suite once and consolidate the phase 3 acceptance evidence. |
 
-Profiles and raster export are assigned to phase 4, image corrections
-to phases 4 and 5, and PDF export to phase 6.
+Profiles, raster export and external application handoff are assigned
+to phase 4, image corrections to phases 4 and 5, and PDF export to phase 6.
+
+### Phase 4 — External application handoff
+
+The [Open in requirements](REQUIREMENTS.md#open-in-an-external-application)
+cover the permanent button between Discard and Save and the target
+icon after its label. Verify the neutral fallback icon and disabled
+tooltips, including the no-target, no-result, unavailable-target and
+in-progress states. Exercise target selection from installed desktop
+entries, manual program selection, immediate updates and removal,
+and Flatpak compatibility.
+
+Verify that the phase 4 export pipeline passes the image losslessly
+while preserving native depth, DPI and any ICC profile. Check temporary
+file access and cleanup, including a target that is already running,
+and verify that the source result is retained.

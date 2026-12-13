@@ -70,7 +70,8 @@ private slots:
         QVERIFY(scroll->verticalScrollBar()->maximum() > 0);
         QCOMPARE(scroll->horizontalScrollBar()->maximum(), 0);
 
-        const auto choices = window.findChildren<QComboBox *>();
+        auto choices = scroll->findChildren<const QComboBox *>();
+        choices.append(picker);
         QCOMPARE(choices.size(), 7);
         for (auto *choice : choices) {
             QVERIFY(!choice->isEnabled());
@@ -78,6 +79,9 @@ private slots:
             QVERIFY(!choice->placeholderText().isEmpty());
             QVERIFY(!choice->toolTip().isEmpty());
         }
+        const auto *histogramChannel = window.findChild<QComboBox *>(u"histogramChannel"_s);
+        QVERIFY(histogramChannel && !histogramChannel->isEnabled() && !histogramChannel->isVisible());
+        QCOMPARE(histogramChannel->count(), 0);
         QVERIFY(scroll->findChild<QDoubleSpinBox *>(u"safetyMargin"_s));
         const auto commands = window.findChildren<QPushButton *>();
         QCOMPARE(commands.size(), 7);

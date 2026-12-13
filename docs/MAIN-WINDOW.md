@@ -17,8 +17,8 @@ The [image view](IMAGE-VIEW.md) fits a new validated scan to the result
 tab and supports native pixel inspection and navigation. Scan Preview has
 [physical rulers and area editors](SCAN-AREA.md), and the settings pane
 provides preview resolution and safety margin controls. Both views show
-capture metadata below the image. Scan Result reserves controls for
-diagnostics, color, deskew, crop and comparison.
+capture metadata below the image. Scan Result has a collapsible [diagnostics panel](IMAGE-DIAGNOSTICS.md) and
+reserves controls for color, deskew, crop and comparison.
 
 The permanent bar below the divider keeps Preview, Scan and Cancel on
 the left and Discard and Save on the right. A flexible middle area
@@ -73,8 +73,8 @@ local scanner configuration. The German catalog and window icon are
 embedded in the GUI executable.
 
 ```bash
-cmake --install build --prefix "$PWD/build-image-view-3.2-correction-acceptance"
-./build-image-view-3.2-correction-acceptance/bin/nanoscanstudio
+cmake --install build --prefix "$PWD/build-image-view-3.3-acceptance"
+./build-image-view-3.3-acceptance/bin/nanoscanstudio
 ```
 
 ## Verification

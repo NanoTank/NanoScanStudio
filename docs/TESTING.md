@@ -74,6 +74,12 @@ For phase 3.2, run the focused GUI and capture checks in
 for one full preview and a selected capture, plus a measured reference
 for physical coverage when available.
 
+For phase 3.3, the image-view target checks histogram bins, endpoint
+counts, source preservation, view integration, theme palettes and
+worker resource bounds. The phase 3 milestone includes one full
+production CTest run and reuses the relevant hardware checks from
+phase 3.2. See [Phase 3 acceptance](PHASE-3-ACCEPTANCE.md).
+
 ## Planned test coverage
 
 As implementation progresses, consider Qt Test and CTest for fast,

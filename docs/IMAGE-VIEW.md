@@ -93,4 +93,7 @@ automatic result display worked. The small zoom delay was acceptable.
 A photo print looked less sharp than a scanned package insert. A
 comparison of the same captured bytes with an external application
 remains open until export is available. The renderer applies no
-sharpening. Phase 3.3 includes the full milestone test suite.
+sharpening. Phase 3.3 adds source-based
+[image diagnostics](IMAGE-DIAGNOSTICS.md) in Scan Result. The
+[phase 3 acceptance report](PHASE-3-ACCEPTANCE.md) includes the
+full milestone test suite.

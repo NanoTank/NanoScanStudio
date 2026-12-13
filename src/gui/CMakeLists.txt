@@ -5,6 +5,9 @@ add_library(nanoscan_main_window STATIC
     areaoverlay.cpp
     scangeometry.cpp scangeometry.h
     imagecanvas.cpp imagecanvas.h
+    imagediagnostics.cpp imagediagnostics.h
+    imagehistogram.cpp imagehistogram.h
+    pagesamples.h
     imagetile.cpp imagetile.h
     mainwindow.cpp mainwindow.h
     scannerdialog.cpp scannerdialog.h
