@@ -2,6 +2,7 @@
 #pragma once
 
 #include "controlprotocol.h"
+#include "deviceprotocol.h"
 
 #include <QObject>
 #include <QProcess>
@@ -27,10 +28,14 @@ public:
         int shutdownTimeoutMs = 2000;
         int terminateGraceMs = 500;
         int frameTimeoutMs = 2000;
+        int connectionTimeoutMs = 30000;
+        int initializationTimeoutMs = 15000;
     };
 
     enum class State { Idle, Starting, Handshaking, Ready, Stopping, Stopped, Failed };
     Q_ENUM(State)
+    enum class DeviceState { Disconnected, Connecting, InitializingOptions, Connected, Closing };
+    Q_ENUM(DeviceState)
     enum class Failure {
         None,
         StartFailed,
@@ -43,6 +48,9 @@ public:
         UnsupportedVersion,
         ResourceLimit,
         UnexpectedExit,
+        ConnectionTimeout,
+        InitializationTimeout,
+        DeviceOperationTimeout,
     };
     Q_ENUM(Failure)
 
@@ -53,15 +61,25 @@ public:
 
     State state() const { return m_state; }
     Failure failure() const { return m_failure; }
+    DeviceState deviceState() const { return m_deviceState; }
+    QString sessionId() const { return m_session; }
     bool isSettled() const { return !m_active; }
 
     bool start();
     void stop();
     std::optional<quint32> ping();
+    std::optional<quint32> discoverDevices();
+    std::optional<quint32> openDevice(const QString &id);
+    std::optional<quint32> closeDevice();
+    std::optional<quint32> listOptions();
+    std::optional<quint32> setOption(const Device::OptionReference &option, Device::Action action,
+                                     const QJsonValue &value = QJsonValue::Undefined);
 
 signals:
     void stateChanged(State state);
     void pingCompleted(quint32 request);
+    void deviceStateChanged(DeviceState state);
+    void deviceCompleted(quint32 request, const Device::Reply &reply);
     void settled();
 
 private:
@@ -71,7 +89,13 @@ private:
     void readOutput();
     void deadlineExpired();
     bool receive(const Control::Message &message);
-    bool send(Control::Type type, quint32 request);
+    bool receiveDevice(const Control::Message &message);
+    bool send(Control::Type type, quint32 request, const QJsonObject &data = {});
+    std::optional<quint32> beginDevice(Control::Type type, const QJsonObject &data = {},
+                                       QByteArray upload = {});
+    void pumpUpload();
+    void deviceDeadlineExpired();
+    void setDeviceState(DeviceState state);
     void setState(State state);
     void fail(Failure failure);
     void finishRun();
@@ -80,12 +104,26 @@ private:
     QProcess *m_process;
     QTimer m_deadline;
     QTimer m_frameDeadline;
+    QTimer m_deviceDeadline;
     Control::Decoder m_decoder;
     QQueue<quint32> m_pings;
     QString m_session;
+    struct DeviceRequest
+    {
+        Control::Type type;
+        quint32 request;
+        QByteArray upload;
+        qsizetype uploadOffset = 0;
+        QByteArray response;
+        bool opened = false;
+        bool wasConnected = false;
+    };
+    std::optional<DeviceRequest> m_device;
     quint32 m_lastRequest = 0;
     quint32 m_shutdownRequest = 0;
+    int m_latestGeneration = 0;
     State m_state = State::Idle;
+    DeviceState m_deviceState = DeviceState::Disconnected;
     Failure m_failure = Failure::None;
     bool m_active = false;
     bool m_finishing = false;

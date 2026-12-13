@@ -78,6 +78,21 @@ private slots:
         QCOMPARE(received, 2);
     }
 
+    void deviceEnvelope()
+    {
+        Decoder decoder;
+        const QJsonObject data{{"id"_L1, "test:0"_L1}};
+        const auto bytes = encode({Type::OpenDevice, Session, 2, data});
+        QCOMPARE(decoder.feed(bytes, [&data](const Message &message) {
+            return message.type == Type::OpenDevice && message.data == data;
+        }), DecodeError::None);
+        QByteArray duplicate = bytes.sliced(HeaderSize);
+        duplicate.replace(R"("id":"test:0")", R"("id":"discarded","id":"test:0")");
+        QCOMPARE(decoder.feed(frame(duplicate), [](const Message &) { return true; }),
+                 DecodeError::InvalidMessage);
+        QVERIFY(encode({Type::Ping, Session, 3, data}).isEmpty());
+    }
+
     void invalidEnvelope_data()
     {
         QTest::addColumn<QByteArray>("body");

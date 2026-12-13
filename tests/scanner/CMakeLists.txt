@@ -17,3 +17,18 @@ add_dependencies(test-scanner-controller nanoscanstudio-worker scanner-test-peer
 add_test(NAME scanner.controller-worker COMMAND test-scanner-controller)
 set_tests_properties(scanner.control-protocol scanner.controller-worker PROPERTIES
     LABELS scanner-engine-1.1 TIMEOUT 25)
+
+add_library(scanner-sane-fixture MODULE sane-fixture.cpp)
+target_include_directories(scanner-sane-fixture PRIVATE "${SANE_INCLUDE_DIR}")
+target_link_libraries(scanner-sane-fixture PRIVATE "${CMAKE_DL_LIBS}")
+
+add_executable(test-sane-session test-sane-session.cpp)
+set_target_properties(test-sane-session PROPERTIES AUTOMOC ON)
+target_link_libraries(test-sane-session PRIVATE nanoscan_scanner_controller Qt6::Test)
+target_compile_definitions(test-sane-session PRIVATE
+    PRODUCTION_WORKER="$<TARGET_FILE:nanoscanstudio-worker>"
+    SANE_FIXTURE="$<TARGET_FILE:scanner-sane-fixture>"
+    VIRTUAL_SANE_CONFIG="${PROJECT_SOURCE_DIR}/probes/sane-ksanecore/virtual")
+add_dependencies(test-sane-session nanoscanstudio-worker scanner-sane-fixture)
+add_test(NAME scanner.sane-session COMMAND test-sane-session)
+set_tests_properties(scanner.sane-session PROPERTIES LABELS scanner-engine-1.2 TIMEOUT 40)

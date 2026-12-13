@@ -2,6 +2,7 @@
 #include "controlprotocol.h"
 
 #include <QJsonDocument>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QtEndian>
 
@@ -21,6 +22,16 @@ constexpr std::array TypeNames{
     std::pair{Type::Pong, "pong"_L1},
     std::pair{Type::Shutdown, "shutdown"_L1},
     std::pair{Type::Stopped, "stopped"_L1},
+    std::pair{Type::Discover, "discover"_L1},
+    std::pair{Type::OpenDevice, "open-device"_L1},
+    std::pair{Type::CloseDevice, "close-device"_L1},
+    std::pair{Type::ListOptions, "list-options"_L1},
+    std::pair{Type::SetOption, "set-option"_L1},
+    std::pair{Type::SetOptionPart, "set-option-part"_L1},
+    std::pair{Type::SetOptionCommit, "set-option-commit"_L1},
+    std::pair{Type::DeviceOpened, "device-opened"_L1},
+    std::pair{Type::DevicePart, "device-part"_L1},
+    std::pair{Type::DeviceDone, "device-done"_L1},
 };
 
 bool validSession(QStringView session)
@@ -34,10 +45,40 @@ bool validSession(QStringView session)
     return true;
 }
 
-bool hasFourMembers(QByteArrayView json)
+bool carriesData(Type type)
 {
-    // Qt collapses duplicate JSON keys. Count separators outside strings in
-    // the already parsed, flat envelope to reject duplicates on the wire.
+    return type == Type::OpenDevice || type == Type::SetOption || type == Type::SetOptionPart
+        || type == Type::DevicePart;
+}
+
+int countMembers(const QJsonValue &value, int depth)
+{
+    if (depth > 8)
+        return -1;
+    int total = 0;
+    if (value.isObject()) {
+        const auto object = value.toObject();
+        total = object.size();
+        for (auto it = object.begin(); it != object.end(); ++it) {
+            const auto children = countMembers(it.value(), depth + 1);
+            if (children < 0)
+                return -1;
+            total += children;
+        }
+    } else if (value.isArray()) {
+        const auto array = value.toArray();
+        for (const auto &item : array) {
+            const auto children = countMembers(item, depth + 1);
+            if (children < 0)
+                return -1;
+            total += children;
+        }
+    }
+    return total;
+}
+
+int countSeparators(QByteArrayView json)
+{
     int members = 0;
     bool quoted = false;
     bool escaped = false;
@@ -52,18 +93,12 @@ bool hasFourMembers(QByteArrayView json)
             ++members;
         }
     }
-    return members == 4;
+    return members;
 }
 
 DecodeError decode(const QByteArray &body, const Decoder::Receiver &receive)
 {
-    if (!QByteArrayView(body).isValidUtf8())
-        return DecodeError::InvalidMessage;
-    const auto document = QJsonDocument::fromJson(body);
-    if (!document.isObject())
-        return DecodeError::InvalidMessage;
-
-    const auto object = document.object();
+    const auto object = parseObject(body);
     const auto version = object.value("version"_L1).toInteger();
     if (version <= 0)
         return DecodeError::InvalidMessage;
@@ -73,13 +108,16 @@ DecodeError decode(const QByteArray &body, const Decoder::Receiver &receive)
     const auto type = object.value("type"_L1).toString();
     auto session = object.value("session"_L1).toString();
     const auto request = object.value("request"_L1).toInteger();
-    if (object.size() != 4 || !validSession(session) || !hasFourMembers(body)
-        || request <= 0 || request > std::numeric_limits<quint32>::max())
+    if (!validSession(session) || request <= 0 || request > std::numeric_limits<quint32>::max())
         return DecodeError::InvalidMessage;
 
     for (const auto &[id, name] : TypeNames) {
         if (type == name) {
-            const Message message{id, std::move(session), static_cast<quint32>(request)};
+            const auto data = object.value("data"_L1);
+            if (carriesData(id) ? (object.size() != 5 || !data.isObject() || data.toObject().isEmpty())
+                                : object.size() != 4)
+                return DecodeError::InvalidMessage;
+            const Message message{id, std::move(session), static_cast<quint32>(request), data.toObject()};
             return receive(message) ? DecodeError::None : DecodeError::UnexpectedMessage;
         }
     }
@@ -88,6 +126,20 @@ DecodeError decode(const QByteArray &body, const Decoder::Receiver &receive)
 
 } // namespace
 
+QJsonObject parseObject(const QByteArray &json)
+{
+    if (!QByteArrayView(json).isValidUtf8())
+        return {};
+    const auto document = QJsonDocument::fromJson(json);
+    if (!document.isObject())
+        return {};
+    const auto object = document.object();
+    // Qt collapses duplicate keys. Compare the parsed member count to the wire.
+    if (countMembers(object, 0) != countSeparators(json))
+        return {};
+    return object;
+}
+
 QByteArray encode(const Message &message)
 {
     if (!validSession(message.session) || message.request == 0)
@@ -95,12 +147,16 @@ QByteArray encode(const Message &message)
     for (const auto &[id, name] : TypeNames) {
         if (id != message.type)
             continue;
-        const QJsonObject object{
+        if (carriesData(id) == message.data.isEmpty())
+            return {};
+        QJsonObject object{
             {"version"_L1, Version},
             {"type"_L1, name},
             {"session"_L1, message.session},
             {"request"_L1, static_cast<qint64>(message.request)},
         };
+        if (carriesData(id))
+            object.insert("data"_L1, message.data);
         const auto body = QJsonDocument(object).toJson(QJsonDocument::Compact);
         if (body.size() > MaxPayloadSize)
             return {};

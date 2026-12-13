@@ -9,6 +9,7 @@ later device and image-data interfaces.
 
 Use CMake 3.20 or newer, Ninja, a C++20 compiler and Qt 6.4 or newer.
 Qt Core is the only Qt module required by the production targets.
+The worker also requires the SANE development headers and host library.
 Qt Test is required when `BUILD_TESTING` is enabled. The feasibility
 probes remain independent CMake projects.
 
@@ -55,7 +56,8 @@ pipes and Qt socket notifiers, and handles EOF on the command channel.
 
 Each frame carries a four-byte unsigned big-endian body length followed
 by 1 to 65,536 bytes of UTF-8 JSON. The body is a flat object with exactly
-four keys.
+four envelope keys. The [device protocol extension](SANE-SESSIONS.md#version-1-device-messages)
+adds a `data` object to the device message types that carry metadata.
 
 | Field | Value |
 | --- | --- |
@@ -104,9 +106,10 @@ input open while terminating its owner and verifies the worker's exit.
 Both CTest suites passed on Linux x86_64 with GCC 15 and Qt 6.10.2.
 The Release worker and static libraries were byte-identical across
 the test-enabled build and a separate production-only build. The
-worker linked Qt Core and the system C/C++ runtime.
+worker linked Qt Core and the system C/C++ runtime at that milestone.
 
 The tests cover failed launch and handshake expiration. They do not
-inject a kernel stall before exec. Backend sessions, scanner options,
-capture and job files, and real-device interruption remain assigned
-to the subsequent [scanner-engine subphases](ROADMAP.md#phase-1--scanner-engine).
+inject a kernel stall before exec. [Phase 1.2](SANE-SESSIONS.md) adds
+backend sessions and options. Capture, job files and real-device
+interruption remain assigned to the later
+[scanner-engine subphases](ROADMAP.md#phase-1--scanner-engine).

@@ -35,6 +35,11 @@ For phase 1.1, run the [scanner-engine CTest label](SCANNER-ENGINE.md#build-and-
 with the production worker and the synthetic peer. Physical scanner
 acceptance starts with later scanner-engine subphases.
 
+For phase 1.2, run the [SANE session tests](SANE-SESSIONS.md#verification)
+on the virtual backend. Check the existing codec and worker lifecycle
+tests when their shared protocol changes. Use the opt-in read-only
+hardware check when a physical scanner is available.
+
 ## Planned test coverage
 
 As implementation progresses, consider Qt Test and CTest for fast,

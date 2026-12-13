@@ -8,10 +8,10 @@ schnell, zuverlässig und komfortabel machen. Im geplanten Ablauf öffnet der
 Benutzer das Programm, erstellt eine Vorschau, wählt den Scanbereich, scannt,
 begradigt bei Bedarf und speichert das Ergebnis.
 
-**Stand** — Die Machbarkeitsprüfung ist abgeschlossen. Phase 1.1 liefert
-einen Scanner-Controller ohne Benutzeroberfläche, einen Worker und ein
-versioniertes Steuerprotokoll. Gerätezugriff und grafische Anwendung
-folgen in späteren Phasen.
+**Stand** — Die Machbarkeitsprüfung ist abgeschlossen. Die Scanner-Engine
+ohne Benutzeroberfläche unterstützt direkte SANE-Gerätesitzungen und
+dynamische Optionen über das versionierte Worker-Protokoll. Bilderfassung
+und grafische Anwendung folgen in späteren Phasen.
 
 ## Geplante Funktionen
 

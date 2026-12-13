@@ -7,9 +7,10 @@ aims to make precise photo digitization and everyday document scanning fast,
 reliable, and easy to use. The planned workflow is to open the application,
 preview the original, select the scan area, scan, optionally deskew, and save.
 
-**Status** — Feasibility is complete. Phase 1.1 provides a headless
-scanner controller, worker and versioned control protocol. Device
-access and the graphical application follow in later phases.
+**Status** — Feasibility is complete. The headless scanner engine
+provides direct SANE device sessions and dynamic options through its
+versioned worker protocol. Image capture and the graphical application
+follow in later phases.
 
 ## Planned capabilities
 

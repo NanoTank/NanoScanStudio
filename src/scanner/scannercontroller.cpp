@@ -4,6 +4,7 @@
 #include "parentdeath.h"
 
 #include <QCoreApplication>
+#include <QJsonDocument>
 #include <QUuid>
 
 #include <limits>
@@ -19,6 +20,7 @@ ScannerController::ScannerController(Options options, QObject *parent)
     , m_process(new QProcess(this))
     , m_deadline(this)
     , m_frameDeadline(this)
+    , m_deviceDeadline(this)
 {
     if (m_options.executable.isEmpty())
         m_options.executable = QCoreApplication::applicationDirPath() + "/nanoscanstudio-worker"_L1;
@@ -28,12 +30,16 @@ ScannerController::ScannerController(Options options, QObject *parent)
     m_deadline.setTimerType(Qt::PreciseTimer);
     m_frameDeadline.setSingleShot(true);
     m_frameDeadline.setTimerType(Qt::PreciseTimer);
+    m_deviceDeadline.setSingleShot(true);
+    m_deviceDeadline.setTimerType(Qt::PreciseTimer);
     connect(&m_deadline, &QTimer::timeout, this, &ScannerController::deadlineExpired);
     connect(&m_frameDeadline, &QTimer::timeout, this, [this] { fail(Failure::FrameTimeout); });
+    connect(&m_deviceDeadline, &QTimer::timeout, this, &ScannerController::deviceDeadlineExpired);
     connect(m_process, &QProcess::started, this, &ScannerController::processStarted);
     connect(m_process, &QProcess::finished, this, &ScannerController::processFinished);
     connect(m_process, &QProcess::errorOccurred, this, &ScannerController::processError);
     connect(m_process, &QProcess::readyReadStandardOutput, this, &ScannerController::readOutput);
+    connect(m_process, &QProcess::bytesWritten, this, &ScannerController::pumpUpload);
 }
 
 ScannerController::~ScannerController()
@@ -66,6 +72,7 @@ bool ScannerController::start()
     m_failure = Failure::None;
     m_lastRequest = 0;
     m_shutdownRequest = 0;
+    m_latestGeneration = 0;
     m_readyReceived = false;
     m_shutdownReceived = false;
     const pid_t parent = ::getpid();
@@ -118,6 +125,9 @@ void ScannerController::stop()
         return;
 
     const auto previous = m_state;
+    m_deviceDeadline.stop();
+    if (m_device)
+        m_device->upload.clear();
     m_deadline.start(qMax(1, m_options.shutdownTimeoutMs));
     if (previous == State::Ready) {
         m_shutdownRequest = ++m_lastRequest;
@@ -131,9 +141,9 @@ void ScannerController::stop()
         finishRun();
 }
 
-bool ScannerController::send(Control::Type type, quint32 request)
+bool ScannerController::send(Control::Type type, quint32 request, const QJsonObject &data)
 {
-    const auto frame = Control::encode({type, m_session, request});
+    const auto frame = Control::encode({type, m_session, request, data});
     if (frame.isEmpty() || m_process->bytesToWrite() > Control::MaxQueuedBytes - frame.size()) {
         fail(Failure::ResourceLimit);
         return false;
@@ -143,6 +153,89 @@ bool ScannerController::send(Control::Type type, quint32 request)
         return false;
     }
     return true;
+}
+
+std::optional<quint32> ScannerController::discoverDevices()
+{
+    return beginDevice(Control::Type::Discover);
+}
+
+std::optional<quint32> ScannerController::openDevice(const QString &id)
+{
+    if (m_deviceState != DeviceState::Disconnected || !Device::validDeviceId(id))
+        return std::nullopt;
+    return beginDevice(Control::Type::OpenDevice, {{"id"_L1, id}});
+}
+
+std::optional<quint32> ScannerController::closeDevice()
+{
+    if (m_deviceState != DeviceState::Connected)
+        return std::nullopt;
+    return beginDevice(Control::Type::CloseDevice);
+}
+
+std::optional<quint32> ScannerController::listOptions()
+{
+    if (m_deviceState != DeviceState::Connected)
+        return std::nullopt;
+    return beginDevice(Control::Type::ListOptions);
+}
+
+std::optional<quint32> ScannerController::setOption(const Device::OptionReference &option,
+                                                    Device::Action action, const QJsonValue &value)
+{
+    if (m_state != State::Ready || m_device || m_deviceState != DeviceState::Connected
+        || option.session != m_session || option.generation <= 0 || option.index < 0
+        || (action == Device::Action::Value && !Device::validUploadValue(value)))
+        return std::nullopt;
+    QByteArray upload;
+    if (action == Device::Action::Value) {
+        upload = QJsonDocument(QJsonObject{{"value"_L1, value}}).toJson(QJsonDocument::Compact);
+        if (upload.size() > Device::MaxTransferBytes)
+            return std::nullopt;
+    }
+    return beginDevice(Control::Type::SetOption, Device::encodeChange(option, action), std::move(upload));
+}
+
+std::optional<quint32> ScannerController::beginDevice(Control::Type type, const QJsonObject &data,
+                                                       QByteArray upload)
+{
+    using Control::Type;
+    if (m_state != State::Ready || m_process->state() != QProcess::Running || m_device
+        || m_lastRequest >= std::numeric_limits<quint32>::max() - 1)
+        return std::nullopt;
+    const auto request = ++m_lastRequest;
+    m_device = DeviceRequest{type, request, std::move(upload), 0, {}, false,
+                             m_deviceState == DeviceState::Connected};
+    if (!send(type, request, data))
+        return std::nullopt;
+    const bool connecting = type == Type::OpenDevice || type == Type::Discover;
+    m_deviceDeadline.start(qMax(1, connecting ? m_options.connectionTimeoutMs
+                                             : m_options.initializationTimeoutMs));
+    if (type == Type::OpenDevice)
+        setDeviceState(DeviceState::Connecting);
+    else if (type == Type::CloseDevice)
+        setDeviceState(DeviceState::Closing);
+    pumpUpload();
+    return request;
+}
+
+void ScannerController::pumpUpload()
+{
+    if (m_state != State::Ready || !m_device || m_device->upload.isEmpty())
+        return;
+    auto &device = *m_device;
+    while (m_process->bytesToWrite() <= Control::MaxQueuedBytes - Control::MaxPayloadSize - Control::HeaderSize) {
+        if (device.uploadOffset == device.upload.size()) {
+            device.upload.clear();
+            send(Control::Type::SetOptionCommit, device.request);
+            return;
+        }
+        const auto data = Device::part(device.upload, device.uploadOffset);
+        if (!send(Control::Type::SetOptionPart, device.request, data))
+            return;
+        device.uploadOffset += qMin(Device::PartBytes, device.upload.size() - device.uploadOffset);
+    }
 }
 
 void ScannerController::readOutput()
@@ -207,7 +300,75 @@ bool ScannerController::receive(const Control::Message &message)
         m_process->closeWriteChannel();
         return true;
     }
-    return false;
+    return receiveDevice(message);
+}
+
+bool ScannerController::receiveDevice(const Control::Message &message)
+{
+    using Control::Type;
+    if (!m_device || message.request != m_device->request)
+        return false;
+
+    auto &device = *m_device;
+    if (message.type == Type::DeviceOpened) {
+        if (device.type != Type::OpenDevice || device.opened || !device.response.isEmpty())
+            return false;
+        device.opened = true;
+        if (m_state == State::Ready) {
+            m_deviceDeadline.start(qMax(1, m_options.initializationTimeoutMs));
+            setDeviceState(DeviceState::InitializingOptions);
+        }
+        return true;
+    }
+    if (message.type == Type::DevicePart)
+        return device.upload.isEmpty() && Device::appendPart(device.response, message.data);
+    if (message.type != Type::DeviceDone)
+        return false;
+
+    const auto reply = Device::decodeReply(device.response);
+    if (!reply)
+        return false;
+    const bool success = reply->error == Device::Error::None;
+    const bool expectsDevice = device.type == Type::OpenDevice ? success
+        : device.wasConnected && (device.type != Type::CloseDevice || !success);
+    if (reply->connected != expectsDevice || (device.type == Type::OpenDevice && success && !device.opened))
+        return false;
+    if (success && device.type == Type::Discover && !Device::validDeviceList(reply->data.value("devices"_L1)))
+        return false;
+    const bool snapshot = device.type == Type::OpenDevice || device.type == Type::ListOptions
+        || device.type == Type::SetOption;
+    if ((snapshot && success) || reply->data.contains("options"_L1)) {
+        const int generation = reply->data.value("generation"_L1).toInt();
+        if (!snapshot || generation <= m_latestGeneration || !Device::validSnapshot(reply->data))
+            return false;
+        m_latestGeneration = generation;
+    }
+    m_device.reset();
+    m_deviceDeadline.stop();
+    if (m_state == State::Ready) {
+        setDeviceState(reply->connected ? DeviceState::Connected : DeviceState::Disconnected);
+        emit deviceCompleted(message.request, *reply);
+    }
+    return true;
+}
+
+void ScannerController::deviceDeadlineExpired()
+{
+    if (m_deviceState == DeviceState::Connecting
+        || (m_device && m_device->type == Control::Type::Discover))
+        fail(Failure::ConnectionTimeout);
+    else if (m_deviceState == DeviceState::InitializingOptions)
+        fail(Failure::InitializationTimeout);
+    else
+        fail(Failure::DeviceOperationTimeout);
+}
+
+void ScannerController::setDeviceState(DeviceState state)
+{
+    if (m_deviceState == state)
+        return;
+    m_deviceState = state;
+    emit deviceStateChanged(state);
 }
 
 void ScannerController::processError(QProcess::ProcessError error)
@@ -275,6 +436,7 @@ void ScannerController::fail(Failure failure)
     m_failure = failure;
     m_deadline.stop();
     m_frameDeadline.stop();
+    m_deviceDeadline.stop();
     m_process->closeReadChannel(QProcess::StandardOutput);
     if (failure == Failure::ShutdownTimeout) {
         m_process->terminate();
@@ -289,7 +451,10 @@ void ScannerController::finishRun()
 {
     m_deadline.stop();
     m_frameDeadline.stop();
+    m_deviceDeadline.stop();
     m_pings.clear();
+    m_device.reset();
+    setDeviceState(DeviceState::Disconnected);
     if (m_state != State::Failed)
         setState(State::Stopped);
     m_finishing = false;

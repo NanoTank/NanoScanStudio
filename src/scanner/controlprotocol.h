@@ -3,6 +3,7 @@
 
 #include <QByteArray>
 #include <QByteArrayView>
+#include <QJsonObject>
 #include <QString>
 
 #include <functional>
@@ -15,7 +16,11 @@ inline constexpr qsizetype MaxPayloadSize = 64 * 1024;
 inline constexpr qsizetype MaxQueuedBytes = 2 * (HeaderSize + MaxPayloadSize);
 inline constexpr qsizetype ReadChunkSize = 8 * 1024;
 
-enum class Type { Hello, Ready, Ping, Pong, Shutdown, Stopped };
+enum class Type {
+    Hello, Ready, Ping, Pong, Shutdown, Stopped,
+    Discover, OpenDevice, CloseDevice, ListOptions, SetOption, SetOptionPart, SetOptionCommit,
+    DeviceOpened, DevicePart, DeviceDone,
+};
 enum class DecodeError { None, InvalidLength, InvalidMessage, UnsupportedVersion, UnexpectedMessage };
 enum class WorkerExit {
     Clean, InvalidParent, ProtocolError, TransportError, UnsupportedVersion, ResourceLimit,
@@ -26,7 +31,11 @@ struct Message
     Type type;
     QString session;
     quint32 request;
+    QJsonObject data = {};
 };
+
+// Decodes an object with unique keys and bounded nesting.
+QJsonObject parseObject(const QByteArray &json);
 
 // Encodes one typed message. An empty result means the envelope was invalid.
 QByteArray encode(const Message &message);

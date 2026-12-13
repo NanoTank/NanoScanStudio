@@ -91,6 +91,9 @@ device behavior are verified in the phases listed below.
 
 ## Capabilities and physical scan geometry
 
+The [phase 1.2 session and option model](SANE-SESSIONS.md) exposes the
+SANE geometry and DPI descriptors to later application phases.
+
 Read SANE descriptors at runtime and retain option name, data type,
 unit, size, range or value list, quantization, access, availability,
 and backend-specific presentation. Keep native integer or fixed-point
