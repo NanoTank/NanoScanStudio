@@ -87,3 +87,9 @@ stall and recovered after forced termination and unexpected exit. It
 favored asynchronous QProcess control over process pipes and private job
 files for large payloads, subject to disk-backed and hardware validation.
 [Process isolation and IPC findings](feasibility/PROCESS-ISOLATION.md)
+
+The phase 0.4 probe retained the selection in physical coordinates and
+checked each planned rectangle against the backend's accepted edges.
+The virtual capture confirmed the coordinate-to-raster estimate. Physical
+flatbed coverage still requires hardware validation.
+[Scanner options and geometry findings](feasibility/SCANNER-GEOMETRY.md)
