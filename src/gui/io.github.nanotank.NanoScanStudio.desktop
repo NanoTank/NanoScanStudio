@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=NanoScan Studio
+GenericName=Scanner
+Comment=Scan photos and documents
+Comment[de]=Fotos und Dokumente scannen
+Exec=nanoscanstudio
+Icon=nanoscanstudio
+StartupWMClass=NanoScanStudio
+Terminal=false
+Categories=Graphics;Scanning;

@@ -1,0 +1,492 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "scannersession.h"
+
+#include <QJsonArray>
+#include <QSettings>
+#include <QVariantMap>
+
+#include <algorithm>
+#include <utility>
+
+namespace NanoScanStudio {
+namespace {
+
+using namespace Qt::StringLiterals;
+using State = ScannerController::State;
+using DeviceState = ScannerController::DeviceState;
+using CaptureState = ScannerController::CaptureState;
+
+auto findScanner(const QList<ScannerDevice> &devices, const QString &id)
+{
+    return std::ranges::find(devices, id, &ScannerDevice::id);
+}
+
+constexpr auto RegistryKey = "Scanners/registry"_L1;
+
+} // namespace
+
+ScannerSession::ScannerSession(ScannerController::Options options, QObject *parent)
+    : QObject(parent), m_controller(std::move(options))
+{
+    loadDevices();
+    connect(&m_controller, &ScannerController::stateChanged, this, &ScannerSession::workerChanged);
+    connect(&m_controller, &ScannerController::deviceStateChanged, this, &ScannerSession::deviceChanged);
+    connect(&m_controller, &ScannerController::deviceCompleted, this, &ScannerSession::receiveDevice);
+    connect(&m_controller, &ScannerController::captureCompleted, this, &ScannerSession::receiveCapture);
+    connect(&m_controller, &ScannerController::captureStateChanged, this, [this] { emit changed(); });
+    connect(&m_controller, &ScannerController::captureProgress, this, [this](quint64 request, const auto &progress) {
+        if (m_capture == request) {
+            m_progress = progress;
+            emit changed();
+        }
+    });
+    connect(&m_controller, &ScannerController::workerExitUnconfirmed, this, [this] { emit changed(); });
+    connect(&m_controller, &ScannerController::settled, this, [this] {
+        emit changed();
+        if (m_shuttingDown)
+            emit settled();
+        else
+            QMetaObject::invokeMethod(this, &ScannerSession::advance, Qt::QueuedConnection);
+    });
+}
+
+void ScannerSession::loadDevices()
+{
+    const auto registry = QSettings().value(RegistryKey).toMap();
+    for (const auto &entry : registry.value(u"devices"_s).toList()) {
+        const auto fields = entry.toMap();
+        const auto id = fields.value(u"id"_s).toString();
+        const auto name = fields.value(u"name"_s).toString().trimmed();
+        if (Device::validDeviceId(id) && !name.isEmpty() && findScanner(m_known, id) == m_known.end())
+            m_known.append({id, name});
+    }
+    const auto id = registry.value(u"selected"_s).toString();
+    if (findScanner(m_known, id) != m_known.end())
+        m_selected = id;
+}
+
+void ScannerSession::saveDevices() const
+{
+    QVariantList devices;
+    for (const auto &device : m_known)
+        devices.append(QVariantMap{{u"id"_s, device.id}, {u"name"_s, device.name}});
+    QSettings().setValue(RegistryKey, QVariantMap{{u"devices"_s, devices}, {u"selected"_s, m_selected}});
+}
+
+bool ScannerSession::available() const
+{
+    return !m_shuttingDown && m_task == Task::None && !m_capture
+        && (m_controller.isSettled() || m_controller.state() == State::Ready);
+}
+
+bool ScannerSession::canScan() const
+{
+    return available() && m_controller.state() == State::Ready && m_controller.deviceState() == DeviceState::Connected
+        && !m_selected.isEmpty() && m_connected == m_selected && !m_snapshot.isEmpty();
+}
+
+bool ScannerSession::canCancel() const
+{
+    return !m_shuttingDown && m_capture && m_controller.state() == State::Ready
+        && m_controller.captureState() != CaptureState::Idle && m_controller.captureState() != CaptureState::Cancelling;
+}
+
+void ScannerSession::restoreConnection()
+{
+    if (available() && !m_selected.isEmpty())
+        begin(Task::Connect);
+}
+
+void ScannerSession::discover()
+{
+    if (!available())
+        return;
+    m_discovered.clear();
+    begin(Task::Discover);
+    emit devicesChanged();
+}
+
+void ScannerSession::select(const QString &id)
+{
+    if (!available() || (id.isEmpty() ? m_selected.isEmpty() : findScanner(m_known, id) == m_known.end()))
+        return;
+    if (id == m_selected) {
+        if (!canScan())
+            reconnect();
+        return;
+    }
+    m_selected = id;
+    saveDevices();
+    setSnapshot({});
+    begin(Task::Connect);
+    emit devicesChanged();
+}
+
+void ScannerSession::add(const QString &id)
+{
+    if (!available() || findScanner(m_known, id) != m_known.end())
+        return;
+    const auto device = findScanner(m_discovered, id);
+    if (device == m_discovered.end())
+        return;
+    m_known.append(*device);
+    select(id);
+}
+
+void ScannerSession::rename(const QString &id, const QString &name)
+{
+    auto found = std::ranges::find(m_known, id, &ScannerDevice::id);
+    const auto trimmed = name.trimmed();
+    if (found == m_known.end() || trimmed.isEmpty())
+        return;
+    found->name = trimmed;
+    saveDevices();
+    emit devicesChanged();
+}
+
+void ScannerSession::remove(const QString &id)
+{
+    if (!available())
+        return;
+    auto found = std::ranges::find(m_known, id, &ScannerDevice::id);
+    if (found == m_known.end())
+        return;
+    m_known.erase(found);
+    if (id == m_selected) {
+        select({});
+    } else {
+        saveDevices();
+        emit devicesChanged();
+        emit changed();
+    }
+}
+
+void ScannerSession::reconnect()
+{
+    if (!available() || m_selected.isEmpty())
+        return;
+    setSnapshot({});
+    m_connectionProblem = false;
+    m_notice.clear();
+    m_task = Task::Connect;
+    if (!m_controller.isSettled()) {
+        m_restart = true;
+        m_controller.stop();
+    }
+    advance();
+    emit changed();
+}
+
+void ScannerSession::begin(Task task)
+{
+    m_notice.clear();
+    m_connectionProblem = false;
+    m_task = task;
+    advance();
+    emit changed();
+}
+
+void ScannerSession::advance()
+{
+    if (m_shuttingDown || m_task == Task::None || m_request)
+        return;
+    if (m_restart) {
+        if (!m_controller.isSettled())
+            return;
+        m_restart = false;
+    }
+    if (m_task == Task::Connect && m_selected.isEmpty() && m_controller.deviceState() != DeviceState::Connected) {
+        m_task = Task::None;
+        emit changed();
+        return;
+    }
+    if (m_controller.state() != State::Ready) {
+        if (m_controller.isSettled())
+            m_controller.start();
+        return;
+    }
+
+    switch (m_task) {
+    case Task::Discover:
+        m_request = m_controller.discoverDevices();
+        break;
+    case Task::Connect:
+        m_closeForSwitch = m_controller.deviceState() == DeviceState::Connected;
+        m_request = m_closeForSwitch ? m_controller.closeDevice() : m_controller.openDevice(m_selected);
+        break;
+    case Task::ReadOptions:
+        m_request = m_controller.listOptions();
+        break;
+    case Task::WriteOption:
+    case Task::None:
+        return;
+    }
+    if (!m_request && m_controller.state() == State::Ready) {
+        m_notice = tr("The scanner service could not accept the request.");
+        m_task = Task::None;
+    }
+    emit changed();
+}
+
+void ScannerSession::changeOption(const Device::OptionReference &reference, Device::Action action,
+                                  const QJsonValue &value)
+{
+    if (!canScan() || reference.session != sessionId() || reference.generation != m_snapshot.value("generation"_L1).toInt())
+        return;
+    m_task = Task::WriteOption;
+    m_notice.clear();
+    m_request = m_controller.setOption(reference, action, value);
+    if (!m_request) {
+        m_task = Task::None;
+        if (m_controller.state() == State::Ready)
+            m_notice = tr("The scanner service could not accept the setting.");
+    }
+    emit changed();
+}
+
+void ScannerSession::receiveDevice(quint32 request, const Device::Reply &reply)
+{
+    if (m_shuttingDown || m_request != request)
+        return;
+    m_request.reset();
+    const auto task = std::exchange(m_task, Task::None);
+    const auto error = reply.error;
+    if (error != Device::Error::None)
+        m_notice = deviceError(error);
+
+    if (task == Task::Discover) {
+        for (const auto &entry : reply.data.value("devices"_L1).toArray()) {
+            const auto device = entry.toObject();
+            const auto type = device.value("type"_L1).toString();
+            if (type.contains("camera"_L1, Qt::CaseInsensitive) || type.contains("video"_L1, Qt::CaseInsensitive))
+                continue;
+            const auto id = device.value("id"_L1).toString();
+            if (findScanner(m_discovered, id) != m_discovered.end())
+                continue;
+            auto name = (device.value("vendor"_L1).toString() + u' ' + device.value("model"_L1).toString()).simplified();
+            m_discovered.append({id, name.isEmpty() ? tr("Scanner") : name});
+        }
+        if (error == Device::Error::None)
+            m_notice = m_discovered.isEmpty() ? tr("No scanners found.") : tr("Search complete. Select a scanner to add.");
+        emit devicesChanged();
+    } else if (task == Task::Connect) {
+        if (error == Device::Error::None && m_closeForSwitch && !m_selected.isEmpty()) {
+            m_task = Task::Connect;
+            advance();
+            return;
+        }
+        m_connectionProblem = error != Device::Error::None;
+        if (error == Device::Error::None && reply.connected) {
+            m_connected = m_selected;
+            setSnapshot(reply.data);
+        }
+    } else {
+        const auto mutation = reply.data.value("change"_L1).toObject();
+        const auto accepted = mutation.value("accepted"_L1);
+        if (error == Device::Error::None && (mutation.value("inexact"_L1).toBool()
+            || (!accepted.isUndefined() && mutation.contains("requested"_L1) && accepted != mutation.value("requested"_L1)))) {
+            m_notice = tr("The scanner adjusted the setting. The accepted value is shown.");
+        }
+        if (mutation.contains("refresh-error"_L1))
+            m_notice = tr("Scanner settings could not be read back. Reconnect to refresh them.");
+
+        const bool hasSnapshot = reply.data.contains("options"_L1);
+        setSnapshot(hasSnapshot ? reply.data : QJsonObject{});
+        if (task == Task::WriteOption && reply.connected && !hasSnapshot && !mutation.contains("refresh-error"_L1)) {
+            m_task = Task::ReadOptions;
+            advance();
+            return;
+        }
+    }
+    emit changed();
+}
+
+void ScannerSession::scan()
+{
+    if (!canScan())
+        return;
+    m_notice.clear();
+    m_progress.reset();
+    m_capture = m_controller.capture();
+    if (!m_capture && m_controller.state() == State::Ready)
+        m_notice = tr("The scanner service could not start the scan.");
+    emit changed();
+}
+
+void ScannerSession::cancel()
+{
+    if (canCancel())
+        m_controller.cancelCapture();
+}
+
+void ScannerSession::receiveCapture(quint64 request, const Capture::Result &result)
+{
+    if (m_capture != request)
+        return;
+    m_capture.reset();
+    m_progress.reset();
+    if (m_shuttingDown)
+        return;
+    if (result.page) {
+        m_notice = tr("Scan complete.");
+        emit pageReady(result.page);
+    } else {
+        m_notice = captureError(result.problem.error);
+    }
+    emit changed();
+}
+
+void ScannerSession::shutdown()
+{
+    if (m_shuttingDown)
+        return;
+    m_shuttingDown = true;
+    m_request.reset();
+    m_task = Task::None;
+    m_controller.stop();
+    emit changed();
+}
+
+void ScannerSession::setSnapshot(const QJsonObject &snapshot)
+{
+    if (m_snapshot == snapshot)
+        return;
+    m_snapshot = snapshot;
+    emit optionsChanged();
+}
+
+void ScannerSession::workerChanged(State state)
+{
+    if (state == State::Failed) {
+        m_request.reset();
+        m_connected.clear();
+        setSnapshot({});
+        m_connectionProblem = true;
+        m_notice = workerError();
+        if (!m_restart)
+            m_task = Task::None;
+    } else if (state == State::Ready) {
+        QMetaObject::invokeMethod(this, &ScannerSession::advance, Qt::QueuedConnection);
+    }
+    emit changed();
+}
+
+void ScannerSession::deviceChanged(DeviceState state)
+{
+    if (state == DeviceState::Disconnected || state == DeviceState::Closing) {
+        m_connected.clear();
+        setSnapshot({});
+    }
+    emit changed();
+}
+
+QString ScannerSession::connectionText() const
+{
+    if (m_shuttingDown || m_restart)
+        return tr("Disconnecting…");
+    if (m_task == Task::Discover)
+        return tr("Searching…");
+    switch (m_controller.deviceState()) {
+    case DeviceState::Connecting: return tr("Connecting…");
+    case DeviceState::InitializingOptions: return tr("Reading settings…");
+    case DeviceState::Connected:
+        if (m_connected == m_selected && !m_selected.isEmpty())
+            return tr("Connected");
+        break;
+    case DeviceState::Closing: return tr("Disconnecting…");
+    case DeviceState::Disconnected: break;
+    }
+    if (m_task == Task::Connect)
+        return tr("Connecting…");
+    return m_connectionProblem ? tr("Connection failed") : tr("Disconnected");
+}
+
+QString ScannerSession::status() const
+{
+    if (m_controller.isWorkerExitUnconfirmed())
+        return tr("Waiting for the scanner driver to stop.");
+    if (m_shuttingDown)
+        return tr("Closing scanner connection…");
+    if (m_capture) {
+        switch (m_controller.captureState()) {
+        case CaptureState::Preparing: return tr("Preparing scan…");
+        case CaptureState::Acquiring: return tr("Scanning…");
+        case CaptureState::Validating: return tr("Validating scan…");
+        case CaptureState::Cancelling: return tr("Cancelling scan…");
+        case CaptureState::Idle: break;
+        }
+    }
+    switch (m_task) {
+    case Task::Discover: return tr("Searching for scanners…");
+    case Task::Connect:
+        if (m_controller.deviceState() == DeviceState::InitializingOptions)
+            return tr("Reading scanner settings…");
+        return m_selected.isEmpty() ? tr("Disconnecting scanner…") : tr("Opening scanner…");
+    case Task::ReadOptions: return tr("Reading scanner settings…");
+    case Task::WriteOption: return tr("Applying scanner setting…");
+    case Task::None: break;
+    }
+    if (!m_notice.isEmpty())
+        return m_notice;
+    if (m_known.isEmpty())
+        return tr("Use Manage scanners to add your first scanner.");
+    return canScan() ? tr("Ready to scan.") : tr("Select a scanner or reconnect in Manage scanners.");
+}
+
+QString ScannerSession::workerError() const
+{
+    using Failure = ScannerController::Failure;
+    switch (m_controller.failure()) {
+    case Failure::StartFailed: return tr("The scanner worker could not start.");
+    case Failure::ConnectionTimeout: return tr("The scanner did not respond in time.");
+    case Failure::InitializationTimeout:
+    case Failure::DeviceOperationTimeout: return tr("The scanner did not respond while reading or applying settings.");
+    case Failure::CaptureTimeout: return tr("The scan timed out.");
+    case Failure::CancellationTimeout:
+    case Failure::ShutdownTimeout: return tr("The scanner worker had to be stopped. Reconnect before scanning.");
+    case Failure::UnsupportedVersion: return tr("The scanner worker uses an incompatible protocol.");
+    case Failure::ResourceLimit: return tr("The scanner service exceeded a resource limit.");
+    default: return tr("Communication with the scanner worker ended. Reconnect to continue.");
+    }
+}
+
+QString ScannerSession::deviceError(Device::Error error) const
+{
+    using Error = Device::Error;
+    switch (error) {
+    case Error::BackendUnavailable: return tr("The scanner backend could not start.");
+    case Error::DeviceUnavailable:
+    case Error::NoDevice: return tr("The scanner is unavailable. Check its connection and reconnect.");
+    case Error::Busy: return tr("The scanner is busy.");
+    case Error::AccessDenied: return tr("Access to the scanner was denied.");
+    case Error::InvalidValue: return tr("The scanner rejected the requested value.");
+    case Error::StaleGeneration: return tr("Scanner settings changed. Check the refreshed values.");
+    case Error::InvalidOption:
+    case Error::Inactive:
+    case Error::ReadOnly:
+    case Error::Unsupported: return tr("This operation is unavailable on the scanner.");
+    case Error::ResourceLimit: return tr("The scanner settings exceed a resource limit.");
+    default: return tr("The scanner could not complete the request.");
+    }
+}
+
+QString ScannerSession::captureError(Capture::Error error) const
+{
+    using Error = Capture::Error;
+    switch (error) {
+    case Error::Cancelled: return m_controller.state() == State::Failed ? workerError() : tr("Scan cancelled.");
+    case Error::Timeout: return tr("The scan timed out.");
+    case Error::Interrupted: return m_controller.state() == State::Failed ? workerError() : tr("The scan was interrupted.");
+    case Error::InvalidData: return tr("The scanner returned incomplete or invalid image data.");
+    case Error::NoDevice: return tr("The scanner is disconnected.");
+    case Error::Backend: return tr("The scanner could not finish the scan.");
+    case Error::ResourceLimit: return tr("The scan exceeded a resource limit.");
+    case Error::NoSpace:
+    case Error::Quota: return tr("There is not enough space for the scan.");
+    case Error::Storage:
+    case Error::ShortWrite: return tr("The scan could not be written to the private job store.");
+    default: return tr("The scan could not be completed.");
+    }
+}
+
+} // namespace NanoScanStudio

@@ -21,7 +21,7 @@ implementation and outstanding validation.
 
 | Component | Owns | Interface |
 | --- | --- | --- |
-| Qt 6 Widgets application | Device and profile UI, preview, physical selection, scan controls, and status | Submits application-level requests and receives state, progress, capabilities and page references. The GUI event loop remains independent of device calls, spool validation, image processing and export. |
+| Qt 6 Widgets application | Device and profile UI, independent preview and result views, physical selection, scan controls, and status | Submits application-level requests and receives state, progress, capabilities and page references. The GUI event loop remains independent of device calls, spool validation, image processing and export. |
 | Scanner controller | Asynchronous `QProcess`, protocol, connection and capture state, cancellation and recovery | Sends versioned commands and receives typed events. The controller gives the worker a job location and accepts completed pages through the job store. |
 | Scanner worker | Direct libsane session, discovery, opening devices, option descriptors and read-back, frame acquisition and spool writing | Returns device capabilities, accepted settings, capture metadata, progress and terminal outcomes. Only the worker calls libsane. |
 | Active job store | Private directories, file ownership, limits, validated source pages and derived data | Grants writers a job-owned file and gives consumers a read-only page reference with metadata only after validation. |
@@ -33,6 +33,39 @@ a known device by its locally stored SANE identifier when supported.
 Run full discovery during initial setup or on request. The GUI accesses
 device state through the controller. Image processing and export are
 independent of the worker lifecycle once they have a validated page.
+
+The [main window](MAIN-WINDOW.md) creates a GUI-side scanner session
+that delegates device operations to the scanner controller. The
+session stores known devices and the selected entry as one local
+QSettings value. A queued startup opens the selected device directly.
+Explicit discovery and recoverable connection failures use the same
+asynchronous worker lifecycle.
+
+The option editor uses the current descriptor generation and submits
+one mutation at a time. It rebuilds affected controls from the next
+snapshot and displays the accepted value. Ranges, choices, arrays,
+automatic values and action options follow the available descriptors.
+The worker and controller retain ownership of SANE interaction and
+image validation.
+
+## Preview and result state
+
+Scan Preview and Scan Result own separate read-only `PageRef`
+references, zoom, scroll positions and view parameters. The preview
+owns the physical scan selection and its safety margin. Acquisition
+preserves the preview reference and selection. Use bounded view caches
+and derived tiles or strips to avoid duplicating full-resolution images
+in memory. Corrections and the comparison view share the unchanged
+scan source through its read-only reference.
+
+The application promotes a completed capture to Scan Result only after
+the current attempt validates and any required confirmation for
+replacing unsaved work succeeds. It then activates Scan Result. Preserve
+the existing result if capture fails, the user cancels, or they decline
+replacement. Cancel targets the in-flight capture. Discard releases the
+displayed result after confirmation when unsaved. Closing with unsaved
+work also requires confirmation. Export receives the selected result
+reference and settings from the Save dialog.
 
 ## Worker lifecycle and control protocol
 
@@ -249,7 +282,7 @@ probe covers only its recorded scenario.
 | 1.3 hardware follow-up | Confirm the native 16-bit path and delivered scan geometry on a representative physical scanner after agreeing on a targeted check. Virtual and controlled coverage is recorded in the [phase 1.3 verification](SCAN-CAPTURE.md#verification). |
 | 9 | Verify end-to-end memory and disk use under load on an 8 GB system, including page cache and driver allocations. |
 | 1.4 hardware follow-up | Confirm behavior across representative backends, actual device disconnects, uninterruptible kernel operations and independently surviving driver helpers. The [phase 1 acceptance report](PHASE-1-ACCEPTANCE.md) records the virtual, controlled and physical checks. |
-| 2 | Measure usable startup independently of discovery. Verify responsiveness and visible error states on Wayland and X11 with relevant themes and HiDPI. |
+| 2 | Complete the project owner's functional acceptance. The [phase 2 report](PHASE-2-ACCEPTANCE.md) records the approved layout and the scanner, responsiveness and desktop checks. |
 | 3 | Verify physical preview-to-capture alignment and coverage with a measured reflective flatbed fixture at relevant DPI, sources and routes. Validate margin, edge clipping, incomplete read-back and pixel-unit mappings. |
 | 4 | Verify native 16-bit preservation through capture-to-export, profile association, known ICC transforms, profile and DPI round trips, unsupported-format reporting, histograms and clipping indicators. Defer IT8 characterization to phase 7 if suitable calibrated references become available. |
 | 5 | Verify optional deskew, retention of corners and precision, unmodified output when disabled, and working-set limits on large scans. |

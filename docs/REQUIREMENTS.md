@@ -7,9 +7,9 @@ records the accepted technical architecture.
 ## Purpose and platform
 
 NanoScan Studio is an independent scanner application for precise photo
-digitization and convenient document scanning. The normal workflow is to
-open the application, create a preview, select an area, scan, optionally
-deskew, and save. Priorities are speed, reliability, ease of use, precision,
+digitization and convenient document scanning. The workflow moves from
+setting up a scan in the preview to reviewing the validated result.
+Priorities are speed, reliability, ease of use, precision,
 maximum useful capture quality, privacy, hardware independence,
 maintainability, and low resource use.
 
@@ -48,14 +48,37 @@ maintainability, and low resource use.
 
 | Area | Planned controls and information |
 | --- | --- |
-| Top | Selected scanner, connection status, device switching, scanner management, and application settings |
-| Left | Profile, source, resolution, color mode, bit depth when selectable, paper size, scan area, output format, filename, destination, and advanced settings |
-| Right | A large scan preview with zoom, panning, millimeter rulers, interactive selection, numerical area entry, and deskew controls |
-| Bottom | Preview, Scan, Scan & Save, Cancel, progress, status, and a remaining-time estimate when reliable |
+| Top | Bounded scanner selector with adjacent connection status, scanner management, and application settings |
+| Left | Profile, source, resolution, color mode, bit depth when selectable, paper size, scan area, and advanced scanner settings |
+| Right | Separate Scan Preview and Scan Result tabs, each with its own zoom percentage field, scroll position, and view settings |
+| Bottom | Permanent action bar below the divider. Preview, Scan, and Cancel sit on the left. Discard and Save sit on the right. Progress, status, and a remaining-time estimate when reliable use the space between the action groups. On compact windows they can wrap below. |
 
-Keep advanced controls out of the way of the standard workflow. Persist
-window size, layout, scan profiles, and relevant preferences. Restore window
-position within the limits of the active display server.
+Keep advanced controls out of the way of the standard workflow. The
+five permanent buttons use icons and full labels. Their positions stay
+fixed when switching views. Align the image tools to the left above the
+canvas. Persist window size, layout, scan profiles, and relevant
+preferences. Restore window position within the limits of the active
+display server. Use the approved NanoScan Studio icon in the window,
+taskbar and desktop entry.
+
+## Scan workflow
+
+1. Create a preview.
+2. Select the scan area.
+3. Configure scan settings.
+4. Run the scan.
+5. Switch automatically to Scan Result after successful validation.
+6. Review and optionally correct the result.
+7. Save the result, discard it, or scan again.
+
+Retain the preview and its selection while scanning. Replace the prior
+result only after a new capture validates and the user confirms
+replacement when the prior result is unsaved. Preserve the prior
+result after failed or cancelled scans. Prompt before replacing or
+discarding an unsaved result and before closing the application with
+an unsaved result. Cancel stops the active scan. Discard removes the
+displayed result. The preview and result hold independent read-only
+page references and use bounded image buffers.
 
 ## Preview and scan geometry
 
@@ -96,9 +119,16 @@ position within the limits of the active display server.
 - Allow the user to disable deskew entirely. Minimize resampling, since
   arbitrary-angle rotation changes samples and cannot be advertised as
   fully lossless. Any crop must be intentional.
+- Use Scan Result for detail inspection at 100% and higher zoom levels.
+  Provide histogram and clipping indicators, color management and optional
+  color corrections, automatic and manual deskew, optional cropping, and
+  comparison between the original and the corrected result. Apply
+  corrections using the unchanged source data.
 
 ## Export and active jobs
 
+- Set the output format, file name, destination folder, compression,
+  export bit depth and output profile in the Save dialog.
 - Provide lossless PNG and TIFF for archival output and adjustable JPEG
   quality. TIFF must support the required bit depths and color profiles.
   Incompatible format options must not silently reduce quality.

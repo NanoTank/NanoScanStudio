@@ -1,0 +1,95 @@
+# Main window and desktop integration
+
+The `nanoscanstudio` executable opens the Qt Widgets main window first.
+The event loop then opens the last selected scanner directly if one is
+stored. Scanner management starts discovery on request. With an empty
+scanner registry the window stays ready for setup.
+
+The scanner bar limits the selector to 500 logical pixels, with the
+connection state immediately beside it. The left pane holds scan
+settings and scrolls as available height shrinks. Advanced options
+start collapsed. The horizontal splitter can be dragged or adjusted
+with the arrow keys while its handle has focus.
+
+Scan Preview and Scan Result are separate tabs with their own canvases
+and left-aligned toolbars. Each zoom field accepts a percentage and
+retains its own value while switching tabs. Applying zoom requires the
+image display in phase 3. Scan Preview reserves ruler strips and
+controls for panning, selection, geometry, safety margin and preview
+resolution. Scan Result reserves controls for diagnostics, color,
+deskew, crop and comparison. Scan Result shows metadata after validation.
+Both canvases remain reserved for image display in phase 3.
+
+The permanent bar below the divider keeps Preview, Scan and Cancel on
+the left and Discard and Save on the right. A flexible middle area
+shows progress and status. On compact windows it moves below both
+button groups. The [approved scan workflow](REQUIREMENTS.md#scan-workflow)
+and [view and result state](ARCHITECTURE.md#preview-and-result-state)
+define which result to keep. Preview and Save remain disabled until
+their respective phases. Output options belong to the Save dialog.
+
+Open **Manage scanners…** to discover devices, add them to the local
+registry, select or rename them, remove entries, and retry a connection.
+The settings panel shows options from the current SANE session and
+refreshes them from device read-back after each change. Advanced
+options remain collapsed by default. After a successful scan, the
+result tab displays pixel dimensions, sample depth, channel count,
+byte count and available per-axis resolution. Confirm replacement,
+discard or closing when a result remains unsaved.
+
+The application uses the active Qt platform plugin, desktop style, fonts,
+themed icons and palette. Layouts use logical pixels. Qt handles display
+scaling. The installed desktop entry and application window share the
+ID `io.github.nanotank.NanoScanStudio`. The application embeds the
+approved icon at its supplied sizes and installs the same sizes in the
+`hicolor` theme for desktop launchers and taskbars. Qt's translation system loads
+the embedded German catalog for German UI locales and uses the English
+source strings otherwise. [Qt desktop entry association](https://doc.qt.io/qt-6/qguiapplication.html#desktopFileName-prop)
+
+Window geometry, the splitter position and the advanced section state
+are saved under `MainWindow` using `QSettings`. The scanner registry
+and selected entry are saved separately under `Scanners`. On Wayland,
+window placement remains under compositor control.
+
+## Build and run
+
+The project uses Qt 6.4 or newer with Widgets and LinguistTools for the
+window and Qt Test for its focused checks. The common project configure
+step also needs the SANE development files for the scanner targets.
+
+```bash
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build --target nanoscanstudio
+./build/bin/nanoscanstudio
+```
+
+The acceptance install contains both executables, the desktop entry and
+its icons. It uses the host Qt and SANE libraries, platform plugins and
+local scanner configuration. The German catalog and window icon are
+embedded in the GUI executable.
+
+```bash
+cmake --install build --prefix "$PWD/build-gui-2.2-acceptance"
+./build-gui-2.2-acceptance/bin/nanoscanstudio
+```
+
+## Verification
+
+Run the layout and scanner integration checks with CTest.
+
+```bash
+ctest --test-dir build -R 'gui\.' --output-on-failure
+```
+
+The Qt Test target checks the selector width on a wide window, direct
+editing of independent zoom values, stable action positions across tab
+changes, progress placement on compact windows, keyboard operation,
+and window and splitter persistence. The two canvases and the action
+layout passed the focused checks, including a 150% scaling run.
+Visual inspection used the German window at 1700 × 760 logical pixels
+with a light palette and at 620 × 420 at 150% with a dark palette.
+The installed desktop entry passed `desktop-file-validate`.
+
+The project owner accepted the phase 2.1 design and its revision. See
+the [phase 2 acceptance report](PHASE-2-ACCEPTANCE.md) for phase 2.2
+connection, capture and platform checks.
