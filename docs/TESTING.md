@@ -51,6 +51,11 @@ CTest suite once and record the targeted physical results in the
 [acceptance report](PHASE-1-ACCEPTANCE.md). The physical capture check is
 opt-in and uses the existing local SANE configuration.
 
+For phase 2.1, run the focused GUI target and check the Release window on
+the available desktop platforms and scale factors. Record first-window
+startup independently of hardware. The [main window guide](MAIN-WINDOW.md#verification)
+lists the layout, keyboard, palette and settings checks.
+
 ## Planned test coverage
 
 As implementation progresses, consider Qt Test and CTest for fast,

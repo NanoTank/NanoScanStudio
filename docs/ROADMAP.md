@@ -26,7 +26,7 @@ workflows belong to later work as appropriate.
 | Phase | Scope | Acceptance |
 | --- | --- | --- |
 | 1 | [Scanner engine, device management, and asynchronous communication](#phase-1--scanner-engine). | Accept each headless subphase below and verify the full scanner-engine workflow before starting the UI. |
-| 2 | Main application and native KDE-compatible interface. | Verify a usable initial window against the startup target and confirm that slow or unreachable devices leave it responsive. Check window and layout persistence, system themes, and display scaling. |
+| 2 | [Main application and native KDE-compatible interface](#phase-2--main-application). | Accept the window and desktop integration, then verify the asynchronous scanner workflow through the interface. |
 | 3 | High-quality preview, precise scan area selection, and diagnostic histograms and clipping indicators. | Verify stable physical selection across view changes, coverage against a measured flatbed fixture or a reported shortfall, and correct preview diagnostics across supported bit depths. |
 | 4 | Profiles, ICC color management, image formats, and high-quality export. | Exercise profile management and device compatibility. Verify ICC association and transforms and exercise PNG, TIFF, and JPEG exports, including native precision, DPI, and profile preservation where supported. |
 | 5 | Automatic deskew and optional corrections. | Verify automatic and manual correction, preview, preserved corners and bit depth, and the unchanged path with corrections disabled. |
@@ -49,3 +49,13 @@ push and artifact cleanup. The [phase 1 acceptance report](PHASE-1-ACCEPTANCE.md
 covers the combined scanner engine. The Qt Widgets window belongs to phase 2,
 physical preview selection to phase 3, format export to phases 4 and 6,
 and ADF and duplex delivery to phase 8.
+
+### Phase 2 — Main application
+
+| Subphase | Scope | Acceptance |
+| --- | --- | --- |
+| 2.1 | [Qt Widgets main window, layout and native desktop integration](MAIN-WINDOW.md). | Verify startup without discovery, compact and expanded layouts, keyboard operation, theme and display scaling, saved window state, and English and German text. Keep a Release build for the project owner's visual acceptance. |
+| 2.2 | Connect the main window to the scanner engine. | Verify scanner selection and management, asynchronous connection and discovery on request, advertised options, capture progress, cancellation, and recovery. Confirm that slow or unreachable devices leave the window responsive. |
+
+Interactive preview and physical scan-area selection remain in phase 3.
+Profile management and image export are assigned to phases 4 and 6.

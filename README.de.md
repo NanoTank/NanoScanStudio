@@ -8,10 +8,11 @@ schnell, zuverlässig und komfortabel machen. Im geplanten Ablauf öffnet der
 Benutzer das Programm, erstellt eine Vorschau, wählt den Scanbereich, scannt,
 begradigt bei Bedarf und speichert das Ergebnis.
 
-**Stand** — Die Scanner-Engine ohne Benutzeroberfläche unterstützt direkte
-SANE-Gerätesitzungen, dynamische Optionen, validierte Bilderfassung in
-nativer Farbtiefe mit privaten Auftragsdateien, Scanabbruch und kontrollierte
-Wiederverbindung. Die grafische Anwendung folgt in Phase 2.
+**Stand** — Die Scanner-Engine unterstützt direkte SANE-Gerätesitzungen,
+dynamische Optionen, validierte Bilderfassung in nativer Farbtiefe mit
+privaten Auftragsdateien, Scanabbruch und kontrollierte Wiederverbindung.
+Phase 2.1 ergänzt das [Qt-Widgets-Hauptfenster](docs/MAIN-WINDOW.md).
+Phase 2.2 verbindet es mit der Scanner-Engine.
 
 ## Geplante Funktionen
 

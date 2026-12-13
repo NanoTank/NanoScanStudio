@@ -7,10 +7,11 @@ aims to make precise photo digitization and everyday document scanning fast,
 reliable, and easy to use. The planned workflow is to open the application,
 preview the original, select the scan area, scan, optionally deskew, and save.
 
-**Status** — The headless scanner engine provides direct SANE device
-sessions, dynamic options, validated native-depth capture into private
-job files, cancellation and controlled reconnection. The graphical
-application follows in phase 2.
+**Status** — The scanner engine provides direct SANE sessions, dynamic
+options, validated native-depth capture into private job files,
+cancellation and controlled reconnection. Phase 2.1 adds the
+[Qt Widgets main window](docs/MAIN-WINDOW.md). Phase 2.2 connects it
+to the scanner engine.
 
 ## Planned capabilities
 

@@ -9,9 +9,11 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 find_package(Qt6 6.4 REQUIRED COMPONENTS Core)
 
 add_subdirectory(src/scanner)
+add_subdirectory(src/gui)
 
 include(CTest)
 if(BUILD_TESTING)
     find_package(Qt6 6.4 REQUIRED COMPONENTS Test)
     add_subdirectory(tests/scanner)
+    add_subdirectory(tests/gui)
 endif()

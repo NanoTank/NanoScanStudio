@@ -12,8 +12,9 @@ implementation. The headless scanner engine uses Qt Core and direct
 libsane. The user interface uses Qt Widgets. The
 [architecture document](ARCHITECTURE.md) assigns later dependencies
 to the phases that need them. The
-[scanner-engine guide](SCANNER-ENGINE.md#build-and-test) documents
-the production build and test commands. Python analysis and the
+[scanner-engine guide](SCANNER-ENGINE.md#build-and-test) and the
+[main window guide](MAIN-WINDOW.md#build-and-run) give the targeted build
+and test commands. Python analysis and the
 KSaneCore comparison remain development probes.
 
 Use the conventions in [.editorconfig](../.editorconfig). Future project-owned

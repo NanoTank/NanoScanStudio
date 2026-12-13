@@ -18,6 +18,9 @@
   asynchronous page validation in phase 1.3.
 - Added asynchronous scan cancellation, timeout escalation, and direct
   reconnection to known devices in phase 1.4.
+- Added the native Qt Widgets main window with a resizable preview layout,
+  desktop integration, English and German interface text, and saved
+  window settings in phase 2.1.
 
 Phase 0.1 delivers documentation and repository configuration. Application
 development follows the [roadmap](docs/ROADMAP.md).
