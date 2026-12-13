@@ -8,8 +8,9 @@ reliable, and easy to use. The planned workflow is to open the application,
 preview the original, select the scan area, scan, optionally deskew, and save.
 
 **Status** — Feasibility is complete. The headless scanner engine
-provides direct SANE device sessions and dynamic options through its
-versioned worker protocol. Image capture and the graphical application
+provides direct SANE device sessions, dynamic options, and validated
+native-depth capture into private job files through its versioned worker
+protocol. Full cancellation and recovery and the graphical application
 follow in later phases.
 
 ## Planned capabilities

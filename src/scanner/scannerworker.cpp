@@ -4,8 +4,11 @@
 #include "sanesession.h"
 
 #include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QMutex>
 #include <QSocketNotifier>
 #include <QThread>
+#include <QTimer>
 
 #include <array>
 #include <cerrno>
@@ -67,6 +70,8 @@ public:
         , m_output(output, QSocketNotifier::Write)
     {
         m_output.setEnabled(false);
+        m_progressTimer.setInterval(200);
+        QObject::connect(&m_progressTimer, &QTimer::timeout, &m_callbacks, [this] { sendProgress(); });
         QObject::connect(&m_input, &QSocketNotifier::activated, &m_input, [this] { readInput(); });
         QObject::connect(&m_output, &QSocketNotifier::activated, &m_output, [this] { flushOutput(); });
         QObject::connect(&m_deviceThread, &QThread::finished, &m_callbacks, [this] {
@@ -111,6 +116,8 @@ private:
         if (m_state == State::Closing) {
             m_input.setEnabled(false);
             m_reply.clear();
+            m_captureReply.reset();
+            m_progressTimer.stop();
             stopExecutor();
         }
         flushOutput();
@@ -142,6 +149,20 @@ private:
             m_state = State::Closing;
             m_shutdownRequest = message.request;
             return true;
+        case Type::Capture: {
+            const auto target = Capture::decodeTarget(message.data);
+            if (m_deviceRequest || !target)
+                return false;
+            m_deviceRequest = message.request;
+            {
+                const QMutexLocker lock(&m_progressMutex);
+                m_progress.reset();
+            }
+            m_progressBytesSent = 0;
+            m_progressTimer.start();
+            dispatch(message.type, {}, {}, target);
+            return true;
+        }
         default:
             return Device::isCommand(message.type) && beginDeviceCommand(message);
         }
@@ -184,7 +205,8 @@ private:
         return true;
     }
 
-    void dispatch(Control::Type type, QString id, std::optional<Device::Change> change)
+    void dispatch(Control::Type type, QString id, std::optional<Device::Change> change,
+                  std::optional<Capture::Target> target = {})
     {
         using Control::Type;
         if (!m_executor) {
@@ -196,12 +218,13 @@ private:
         auto *executor = m_executor;
         const auto request = m_deviceRequest;
         QMetaObject::invokeMethod(executor, [this, executor, request, type, id = std::move(id),
-                                            change = std::move(change)] {
+                                            change = std::move(change), target = std::move(target)] {
             if (!executor->session)
                 executor->session.emplace();
             auto &session = *executor->session;
             Device::Reply result;
             switch (type) {
+            case Type::Capture: runCapture(session, *target); return;
             case Type::Discover: result = session.discover(); break;
             case Type::CloseDevice: result = session.close(); break;
             case Type::ListOptions: result = session.options(); break;
@@ -236,6 +259,46 @@ private:
         }, Qt::QueuedConnection);
     }
 
+    void runCapture(SaneSession &session, const Capture::Target &target)
+    {
+        QElapsedTimer lastUpdate;
+        const auto result = session.capture(target, [&](Capture::Progress progress) {
+            if (lastUpdate.isValid() && lastUpdate.elapsed() < 100)
+                return;
+            lastUpdate.start();
+            const QMutexLocker lock(&m_progressMutex);
+            m_progress = progress;
+        });
+        const auto *image = std::get_if<Capture::Image>(&result);
+        const auto type = image ? Control::Type::PageComplete : Control::Type::CaptureFailed;
+        auto data = image ? QJsonObject{{"target"_L1, Capture::encodeTarget(target)},
+                                        {"image"_L1, Capture::encodeImage(*image)}}
+                          : Capture::encodeProblem(std::get<Capture::Problem>(result));
+        QMetaObject::invokeMethod(&m_callbacks, [this, type, data = std::move(data)] {
+            if (m_state != State::Ready)
+                return;
+            m_progressTimer.stop();
+            m_captureReply.emplace(type, data);
+            flushOutput();
+        }, Qt::QueuedConnection);
+    }
+
+    void sendProgress()
+    {
+        if (m_pending.size() > Control::MaxQueuedBytes - Control::MaxPayloadSize - Control::HeaderSize)
+            return;
+        std::optional<Capture::Progress> progress;
+        {
+            const QMutexLocker lock(&m_progressMutex);
+            progress = m_progress;
+        }
+        if (progress && progress->bytes > m_progressBytesSent) {
+            m_progressBytesSent = progress->bytes;
+            if (queue(Control::Type::CaptureProgress, m_deviceRequest, Capture::encodeProgress(*progress)))
+                flushOutput();
+        }
+    }
+
     void stopExecutor()
     {
         if (!m_executor || m_executorStopping)
@@ -268,6 +331,12 @@ private:
         qsizetype quota = Control::MaxQueuedBytes;
         while (quota > 0) {
             if (m_pending.size() <= Control::MaxQueuedBytes - Control::MaxPayloadSize - Control::HeaderSize
+                && m_captureReply) {
+                if (!queue(m_captureReply->first, std::exchange(m_deviceRequest, 0), m_captureReply->second))
+                    return;
+                m_captureReply.reset();
+            }
+            if (m_pending.size() <= Control::MaxQueuedBytes - Control::MaxPayloadSize - Control::HeaderSize
                 && !m_reply.isEmpty()) {
                 if (m_replyOffset < m_reply.size()) {
                     if (!queue(Control::Type::DevicePart, m_deviceRequest, Device::part(m_reply, m_replyOffset)))
@@ -296,7 +365,7 @@ private:
             finish(Control::WorkerExit::TransportError);
             return;
         }
-        m_output.setEnabled(!m_pending.isEmpty() || !m_reply.isEmpty()
+        m_output.setEnabled(!m_pending.isEmpty() || !m_reply.isEmpty() || m_captureReply
                             || (m_state == State::Closing && !m_executor && m_shutdownRequest));
         if (!m_output.isEnabled() && m_state == State::Closing && !m_executor)
             finish(Control::WorkerExit::Clean);
@@ -307,6 +376,7 @@ private:
         m_state = State::Finished;
         m_input.setEnabled(false);
         m_output.setEnabled(false);
+        m_progressTimer.stop();
         m_exitCode = exitCode;
         if (m_executor)
             stopExecutor();
@@ -318,6 +388,7 @@ private:
     QSocketNotifier m_input;
     QSocketNotifier m_output;
     QObject m_callbacks;
+    QTimer m_progressTimer;
     QThread m_deviceThread;
     DeviceExecutor *m_executor = nullptr;
     Control::Decoder m_decoder;
@@ -325,6 +396,10 @@ private:
     QByteArray m_pending;
     QByteArray m_reply;
     QByteArray m_value;
+    QMutex m_progressMutex;
+    std::optional<Capture::Progress> m_progress;
+    std::optional<std::pair<Control::Type, QJsonObject>> m_captureReply;
+    qint64 m_progressBytesSent = 0;
     qsizetype m_replyOffset = 0;
     std::optional<Device::Change> m_change;
     quint32 m_lastRequest = 0;

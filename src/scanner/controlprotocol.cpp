@@ -11,6 +11,18 @@
 #include <utility>
 
 namespace NanoScanStudio::Control {
+
+bool validIdentifier(QStringView id)
+{
+    if (id.size() != 32)
+        return false;
+    for (const auto digit : id) {
+        if ((digit < u'0' || digit > u'9') && (digit < u'a' || digit > u'f'))
+            return false;
+    }
+    return true;
+}
+
 namespace {
 
 using namespace Qt::StringLiterals;
@@ -32,23 +44,17 @@ constexpr std::array TypeNames{
     std::pair{Type::DeviceOpened, "device-opened"_L1},
     std::pair{Type::DevicePart, "device-part"_L1},
     std::pair{Type::DeviceDone, "device-done"_L1},
+    std::pair{Type::Capture, "capture"_L1},
+    std::pair{Type::CaptureProgress, "capture-progress"_L1},
+    std::pair{Type::PageComplete, "page-complete"_L1},
+    std::pair{Type::CaptureFailed, "capture-failed"_L1},
 };
-
-bool validSession(QStringView session)
-{
-    if (session.size() != 32)
-        return false;
-    for (const auto digit : session) {
-        if ((digit < u'0' || digit > u'9') && (digit < u'a' || digit > u'f'))
-            return false;
-    }
-    return true;
-}
 
 bool carriesData(Type type)
 {
     return type == Type::OpenDevice || type == Type::SetOption || type == Type::SetOptionPart
-        || type == Type::DevicePart;
+        || type == Type::DevicePart || type == Type::Capture || type == Type::CaptureProgress
+        || type == Type::PageComplete || type == Type::CaptureFailed;
 }
 
 int countMembers(const QJsonValue &value, int depth)
@@ -108,7 +114,7 @@ DecodeError decode(const QByteArray &body, const Decoder::Receiver &receive)
     const auto type = object.value("type"_L1).toString();
     auto session = object.value("session"_L1).toString();
     const auto request = object.value("request"_L1).toInteger();
-    if (!validSession(session) || request <= 0 || request > std::numeric_limits<quint32>::max())
+    if (!validIdentifier(session) || request <= 0 || request > std::numeric_limits<quint32>::max())
         return DecodeError::InvalidMessage;
 
     for (const auto &[id, name] : TypeNames) {
@@ -142,7 +148,7 @@ QJsonObject parseObject(const QByteArray &json)
 
 QByteArray encode(const Message &message)
 {
-    if (!validSession(message.session) || message.request == 0)
+    if (!validIdentifier(message.session) || message.request == 0)
         return {};
     for (const auto &[id, name] : TypeNames) {
         if (id != message.type)

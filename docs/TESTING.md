@@ -40,6 +40,11 @@ on the virtual backend. Check the existing codec and worker lifecycle
 tests when their shared protocol changes. Use the opt-in read-only
 hardware check when a physical scanner is available.
 
+For phase 1.3, run the [capture CTest label](SCAN-CAPTURE.md#verification)
+on a supported local filesystem. The capture tests use the virtual SANE
+device, controlled frame and disk faults, and a synthetic protocol peer.
+Run the session and lifecycle checks when a change touches their paths.
+
 ## Planned test coverage
 
 As implementation progresses, consider Qt Test and CTest for fast,

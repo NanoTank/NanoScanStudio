@@ -9,9 +9,11 @@ Benutzer das Programm, erstellt eine Vorschau, wählt den Scanbereich, scannt,
 begradigt bei Bedarf und speichert das Ergebnis.
 
 **Stand** — Die Machbarkeitsprüfung ist abgeschlossen. Die Scanner-Engine
-ohne Benutzeroberfläche unterstützt direkte SANE-Gerätesitzungen und
-dynamische Optionen über das versionierte Worker-Protokoll. Bilderfassung
-und grafische Anwendung folgen in späteren Phasen.
+ohne Benutzeroberfläche unterstützt direkte SANE-Gerätesitzungen,
+dynamische Optionen und validierte Bilderfassung in nativer Farbtiefe mit
+privaten Auftragsdateien über das versionierte Worker-Protokoll. Vollständiger
+Scanabbruch, Wiederverbindung und die grafische Anwendung folgen in späteren
+Phasen.
 
 ## Geplante Funktionen
 

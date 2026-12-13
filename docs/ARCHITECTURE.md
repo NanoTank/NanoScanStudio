@@ -128,6 +128,10 @@ of acceptance. [Geometry findings](feasibility/SCANNER-GEOMETRY.md),
 
 ## Frame completion and active job files
 
+Phase 1.3 implements this path in the worker, controller and job store.
+The [capture implementation](SCAN-CAPTURE.md) documents the source format,
+file leases, production limits and verification.
+
 After `sane_start()`, read actual frame parameters. Keep dimensions
 or unknown height, packing and channel/plane layout, bits per sample,
 byte order, stride and accepted X/Y DPI in the page metadata. Read
@@ -240,9 +244,8 @@ probe covers only its recorded scenario.
 | --- | --- |
 | 1.1 | Exercise missing executable, failed startup, handshake timeout, pipe closure mid-message and malformed, oversized, out-of-order or stale protocol traffic. Prove bounded queues and responsiveness while a worker is stalled. |
 | 1.2 | Validate direct open and discovery on representative configured USB and local-network scanners, including offline access, active/inactive options, reloads, inexact values and backend-specific constraints. |
-| 1.3 | Verify valid and corrupt, truncated, oversized or missing payloads, false success, invalid stride or depth, unknown height and multipart SANE frames. Check planar RGB sequencing, mismatched planes and partial-page rejection. |
-| 1.3 | Verify full-depth 16-bit values using virtual fixtures and real 16-bit-capable hardware when available. Check byte order, packing and 1-, 8- and 16-bit paths as supported. |
-| 1.3 and 9 | Exercise disk-backed data, disk exhaustion, quota, short writes and I/O faults. Prove job cleanup, access restrictions, concurrent instances and stale-job recovery. Verify end-to-end memory and disk use under load on an 8 GB system in phase 9. |
+| 1.3 hardware follow-up | Confirm the native 16-bit path and delivered scan geometry on a representative physical scanner after agreeing on a targeted check. Virtual and controlled coverage is recorded in the [phase 1.3 verification](SCAN-CAPTURE.md#verification). |
+| 9 | Verify end-to-end memory and disk use under load on an 8 GB system, including page cache and driver allocations. |
 | 1.4 | Check cancellation during actual data transfer, real driver and device disconnects, reconnect and hardware readiness. Exercise ignored cancel/terminate, unexpected loss of the app, blocked kernel calls and any driver helpers. |
 | 2 | Measure usable startup independently of discovery. Verify responsiveness and visible error states on Wayland and X11 with relevant themes and HiDPI. |
 | 3 | Verify physical preview-to-capture alignment and coverage with a measured reflective flatbed fixture at relevant DPI, sources and routes. Validate margin, edge clipping, incomplete read-back and pixel-unit mappings. |

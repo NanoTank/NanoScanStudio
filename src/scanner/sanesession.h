@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "activejobstore.h"
 #include "deviceprotocol.h"
 
 #include <QJsonArray>
 
 #include <sane/sane.h>
+
+#include <functional>
+#include <variant>
 
 namespace NanoScanStudio {
 
@@ -23,6 +27,8 @@ public:
     Device::Reply close();
     Device::Reply options();
     Device::Reply setOption(const Device::Change &change);
+    std::variant<Capture::Problem, Capture::Image> capture(
+        const Capture::Target &target, const std::function<void(Capture::Progress)> &progress);
 
 private:
     SANE_Status initialize();
@@ -30,6 +36,7 @@ private:
     Device::Reply reply(Device::Error error = Device::Error::None,
                         std::optional<int> status = std::nullopt) const;
     Device::Reply backendError(SANE_Status status, Device::Error fallback) const;
+    Capture::Geometry captureGeometry() const;
 
     SANE_Handle m_handle = nullptr;
     bool m_initialized = false;

@@ -14,6 +14,8 @@
   version 1 control protocol with targeted CTest coverage in phase 1.1.
 - Added worker-owned SANE device sessions, dynamic option snapshots and
   validated option changes with read-back in phase 1.2.
+- Added bounded native-depth capture, private disk-backed job files, and
+  asynchronous page validation in phase 1.3.
 
 Phase 0.1 delivers documentation and repository configuration. Application
 development follows the [roadmap](docs/ROADMAP.md).

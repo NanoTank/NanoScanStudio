@@ -20,6 +20,7 @@ enum class Type {
     Hello, Ready, Ping, Pong, Shutdown, Stopped,
     Discover, OpenDevice, CloseDevice, ListOptions, SetOption, SetOptionPart, SetOptionCommit,
     DeviceOpened, DevicePart, DeviceDone,
+    Capture, CaptureProgress, PageComplete, CaptureFailed,
 };
 enum class DecodeError { None, InvalidLength, InvalidMessage, UnsupportedVersion, UnexpectedMessage };
 enum class WorkerExit {
@@ -33,6 +34,8 @@ struct Message
     quint32 request;
     QJsonObject data = {};
 };
+
+bool validIdentifier(QStringView id);
 
 // Decodes an object with unique keys and bounded nesting.
 QJsonObject parseObject(const QByteArray &json);

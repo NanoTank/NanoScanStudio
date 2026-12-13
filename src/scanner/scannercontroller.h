@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "activejobstore.h"
 #include "controlprotocol.h"
 #include "deviceprotocol.h"
 
@@ -30,12 +31,16 @@ public:
         int frameTimeoutMs = 2000;
         int connectionTimeoutMs = 30000;
         int initializationTimeoutMs = 15000;
+        int captureTimeoutMs = 120000;
+        int validationTimeoutMs = 30000;
     };
 
     enum class State { Idle, Starting, Handshaking, Ready, Stopping, Stopped, Failed };
     Q_ENUM(State)
     enum class DeviceState { Disconnected, Connecting, InitializingOptions, Connected, Closing };
     Q_ENUM(DeviceState)
+    enum class CaptureState { Idle, Preparing, Acquiring, Validating };
+    Q_ENUM(CaptureState)
     enum class Failure {
         None,
         StartFailed,
@@ -51,6 +56,7 @@ public:
         ConnectionTimeout,
         InitializationTimeout,
         DeviceOperationTimeout,
+        CaptureTimeout,
     };
     Q_ENUM(Failure)
 
@@ -62,6 +68,7 @@ public:
     State state() const { return m_state; }
     Failure failure() const { return m_failure; }
     DeviceState deviceState() const { return m_deviceState; }
+    CaptureState captureState() const;
     QString sessionId() const { return m_session; }
     bool isSettled() const { return !m_active; }
 
@@ -74,12 +81,15 @@ public:
     std::optional<quint32> listOptions();
     std::optional<quint32> setOption(const Device::OptionReference &option, Device::Action action,
                                      const QJsonValue &value = QJsonValue::Undefined);
+    std::optional<quint64> capture();
 
 signals:
     void stateChanged(State state);
     void pingCompleted(quint32 request);
     void deviceStateChanged(DeviceState state);
     void deviceCompleted(quint32 request, const Device::Reply &reply);
+    void captureProgress(quint64 request, const Capture::Progress &progress);
+    void captureCompleted(quint64 request, const Capture::Result &result);
     void settled();
 
 private:
@@ -90,6 +100,10 @@ private:
     void deadlineExpired();
     bool receive(const Control::Message &message);
     bool receiveDevice(const Control::Message &message);
+    bool receiveCapture(const Control::Message &message);
+    void startJobStore();
+    void prepareCapture();
+    void finishCapture(const Capture::Result &result);
     bool send(Control::Type type, quint32 request, const QJsonObject &data = {});
     std::optional<quint32> beginDevice(Control::Type type, const QJsonObject &data = {},
                                        QByteArray upload = {});
@@ -105,6 +119,7 @@ private:
     QTimer m_deadline;
     QTimer m_frameDeadline;
     QTimer m_deviceDeadline;
+    QTimer m_captureDeadline;
     Control::Decoder m_decoder;
     QQueue<quint32> m_pings;
     QString m_session;
@@ -119,6 +134,18 @@ private:
         bool wasConnected = false;
     };
     std::optional<DeviceRequest> m_device;
+    struct CaptureRequest
+    {
+        quint64 request;
+        quint32 wireRequest = 0;
+        CaptureState phase = CaptureState::Preparing;
+        std::shared_ptr<Capture::Job> job;
+        std::optional<Capture::Progress> progress;
+    };
+    std::optional<CaptureRequest> m_capture;
+    quint64 m_lastCapture = 0;
+    std::shared_ptr<Capture::JobStore> m_jobStore;
+    bool m_jobStoreStarting = false;
     quint32 m_lastRequest = 0;
     quint32 m_shutdownRequest = 0;
     int m_latestGeneration = 0;

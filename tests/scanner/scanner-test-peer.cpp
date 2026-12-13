@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "controlprotocol.h"
+#include "activejobstore.h"
+#include "deviceprotocol.h"
 
 #include <QCoreApplication>
+#include <QJsonArray>
 #include <QProcess>
 #include <QtEndian>
 
@@ -71,6 +74,65 @@ int runOwner(int argc, char **argv)
     return application.exec();
 }
 
+int runCapturePeer(std::string_view scenario)
+{
+    namespace Capture = NanoScanStudio::Capture;
+    namespace Device = NanoScanStudio::Device;
+    using namespace Capture;
+    const auto open = readMessage();
+    if (!open || open->type != Type::OpenDevice)
+        return 2;
+    QJsonObject option{{"index"_L1, 0}, {"constraint"_L1, QJsonObject{{"code"_L1, 0}, {"kind"_L1, "none"_L1}}}};
+    for (const auto name : {"name"_L1, "title"_L1, "description"_L1, "type"_L1, "unit"_L1})
+        option.insert(name, "fixture"_L1);
+    for (const auto name : {"size"_L1, "capabilities"_L1, "type-code"_L1, "unit-code"_L1})
+        option.insert(name, 0);
+    for (const auto name : {"active"_L1, "readable"_L1, "writable"_L1, "automatic"_L1})
+        option.insert(name, false);
+    const auto reply = Device::encodeReply({Device::Error::None, {}, true,
+        {{"generation"_L1, 1}, {"parameter-revision"_L1, 0}, {"options"_L1, QJsonArray{option}}}});
+    send(encode({Type::DeviceOpened, open->session, open->request}));
+    send(encode({Type::DevicePart, open->session, open->request, Device::part(reply, 0)}));
+    send(encode({Type::DeviceDone, open->session, open->request}));
+
+    const auto request = readMessage();
+    if (!request || request->type != Type::Capture)
+        return 2;
+    auto target = decodeTarget(request->data);
+    if (!target)
+        return 2;
+    std::unique_ptr<Writer> writer;
+    if (scenario != "capture-missing") {
+        Problem problem;
+        writer = Writer::open(*target, problem);
+        const int length = scenario == "capture-truncated" ? 15 : scenario == "capture-oversized" ? 17 : 16;
+        if (!writer || writer->append(QByteArray(length, '\0')).error != Error::None)
+            return 2;
+        if (scenario != "capture-writer-active") {
+            if (writer->finish(length).error != Error::None)
+                return 2;
+            writer.reset();
+        }
+    }
+    if (scenario == "capture-no-completion") {
+        send(encode({Type::CaptureProgress, request->session, request->request, encodeProgress({16, 16})}));
+        return 0;
+    }
+    if (scenario == "capture-foreign")
+        target->image = QString(32, target->image.front() == u'a' ? u'b' : u'a');
+    const Image image{ByteOrder::Unspecified, {},
+                      {{Format::Gray, 8, 8, scenario == "capture-invalid-layout" ? 7 : 8, 2, true, 16}}, 16};
+    send(encode({Type::PageComplete, request->session,
+                 request->request - (scenario == "capture-stale" ? 1 : 0),
+                 {{"target"_L1, encodeTarget(*target)}, {"image"_L1, encodeImage(image)}}}));
+    const auto shutdown = readMessage();
+    if (!shutdown || shutdown->type != Type::Shutdown)
+        return 2;
+    writer.reset();
+    send(encode({Type::Stopped, shutdown->session, shutdown->request}));
+    return 0;
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -128,6 +190,8 @@ int main(int argc, char **argv)
         const auto shutdown = readMessage();
         return (shutdown && shutdown->type == Type::Shutdown) ? 0 : 2;
     }
+    if (scenario.starts_with("capture-"))
+        return runCapturePeer(scenario);
     const auto ping = readMessage();
     if (!ping || ping->type != Type::Ping)
         return 2;
