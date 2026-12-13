@@ -62,22 +62,31 @@ qint64 tap(qint64 start, qint64 step, int limit, int index, int count)
 
 using Color = std::array<int, 3>;
 using Line = std::array<Color, TilePixels>;
-using Columns = std::array<qint64, TilePixels * 2>;
+constexpr int MaxAxisTaps = 32;
+constexpr int MaxBoxSamples = 32;
+
+struct Columns
+{
+    std::array<qint64, TilePixels * MaxAxisTaps> positions;
+    std::array<int, TilePixels * MaxAxisTaps> cells;
+    std::array<int, TilePixels> counts;
+    int size = 0;
+};
 
 bool accumulate(const Capture::Page &page, const Frame &frame, qint64 rowOffset, const Columns &columns,
-                int taps, int count, Line &line, std::span<char> buffer, const std::atomic_bool &cancelled)
+                Line &line, std::span<char> buffer, const std::atomic_bool &cancelled)
 {
     const int groupBytes = channels(frame) * (frame.depth == 16 ? 2 : 1);
     const int plane = frame.format >= Format::Red ? int(frame.format) - int(Format::Red) : 0;
     const auto order = page.image().byteOrder;
-    for (int first = 0; first < count;) {
+    for (int first = 0; first < columns.size;) {
         if (cancelled.load(std::memory_order_relaxed))
             return false;
-        const qint64 begin = byteOffset(frame, columns[first]);
+        const qint64 begin = byteOffset(frame, columns.positions[first]);
         qint64 end = begin + groupBytes;
         int next = first + 1;
-        for (; next < count; ++next) {
-            const qint64 offset = byteOffset(frame, columns[next]);
+        for (; next < columns.size; ++next) {
+            const qint64 offset = byteOffset(frame, columns.positions[next]);
             if (offset - end > MaxSampleGap || offset + groupBytes - begin > qint64(buffer.size()))
                 break;
             end = offset + groupBytes;
@@ -85,9 +94,9 @@ bool accumulate(const Capture::Page &page, const Frame &frame, qint64 rowOffset,
         if (!readExactly(page, rowOffset + begin, buffer.first(size_t(end - begin))))
             return false;
         for (int i = first; i < next; ++i) {
-            const auto *data = reinterpret_cast<const uchar *>(buffer.data()) + (byteOffset(frame, columns[i]) - begin);
+            const auto *data = reinterpret_cast<const uchar *>(buffer.data()) + (byteOffset(frame, columns.positions[i]) - begin);
             for (int c = 0; c < channels(frame); ++c)
-                line[i / taps][plane + c] += sample(data, frame, order, columns[i], c);
+                line[columns.cells[i]][plane + c] += sample(data, frame, order, columns.positions[i], c);
         }
         first = next;
     }
@@ -115,32 +124,40 @@ QImage renderTile(const Capture::Page &page, const Tile &tile, const std::atomic
     if (output.isNull())
         return {};
 
-    // Sparse taps bound overview work. At step 2 this averages both source samples.
-    // Wide source gaps use a single tap to avoid excessive small reads.
-    const int tapsX = tile.stepX > 1 && tile.stepX <= 64 ? 2 : 1;
-    const int tapsY = tile.stepY > 1 && tile.stepY <= 64 ? 2 : 1;
-    const int count = tapsX * tapsY;
+    // Average each actual source cell when the footprint is small enough.
+    // Huge overviews retain sparse sampling to bound the work and I/O.
+    const bool box = tile.stepX * tile.stepY <= MaxBoxSamples;
+    const auto taps = [box](qint64 step, int span) {
+        return box ? span : qMin(span, step <= 64 ? 2 : 1);
+    };
     const bool gray = frames.front().format == Format::Gray;
     Columns xs;
-    for (int x = 0; x < columns; ++x)
-        for (int n = 0; n < tapsX; ++n)
-            xs[x * tapsX + n] = tap(x0 + x * tile.stepX, tile.stepX, width, n, tapsX);
+    for (int x = 0; x < columns; ++x) {
+        const auto start = x0 + x * tile.stepX;
+        xs.counts[x] = taps(tile.stepX, int(qMin(tile.stepX, width - start)));
+        for (int n = 0; n < xs.counts[x]; ++n) {
+            xs.positions[xs.size] = tap(start, tile.stepX, width, n, xs.counts[x]);
+            xs.cells[xs.size++] = x;
+        }
+    }
 
     std::array<char, ReadBytes> buffer;
     for (int y = 0; y < rows; ++y) {
         Line line{};
+        const auto start = y0 + y * tile.stepY;
+        const int tapsY = taps(tile.stepY, int(qMin(tile.stepY, height - start)));
         for (int n = 0; n < tapsY; ++n) {
-            const qint64 row = tap(y0 + y * tile.stepY, tile.stepY, height, n, tapsY);
+            const qint64 row = tap(start, tile.stepY, height, n, tapsY);
             qint64 offset = 0;
             for (const auto &frame : frames) {
-                if (!accumulate(page, frame, offset + row * frame.stride, xs, tapsX, columns * tapsX,
-                                line, buffer, cancelled))
+                if (!accumulate(page, frame, offset + row * frame.stride, xs, line, buffer, cancelled))
                     return {};
                 offset += frame.bytes;
             }
         }
         auto *pixels = reinterpret_cast<QRgb *>(output.scanLine(y));
         for (int x = 0; x < columns; ++x) {
+            const int count = xs.counts[x] * tapsY;
             const auto toDisplay = [count](int sum) { return (sum + (257 * count) / 2) / (257 * count); };
             const int red = toDisplay(line[x][0]);
             pixels[x] = gray ? qRgb(red, red, red) : qRgb(red, toDisplay(line[x][1]), toDisplay(line[x][2]));

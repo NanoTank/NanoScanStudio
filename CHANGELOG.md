@@ -29,6 +29,11 @@
 - Added the approved application icon to the window and desktop integration.
 - Added fitted and native-pixel scan display, independent zoom and pan,
   and asynchronous bounded rendering in phase 3.1.
+- Full-flatbed preview with independent resolution, millimeter rulers,
+  a single editable physical scan area and a configurable safety margin
+  in phase 3.2.
+- Verification and restoration of temporary scanner settings, with
+  outward geometry rounding and bounded area averaging for reduced views.
 
 Phase 0.1 delivers documentation and repository configuration. Application
 development follows the [roadmap](docs/ROADMAP.md).

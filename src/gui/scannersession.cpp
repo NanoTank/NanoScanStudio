@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "scannersession.h"
 
+#include "scangeometry.h"
+
 #include <QJsonArray>
 #include <QSettings>
 #include <QVariantMap>
@@ -75,7 +77,7 @@ void ScannerSession::saveDevices() const
 
 bool ScannerSession::available() const
 {
-    return !m_shuttingDown && m_task == Task::None && !m_capture
+    return !m_closeRequested && m_task == Task::None && !isCapturing()
         && (m_controller.isSettled() || m_controller.state() == State::Ready);
 }
 
@@ -85,9 +87,19 @@ bool ScannerSession::canScan() const
         && !m_selected.isEmpty() && m_connected == m_selected && !m_snapshot.isEmpty();
 }
 
+bool ScannerSession::canPreview() const
+{
+    return canScan() && ScanGeometry::flatbed(m_snapshot) && ScanGeometry::bounds(m_snapshot).isValid();
+}
+
 bool ScannerSession::canCancel() const
 {
-    return !m_shuttingDown && m_capture && m_controller.state() == State::Ready
+    if (m_areaScan && (!m_capture || m_controller.captureState() == CaptureState::Idle)) {
+        using Stage = AreaScan::Stage;
+        return !m_closeRequested && !m_areaScan->cancelled
+            && (m_areaScan->stage == Stage::Reading || m_areaScan->stage == Stage::Preparing);
+    }
+    return !m_closeRequested && m_capture && m_controller.state() == State::Ready
         && m_controller.captureState() != CaptureState::Idle && m_controller.captureState() != CaptureState::Cancelling;
 }
 
@@ -249,6 +261,11 @@ void ScannerSession::receiveDevice(quint32 request, const Device::Reply &reply)
     if (m_shuttingDown || m_request != request)
         return;
     m_request.reset();
+    if (m_areaScan) {
+        receiveAreaOptions(reply);
+        emit changed();
+        return;
+    }
     const auto task = std::exchange(m_task, Task::None);
     const auto error = reply.error;
     if (error != Device::Error::None)
@@ -291,7 +308,17 @@ void ScannerSession::receiveDevice(quint32 request, const Device::Reply &reply)
             m_notice = tr("Scanner settings could not be read back. Reconnect to refresh them.");
 
         const bool hasSnapshot = reply.data.contains("options"_L1);
+        const auto index = mutation.value("index"_L1).toInt(-1);
+        const auto records = m_snapshot.value("options"_L1).toArray();
+        const auto name = index >= 0 && index < records.size()
+            ? records.at(index).toObject().value("name"_L1).toString() : QString{};
+        const bool geometryMayChange = mutation.value("reload-params"_L1).toBool()
+            && name != "resolution"_L1 && name != "x-resolution"_L1 && name != "y-resolution"_L1
+            && name != "mode"_L1 && name != "depth"_L1;
+
         setSnapshot(hasSnapshot ? reply.data : QJsonObject{});
+        if (geometryMayChange)
+            emit geometryChanged();
         if (task == Task::WriteOption && reply.connected && !hasSnapshot && !mutation.contains("refresh-error"_L1)) {
             m_task = Task::ReadOptions;
             advance();
@@ -301,10 +328,24 @@ void ScannerSession::receiveDevice(quint32 request, const Device::Reply &reply)
     emit changed();
 }
 
-void ScannerSession::scan()
+void ScannerSession::scan(QRectF selection, double margin)
 {
     if (!canScan())
         return;
+    if (selection.isValid())
+        beginAreaScan(false, selection, margin, {});
+    else
+        startCapture();
+}
+
+void ScannerSession::preview(const QHash<QString, double> &resolutions)
+{
+    if (canPreview())
+        beginAreaScan(true, {}, 0, resolutions);
+}
+
+void ScannerSession::startCapture()
+{
     m_notice.clear();
     m_progress.reset();
     m_capture = m_controller.capture();
@@ -315,8 +356,13 @@ void ScannerSession::scan()
 
 void ScannerSession::cancel()
 {
-    if (canCancel())
+    if (!canCancel())
+        return;
+    if (m_areaScan)
+        m_areaScan->cancelled = true;
+    if (m_capture)
         m_controller.cancelCapture();
+    emit changed();
 }
 
 void ScannerSession::receiveCapture(quint64 request, const Capture::Result &result)
@@ -327,6 +373,31 @@ void ScannerSession::receiveCapture(quint64 request, const Capture::Result &resu
     m_progress.reset();
     if (m_shuttingDown)
         return;
+    if (m_areaScan) {
+        auto &scan = *m_areaScan;
+        if (!result.page || scan.cancelled) {
+            scan.notice = captureError(scan.cancelled ? Capture::Error::Cancelled : result.problem.error);
+        } else {
+            const auto &image = result.page->image();
+            const auto accepted = ScanGeometry::millimeters(image.geometry);
+            const auto mapped = ScanGeometry::mappedRaster(image);
+            if (scan.geometry.xDpi != image.geometry.xDpi || scan.geometry.yDpi != image.geometry.yDpi) {
+                scan.notice = tr("The scanner reported a different resolution during capture. The previous image was kept.");
+            } else if (!ScanGeometry::covers(accepted, scan.preview ? scan.accepted : scan.selection)
+                       || (!scan.preview && !mapped.isValid())) {
+                scan.notice = tr("The delivered scan could not be matched to the requested area. The previous image was kept.");
+            } else {
+                scan.page = result.page;
+                scan.notice = scan.preview ? tr("Preview complete.") : tr("Scan complete.");
+                if (scan.preview && !mapped.isValid())
+                    scan.notice = tr("Preview complete. The raster does not provide a reliable physical scale.");
+                if (!scan.preview && !ScanGeometry::covers(accepted, scan.planned))
+                    scan.notice += u' ' + tr("The scanner limited the safety margin; the selection was covered.");
+            }
+        }
+        restoreAreaOptions();
+        return;
+    }
     if (result.page) {
         m_notice = tr("Scan complete.");
         emit pageReady(result.page);
@@ -338,12 +409,30 @@ void ScannerSession::receiveCapture(quint64 request, const Capture::Result &resu
 
 void ScannerSession::shutdown()
 {
-    if (m_shuttingDown)
+    if (m_closeRequested)
         return;
+    m_closeRequested = true;
+    if (m_areaScan) {
+        m_areaScan->cancelled = true;
+        if (m_capture)
+            m_controller.cancelCapture();
+        else if (!m_request)
+            restoreAreaOptions();
+        emit changed();
+        return;
+    }
+    stopWhenClosed();
+}
+
+void ScannerSession::stopWhenClosed()
+{
     m_shuttingDown = true;
     m_request.reset();
     m_task = Task::None;
-    m_controller.stop();
+    if (m_controller.isSettled())
+        emit settled();
+    else
+        m_controller.stop();
     emit changed();
 }
 
@@ -365,6 +454,17 @@ void ScannerSession::workerChanged(State state)
         m_notice = workerError();
         if (!m_restart)
             m_task = Task::None;
+        if (m_areaScan && !m_capture) {
+            // A transport failure can be emitted synchronously by an option
+            // write. Let that call finish before releasing the transaction.
+            QMetaObject::invokeMethod(this, [this] {
+                if (m_areaScan && !m_capture && m_controller.state() == State::Failed) {
+                    m_areaScan->current = {};
+                    m_areaScan->notice = workerError();
+                    finishAreaScan(m_areaScan->stage == AreaScan::Stage::Reading);
+                }
+            }, Qt::QueuedConnection);
+        }
     } else if (state == State::Ready) {
         QMetaObject::invokeMethod(this, &ScannerSession::advance, Qt::QueuedConnection);
     }
@@ -382,7 +482,7 @@ void ScannerSession::deviceChanged(DeviceState state)
 
 QString ScannerSession::connectionText() const
 {
-    if (m_shuttingDown || m_restart)
+    if (m_closeRequested || m_restart)
         return tr("Disconnecting…");
     if (m_task == Task::Discover)
         return tr("Searching…");
@@ -414,6 +514,18 @@ QString ScannerSession::status() const
         case CaptureState::Validating: return tr("Validating scan…");
         case CaptureState::Cancelling: return tr("Cancelling scan…");
         case CaptureState::Idle: break;
+        }
+    }
+    if (m_areaScan) {
+        using Stage = AreaScan::Stage;
+        switch (m_areaScan->stage) {
+        case Stage::Reading:
+        case Stage::Preparing:
+            return m_areaScan->cancelled ? tr("Cancelling scan…") : tr("Checking scan area and resolution…");
+        case Stage::Confirming: return tr("Waiting for scan area confirmation…");
+        case Stage::RestoreRead:
+        case Stage::Restoring: return tr("Restoring scanner settings…");
+        case Stage::Capturing: break;
         }
     }
     switch (m_task) {

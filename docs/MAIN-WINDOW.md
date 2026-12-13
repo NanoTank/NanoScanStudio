@@ -14,18 +14,20 @@ with the arrow keys while its handle has focus.
 Scan Preview and Scan Result are separate tabs with their own canvases
 and left-aligned toolbars. Each view retains its zoom and image position.
 The [image view](IMAGE-VIEW.md) fits a new validated scan to the result
-tab and supports native pixel inspection and navigation. Scan Preview reserves ruler strips and
-controls for panning, selection, geometry, safety margin and preview
-resolution. Scan Result reserves controls for diagnostics, color,
-deskew, crop and comparison. Scan Result shows metadata below the image.
+tab and supports native pixel inspection and navigation. Scan Preview has
+[physical rulers and area editors](SCAN-AREA.md), and the settings pane
+provides preview resolution and safety margin controls. Both views show
+capture metadata below the image. Scan Result reserves controls for
+diagnostics, color, deskew, crop and comparison.
 
 The permanent bar below the divider keeps Preview, Scan and Cancel on
 the left and Discard and Save on the right. A flexible middle area
 shows progress and status. On compact windows it moves below both
 button groups. The [approved scan workflow](REQUIREMENTS.md#scan-workflow)
 and [view and result state](ARCHITECTURE.md#preview-and-result-state)
-define which result to keep. Preview and Save remain disabled until
-their respective phases. Output options belong to the Save dialog.
+define which result to keep. Preview is available for a connected
+flatbed with known bounds. Save and its output options belong to the
+export phase.
 
 Open **Manage scanners…** to discover devices, add them to the local
 registry, select or rename them, remove entries, and retry a connection.
@@ -71,8 +73,8 @@ local scanner configuration. The German catalog and window icon are
 embedded in the GUI executable.
 
 ```bash
-cmake --install build --prefix "$PWD/build-image-view-3.1-acceptance"
-./build-image-view-3.1-acceptance/bin/nanoscanstudio
+cmake --install build --prefix "$PWD/build-image-view-3.2-acceptance"
+./build-image-view-3.2-acceptance/bin/nanoscanstudio
 ```
 
 ## Verification

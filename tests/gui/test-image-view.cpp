@@ -2,14 +2,17 @@
 #include "imagecanvas.h"
 #include "imagetile.h"
 #include "scanview.h"
+#include "scangeometry.h"
 
 #include <QDirIterator>
 #include <QDoubleSpinBox>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QJsonArray>
 #include <QScrollBar>
 #include <QTabWidget>
 #include <QTemporaryDir>
+#include <QThreadPool>
 #include <QToolButton>
 #include <QWheelEvent>
 #include <QtEndian>
@@ -108,6 +111,11 @@ private slots:
         qputenv("XDG_CACHE_HOME", QFile::encodeName(m_cache.path()));
     }
 
+    void cleanupTestCase()
+    {
+        QThreadPool::globalInstance()->waitForDone();
+    }
+
     void sourceLayouts_data()
     {
         QTest::addColumn<int>("depth");
@@ -185,6 +193,122 @@ private slots:
         QCOMPARE(after, raw);
         cancelled.store(true);
         QVERIFY(ImageDisplay::renderTile(*page, {0, 0, 1, 1}, cancelled).isNull());
+    }
+
+    void boxReduction()
+    {
+        const QByteArray stripe = QByteArray::fromHex("00ff00ff00ff00ff0080");
+        const auto page = writePage({ByteOrder::Unspecified, {}, {{Format::Gray, 10, 8, 10, 4, true, 40}}, 40}, stripe);
+        QVERIFY(page);
+        std::atomic_bool cancelled{false};
+        const auto tile = ImageDisplay::renderTile(*page, {0, 0, 4, 4}, cancelled);
+        QCOMPARE(tile.size(), QSize(3, 1));
+        QCOMPARE(tile.pixelColor(0, 0), QColor(128, 128, 128));
+        QCOMPARE(tile.pixelColor(1, 0), QColor(128, 128, 128));
+        QCOMPARE(tile.pixelColor(2, 0), QColor(64, 64, 64));
+    }
+
+    void geometryConstraints()
+    {
+        using namespace ScanGeometry;
+        const QJsonObject range{{"kind"_L1, "range"_L1}, {"min"_L1, 5}, {"max"_L1, 154}, {"quant"_L1, 10}};
+        const QJsonObject words{{"kind"_L1, "words"_L1}, {"values"_L1, QJsonArray{85, 25, 45, 145}}};
+        const auto option = [](const char *name, const char *unit, qint64 value, QJsonObject domain) {
+            return QJsonObject{{"name"_L1, QLatin1StringView(name)}, {"unit"_L1, QLatin1StringView(unit)},
+                               {"type"_L1, "int"_L1}, {"size"_L1, 4}, {"active"_L1, true},
+                               {"writable"_L1, true}, {"value"_L1, value}, {"constraint"_L1, domain}};
+        };
+        QJsonArray options{option("x-resolution", "dpi", 254, range), option("y-resolution", "dpi", 127, range),
+                           option("tl-x", "pixel", 35, range), option("tl-y", "pixel", 45, words),
+                           option("br-x", "pixel", 75, range), option("br-y", "pixel", 85, words)};
+        const auto read = [&] { return QJsonObject{{"options"_L1, options}}; };
+        const QRectF desired(0.65, 5.2, 10.37, 16.03);
+        const auto planned = expanded(desired, 1);
+        const auto maximum = bounds(read());
+        QVERIFY(std::abs(maximum.left() - 0.5) < Epsilon);
+        QVERIFY(std::abs(maximum.right() - 14.5) < Epsilon);
+        QVERIFY(std::abs(maximum.top() - 5) < Epsilon);
+        QVERIFY(covers(maximum, desired));
+        QVERIFY(!covers(maximum, planned));
+        QCOMPARE(resolutionControls(read()).size(), 2);
+
+        QList<qint64> targets;
+        while (const auto change = nextEdge(read(), planned)) {
+            QVERIFY(targets.size() < 4);
+            targets.append(change->target);
+            for (qsizetype i = 0; i < options.size(); ++i) {
+                auto entry = options.at(i).toObject();
+                if (entry.value("name"_L1) == change->option.descriptor.value("name"_L1)) {
+                    entry.insert("value"_L1, change->target);
+                    options.replace(i, entry);
+                }
+            }
+        }
+        QCOMPARE(targets, (QList<qint64>{5, 25, 125, 145}));
+        QVERIFY(covers(millimeters(reported(read())), desired));
+        QVERIFY(!covers(millimeters(reported(read())), planned));
+        options.removeLast();
+        QVERIFY(!bounds(read()).isValid());
+    }
+
+    void physicalProjection()
+    {
+        using Capture::Coordinate;
+        using Capture::Unit;
+        Capture::Geometry geometry{254.0, 127.0, {Coordinate{Unit::Millimeters, 2.5}, Coordinate{Unit::Millimeters, 10},
+                                                  Coordinate{Unit::Millimeters, 82.5}, Coordinate{Unit::Millimeters, 70}}};
+        ScanView view(ScanView::Kind::Preview);
+        view.resize(790, 560);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        auto *canvas = view.findChild<ImageCanvas *>();
+        const QRectF area(2.5, 10, 80, 60);
+        view.setAreaContext(area, false);
+        view.setAreaEditable(true);
+        view.setPage(grayPage(800, 300, 180, geometry));
+        QCOMPARE(canvas->physicalRaster(), area);
+        QCOMPARE(canvas->viewportPoint(area.topLeft()), canvas->imageRect().topLeft());
+        QCOMPARE(canvas->viewportPoint(area.bottomRight()), canvas->imageRect().bottomRight());
+        QVERIFY(std::abs(canvas->imageRect().width() / canvas->imageRect().height() - 80.0 / 60) < 1e-8);
+        const auto grab = [&](const QString &name) { return view.findChild<QWidget *>(name)->grab().toImage(); };
+        const auto horizontal = grab(u"horizontalRuler"_s);
+        const auto vertical = grab(u"verticalRuler"_s);
+
+        const auto drag = [&](QPointF from, QPointF to) {
+            const auto start = canvas->viewportPoint(from).toPoint();
+            const auto end = canvas->viewportPoint(to).toPoint();
+            QTest::mousePress(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, start);
+            QTest::mouseMove(canvas->viewport(), end);
+            QTest::mouseRelease(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, end);
+        };
+        drag({20, 20}, {55, 55});
+        const auto drawn = view.selection();
+        QVERIFY(drawn.isValid());
+        drag(drawn.center(), drawn.center() + QPointF(3, 1));
+        const auto moved = view.selection();
+        QVERIFY(std::abs(moved.x() - drawn.x() - 3) < 0.35);
+        QVERIFY(std::abs(moved.y() - drawn.y() - 1) < 0.35);
+        drag(moved.topRight(), moved.topRight() + QPointF(5, -2));
+        const auto resized = view.selection();
+        QVERIFY(std::abs(resized.width() - moved.width() - 5) < 0.35);
+        QVERIFY(std::abs(resized.height() - moved.height() - 2) < 0.35);
+
+        view.findChild<QDoubleSpinBox *>(u"areaX"_s)->setValue(12.3456);
+        QCOMPARE(view.selection().x(), 12.3456);
+        const auto selected = view.selection();
+        wheel(*canvas, canvas->imageRect().center(), {0, 120});
+        canvas->actualPixels();
+        canvas->setZoomPercent(340);
+        canvas->horizontalScrollBar()->setValue(80);
+        canvas->verticalScrollBar()->setValue(55);
+        QCOMPARE(view.selection(), selected);
+        QVERIFY(horizontal != grab(u"horizontalRuler"_s));
+        QVERIFY(vertical != grab(u"verticalRuler"_s));
+        QCOMPARE(canvas->physicalRaster(), area);
+
+        view.setPage(grayPage(770, 300, 180, geometry));
+        QVERIFY(!canvas->physicalRaster().isValid());
+        QCOMPARE(view.selection(), selected);
     }
 
     void zoomPanAndViewState()

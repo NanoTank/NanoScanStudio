@@ -31,15 +31,23 @@ public:
     void actualPixels();
     void setZoomPercent(qreal percent);
     void zoomBy(qreal factor);
+    void setPhysicalArea(QRectF raster, QRectF available, bool editable);
+    void setSelection(QRectF selection, double margin);
+    void setPanMode(bool enabled) { m_panMode = enabled; }
+    QRectF physicalRaster() const { return m_physicalRaster; }
+    QPointF viewportPoint(QPointF millimeters) const;
 
 signals:
     void zoomChanged(qreal percent);
+    void viewChanged();
+    void selectionEdited(QRectF selection);
 
 protected:
     void paintEvent(QPaintEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
     void showEvent(QShowEvent *event) override;
     void hideEvent(QHideEvent *event) override;
+    void keyPressEvent(QKeyEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
@@ -47,6 +55,13 @@ protected:
     void scrollContentsBy(int, int) override {}
 
 private:
+    QPointF physicalPoint(QPointF position) const;
+    QRectF viewportRect(QRectF area) const;
+    int selectionHit(QPointF position) const;
+    void updateSelectionCursor(QPointF position);
+    bool beginSelection(QPointF position);
+    void editSelection(QPointF position);
+    void paintSelection(QPainter &painter);
     QPointF scale() const;
     QPointF viewportCenter() const;
     void zoomAt(qreal zoom, QPointF position, bool native);
@@ -64,6 +79,15 @@ private:
     QPointF m_dragOrigin;
     QPointF m_dragCenter;
     Qt::MouseButton m_dragButton = Qt::NoButton;
+    QRectF m_physicalRaster;
+    QRectF m_available;
+    QRectF m_selection;
+    QRectF m_initialSelection;
+    QPointF m_selectionAnchor;
+    int m_selectionDrag = 0;
+    double m_margin = 0;
+    bool m_areaEditable = false;
+    bool m_panMode = false;
     qreal m_zoom = 1;
     qreal m_dpr = 1;
     bool m_fit = true;

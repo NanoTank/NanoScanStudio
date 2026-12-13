@@ -83,11 +83,6 @@
         <translation>Papierformat</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="352"/>
-        <source>Scan area</source>
-        <translation>Scanbereich</translation>
-    </message>
-    <message>
         <location filename="../mainwindow.cpp" line="338"/>
         <source>&amp;Advanced scanner settings</source>
         <translation>Er&amp;weiterte Scannereinstellungen</translation>
@@ -133,19 +128,9 @@
         <translation>Die Papierformatauswahl folgt in einer späteren Phase.</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="352"/>
-        <source>Interactive scan area selection is unavailable in this version.</source>
-        <translation>Die interaktive Bereichsauswahl folgt in einer späteren Phase.</translation>
-    </message>
-    <message>
         <location filename="../mainwindow.cpp" line="371"/>
         <source>Preview</source>
         <translation>Vorschau</translation>
-    </message>
-    <message>
-        <location filename="../mainwindow.cpp" line="371"/>
-        <source>Preview capture requires the interactive preview.</source>
-        <translation>Die Vorschauerfassung benötigt die interaktive Vorschau.</translation>
     </message>
     <message>
         <location filename="../mainwindow.cpp" line="373"/>
@@ -212,19 +197,69 @@
         <source>Close and discard</source>
         <translation>Schließen und verwerfen</translation>
     </message>
+    <message>
+        <source>Use a larger scan area?</source>
+        <translation>Größeren Scanbereich verwenden?</translation>
+    </message>
+    <message>
+        <source>The scanner could only cover the selection with a larger area. Scan the larger area?</source>
+        <translation>Der Scanner konnte die Auswahl nur mit einem größeren Scanbereich vollständig erfassen. Größeren Bereich scannen?</translation>
+    </message>
+    <message>
+        <source>Scan larger area</source>
+        <translation>Größeren Bereich scannen</translation>
+    </message>
+    <message>
+        <source>Safety margin</source>
+        <translation>Sicherheitsrand</translation>
+    </message>
+    <message>
+        <source>Include a safety margin on all four sides of the selected area.</source>
+        <translation>Die Auswahl an allen vier Seiten um einen Sicherheitsrand erweitern.</translation>
+    </message>
+    <message>
+        <source>Safety margin per side</source>
+        <translation>Sicherheitsrand pro Seite</translation>
+    </message>
+    <message>
+        <source> mm</source>
+        <translation> mm</translation>
+    </message>
+    <message>
+        <source>Scan the full flatbed for the preview.</source>
+        <translation>Für die Vorschau das gesamte Flachbett scannen.</translation>
+    </message>
+    <message>
+        <source>Preview requires a flatbed source with a readable full scan area.</source>
+        <translation>Die Vorschau benötigt eine Flachbettquelle, deren gesamter Scanbereich auslesbar ist.</translation>
+    </message>
+    <message>
+        <source>Preview horizontal DPI</source>
+        <translation>Vorschauauflösung horizontal</translation>
+    </message>
+    <message>
+        <source>Preview vertical DPI</source>
+        <translation>Vorschauauflösung vertikal</translation>
+    </message>
+    <message>
+        <source>Preview resolution</source>
+        <translation>Vorschauauflösung</translation>
+    </message>
+    <message>
+        <source>%L1 dpi</source>
+        <translation>%L1 dpi</translation>
+    </message>
+    <message>
+        <source> dpi</source>
+        <translation> dpi</translation>
+    </message>
+    <message>
+        <source>Resolution for the preview scan.</source>
+        <translation>Auflösung für den Vorschauscan.</translation>
+    </message>
 </context>
 <context>
     <name>NanoScanStudio::ScanView</name>
-    <message>
-        <location filename="../scanview.cpp" line="155"/>
-        <source>The horizontal ruler requires an interactive preview.</source>
-        <translation>Das horizontale Lineal benötigt eine interaktive Vorschau.</translation>
-    </message>
-    <message>
-        <location filename="../scanview.cpp" line="158"/>
-        <source>The vertical ruler requires an interactive preview.</source>
-        <translation>Das vertikale Lineal benötigt eine interaktive Vorschau.</translation>
-    </message>
     <message>
         <location filename="../scanview.cpp" line="177"/>
         <source>No preview yet</source>
@@ -362,64 +397,9 @@
         <translation>Werkzeuge für die Scanvorschau</translation>
     </message>
     <message>
-        <location filename="../scanview.cpp" line="281"/>
-        <source>This control requires an interactive preview.</source>
-        <translation>Diese Funktion benötigt eine interaktive Vorschau.</translation>
-    </message>
-    <message>
         <location filename="../scanview.cpp" line="282"/>
         <source>Pan preview</source>
         <translation>Scanvorschau verschieben</translation>
-    </message>
-    <message>
-        <location filename="../scanview.cpp" line="282"/>
-        <source>Pan</source>
-        <translation>Verschieben</translation>
-    </message>
-    <message>
-        <location filename="../scanview.cpp" line="283"/>
-        <source>Select scan area</source>
-        <translation>Scanbereich auswählen</translation>
-    </message>
-    <message>
-        <location filename="../scanview.cpp" line="283"/>
-        <source>Area</source>
-        <translation>Bereich</translation>
-    </message>
-    <message>
-        <location filename="../scanview.cpp" line="284"/>
-        <source>Scan geometry</source>
-        <translation>Geometrie des Scanbereichs</translation>
-    </message>
-    <message>
-        <location filename="../scanview.cpp" line="284"/>
-        <source>Geometry</source>
-        <translation>Geometrie</translation>
-    </message>
-    <message>
-        <location filename="../scanview.cpp" line="285"/>
-        <source>Safety margin</source>
-        <translation>Sicherheitsrand</translation>
-    </message>
-    <message>
-        <location filename="../scanview.cpp" line="285"/>
-        <source>Margin</source>
-        <translation>Rand</translation>
-    </message>
-    <message>
-        <location filename="../scanview.cpp" line="286"/>
-        <source>Preview resolution</source>
-        <translation>Vorschauauflösung</translation>
-    </message>
-    <message>
-        <location filename="../scanview.cpp" line="286"/>
-        <source>Resolution</source>
-        <translation>Auflösung</translation>
-    </message>
-    <message>
-        <location filename="../scanview.cpp" line="287"/>
-        <source>Preview resolution requires a connected scanner.</source>
-        <translation>Die Vorschauauflösung erfordert einen verbundenen Scanner.</translation>
     </message>
     <message>
         <location filename="../scanview.cpp" line="289"/>
@@ -480,6 +460,78 @@
         <location filename="../scanview.cpp" line="296"/>
         <source>Compare</source>
         <translation>Vergleichen</translation>
+    </message>
+    <message>
+        <source>Drag with the left button to select or resize. Use the middle button to pan and the wheel to zoom. Arrow keys move a selection by 0.1 mm, or 1 mm with Shift. Ctrl+arrow keys scroll.</source>
+        <translation>Mit der linken Maustaste auswählen oder die Größe ändern. Mit der mittleren Maustaste verschieben und mit dem Mausrad zoomen. Pfeiltasten verschieben die Auswahl um 0,1 mm, mit Umschalt um 1 mm. Strg+Pfeiltasten scrollen.</translation>
+    </message>
+    <message>
+        <source>Scanner area %L1, %L2 · %L3 × %L4 mm</source>
+        <translation>Scannerbereich %L1, %L2 · %L3 × %L4 mm</translation>
+    </message>
+    <message>
+        <source>X</source>
+        <translation>X</translation>
+    </message>
+    <message>
+        <source>Y</source>
+        <translation>Y</translation>
+    </message>
+    <message>
+        <source>Width</source>
+        <translation>Breite</translation>
+    </message>
+    <message>
+        <source>Height</source>
+        <translation>Höhe</translation>
+    </message>
+    <message>
+        <source>%1 in millimeters</source>
+        <translation>%1 in Millimetern</translation>
+    </message>
+    <message>
+        <source> mm</source>
+        <translation> mm</translation>
+    </message>
+    <message>
+        <source>Scanner geometry changed. Clear the old area or make a new preview.</source>
+        <translation>Die Scannergeometrie hat sich geändert. Entferne die alte Auswahl oder erstelle eine neue Vorschau.</translation>
+    </message>
+    <message>
+        <source>This preview belongs to previous scanner settings. Make a new preview for physical selection.</source>
+        <translation>Diese Vorschau gehört zu früheren Scannereinstellungen. Erstelle für die grafische Auswahl eine neue Vorschau.</translation>
+    </message>
+    <message>
+        <source>The preview has no reliable physical scale.</source>
+        <translation>Für die Vorschau fehlt ein verlässlicher physischer Maßstab.</translation>
+    </message>
+    <message>
+        <source>The scanner boundary limits the safety margin.</source>
+        <translation>Die Scannergrenze begrenzt den Sicherheitsrand.</translation>
+    </message>
+    <message>
+        <source>Use the left mouse button to pan the preview. The middle button always pans.</source>
+        <translation>Mit der linken Maustaste die Vorschau verschieben. Die mittlere Maustaste verschiebt die Ansicht jederzeit.</translation>
+    </message>
+    <message>
+        <source>Clear area</source>
+        <translation>Auswahl entfernen</translation>
+    </message>
+    <message>
+        <source>Clear the selection and use the main scanner settings.</source>
+        <translation>Die Auswahl entfernen und die Einstellungen für den Hauptscan verwenden.</translation>
+    </message>
+    <message>
+        <source>mm</source>
+        <translation>mm</translation>
+    </message>
+    <message>
+        <source>Horizontal ruler in millimeters</source>
+        <translation>Horizontales Lineal in Millimetern</translation>
+    </message>
+    <message>
+        <source>Vertical ruler in millimeters</source>
+        <translation>Vertikales Lineal in Millimetern</translation>
     </message>
 </context>
 <context>
@@ -1401,6 +1453,106 @@
         <location filename="../scannersession.cpp" line="488"/>
         <source>The scan could not be completed.</source>
         <translation>Der Scan konnte nicht abgeschlossen werden.</translation>
+    </message>
+    <message>
+        <source>The scanner reported a different resolution during capture. The previous image was kept.</source>
+        <translation>Der Scanner meldete bei der Aufnahme eine abweichende Auflösung. Das bisherige Bild bleibt erhalten.</translation>
+    </message>
+    <message>
+        <source>The delivered scan could not be matched to the requested area. The previous image was kept.</source>
+        <translation>Der gelieferte Scan ließ sich dem gewünschten Bereich nicht zuordnen. Das bisherige Bild bleibt erhalten.</translation>
+    </message>
+    <message>
+        <source>Preview complete.</source>
+        <translation>Vorschau fertig.</translation>
+    </message>
+    <message>
+        <source>Preview complete. The raster does not provide a reliable physical scale.</source>
+        <translation>Vorschau fertig. Aus den Bilddaten lässt sich kein verlässlicher physischer Maßstab ableiten.</translation>
+    </message>
+    <message>
+        <source>The scanner limited the safety margin; the selection was covered.</source>
+        <translation>Der Scanner hat den Sicherheitsrand begrenzt und die gesamte Auswahl abgedeckt.</translation>
+    </message>
+    <message>
+        <source>Checking scan area and resolution…</source>
+        <translation>Scanbereich und Auflösung werden geprüft …</translation>
+    </message>
+    <message>
+        <source>Waiting for scan area confirmation…</source>
+        <translation>Warte auf Bestätigung des Scanbereichs …</translation>
+    </message>
+    <message>
+        <source>Restoring scanner settings…</source>
+        <translation>Scannereinstellungen werden wiederhergestellt …</translation>
+    </message>
+    <message>
+        <source>The scanner settings could not be read.</source>
+        <translation>Die Scannereinstellungen konnten nicht ausgelesen werden.</translation>
+    </message>
+    <message>
+        <source>Scanner geometry or resolution changed. Check the refreshed settings before scanning.</source>
+        <translation>Scannergeometrie oder Auflösung hat sich geändert. Prüfe vor dem Scan die aktualisierten Einstellungen.</translation>
+    </message>
+    <message>
+        <source>The scanner could not apply the scan settings.</source>
+        <translation>Der Scanner konnte die Scaneinstellungen nicht anwenden.</translation>
+    </message>
+    <message>
+        <source>The scanner settings did not settle. Check the scanner options.</source>
+        <translation>Der Scanner meldet weiterhin wechselnde Einstellungen. Prüfe die Scanneroptionen.</translation>
+    </message>
+    <message>
+        <source>The scanner could not leave its automatic preview mode.</source>
+        <translation>Der Scanner konnte seinen automatischen Vorschaumodus nicht verlassen.</translation>
+    </message>
+    <message>
+        <source>Select the flatbed source to make a preview.</source>
+        <translation>Wähle für eine Vorschau das Flachbett als Quelle.</translation>
+    </message>
+    <message>
+        <source>The chosen preview resolution is no longer available. Check the preview settings.</source>
+        <translation>Die gewählte Vorschauauflösung ist nicht mehr verfügbar. Prüfe die Vorschaueinstellungen.</translation>
+    </message>
+    <message>
+        <source>The scanner did not accept the chosen preview resolution.</source>
+        <translation>Der Scanner hat die gewählte Vorschauauflösung nicht angenommen.</translation>
+    </message>
+    <message>
+        <source>The scanner could not set the preview resolution.</source>
+        <translation>Der Scanner konnte die Vorschauauflösung nicht einstellen.</translation>
+    </message>
+    <message>
+        <source>The scanner does not report a usable physical scan area.</source>
+        <translation>Der Scanner meldet keinen nutzbaren physischen Scanbereich.</translation>
+    </message>
+    <message>
+        <source>The scanner could not set the scan area.</source>
+        <translation>Der Scanner konnte den Scanbereich nicht einstellen.</translation>
+    </message>
+    <message>
+        <source>The scanner changed the source while setting the scan area.</source>
+        <translation>Der Scanner hat beim Einstellen des Scanbereichs die Quelle gewechselt.</translation>
+    </message>
+    <message>
+        <source>The scan area changed the main resolution. Check the settings before scanning.</source>
+        <translation>Der Scanbereich hat die Hauptauflösung verändert. Prüfe vor dem Scan die Einstellungen.</translation>
+    </message>
+    <message>
+        <source>The scanner did not accept its full flatbed area.</source>
+        <translation>Der Scanner hat den vollständigen Flachbettbereich nicht angenommen.</translation>
+    </message>
+    <message>
+        <source>The scanner cannot cover the selection. Adjust or clear the area to continue.</source>
+        <translation>Der Scanner kann die Auswahl nicht vollständig abdecken. Passe die Auswahl an oder entferne sie.</translation>
+    </message>
+    <message>
+        <source>The previous preview was kept.</source>
+        <translation>Die bisherige Vorschau bleibt erhalten.</translation>
+    </message>
+    <message>
+        <source>Some scanner settings could not be restored. Check the actual values or reconnect.</source>
+        <translation>Einige Scannereinstellungen konnten nicht wiederhergestellt werden. Prüfe die ausgelesenen Werte oder verbinde den Scanner erneut.</translation>
     </message>
 </context>
 </TS>

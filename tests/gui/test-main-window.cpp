@@ -71,14 +71,14 @@ private slots:
         QCOMPARE(scroll->horizontalScrollBar()->maximum(), 0);
 
         const auto choices = window.findChildren<QComboBox *>();
-        QCOMPARE(choices.size(), 8);
+        QCOMPARE(choices.size(), 7);
         for (auto *choice : choices) {
             QVERIFY(!choice->isEnabled());
             QCOMPARE(choice->count(), 0);
             QVERIFY(!choice->placeholderText().isEmpty());
             QVERIFY(!choice->toolTip().isEmpty());
         }
-        QVERIFY(scroll->findChildren<QLineEdit *>().isEmpty());
+        QVERIFY(scroll->findChild<QDoubleSpinBox *>(u"safetyMargin"_s));
         const auto commands = window.findChildren<QPushButton *>();
         QCOMPARE(commands.size(), 7);
         for (auto *command : commands) {
@@ -112,7 +112,7 @@ private slots:
             const auto *page = views->widget(i);
             const auto *tools = page->findChild<QToolBar *>();
             QVERIFY(page->findChild<QWidget *>(u"imageCanvas"_s));
-            QVERIFY(tools && tools->actions().size() == 5);
+            QVERIFY(tools && tools->actions().size() == (i == 0 ? 2 : 5));
             for (const auto *action : tools->actions())
                 QVERIFY(!action->isEnabled());
         }

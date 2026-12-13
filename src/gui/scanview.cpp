@@ -2,6 +2,7 @@
 #include "scanview.h"
 
 #include "imagecanvas.h"
+#include "scangeometry.h"
 
 #include <QAction>
 #include <QDoubleSpinBox>
@@ -9,6 +10,7 @@
 #include <QGridLayout>
 #include <QIcon>
 #include <QLabel>
+#include <QLocale>
 #include <QPainter>
 #include <QPainterPath>
 #include <QSignalBlocker>
@@ -17,6 +19,8 @@
 #include <QToolBar>
 #include <QToolButton>
 
+#include <algorithm>
+#include <cmath>
 #include <utility>
 
 namespace NanoScanStudio {
@@ -83,6 +87,93 @@ protected:
     }
 };
 
+class MillimeterRuler final : public QWidget
+{
+public:
+    MillimeterRuler(ImageCanvas *image, Qt::Orientation orientation, QWidget *parent)
+        : QWidget(parent), m_image(image), m_orientation(orientation)
+    {
+        connect(image, &ImageCanvas::viewChanged, this, QOverload<>::of(&QWidget::update));
+        const int thickness = fontMetrics().height() + 10;
+        if (orientation == Qt::Horizontal)
+            setFixedHeight(thickness);
+        else
+            setFixedWidth(thickness);
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        const auto physical = m_image->physicalRaster();
+        const auto image = m_image->imageRect();
+        if (!physical.isValid() || !image.isValid())
+            return;
+
+        const bool horizontal = m_orientation == Qt::Horizontal;
+        const double start = horizontal ? physical.left() : physical.top();
+        const double length = horizontal ? physical.width() : physical.height();
+        const double pixelLength = horizontal ? image.width() : image.height();
+        const double scale = pixelLength / length;
+        const auto offset = mapFromGlobal(m_image->viewport()->mapToGlobal(QPoint()));
+        const double viewportStart = horizontal ? offset.x() : offset.y();
+        const double viewportEnd = viewportStart
+            + (horizontal ? m_image->viewport()->width() : m_image->viewport()->height());
+        const double origin = viewportStart + (horizontal ? image.left() : image.top());
+        const double from = std::max(viewportStart, origin);
+        const double to = std::min(viewportEnd, origin + pixelLength);
+        if (to <= from || !std::isfinite(scale))
+            return;
+
+        const double estimate = std::max(64, fontMetrics().horizontalAdvance(u"−000.00"_s) + 10) / scale;
+        const double base = std::pow(10.0, std::floor(std::log10(estimate)));
+        const double ratio = estimate / base;
+        const double major = base * (ratio <= 1 ? 1 : ratio <= 2 ? 2 : ratio <= 5 ? 5 : 10);
+        const double step = major / 5;
+        if (!(step > 0) || !std::isfinite(step))
+            return;
+
+        QPainter painter(this);
+        painter.setPen(palette().color(QPalette::WindowText));
+        if (!horizontal) {
+            painter.translate(width(), 0);
+            painter.rotate(90);
+        }
+        const int thickness = horizontal ? height() : width();
+        painter.setClipRect(QRectF(from, 0, to - from, thickness));
+        painter.drawLine(QPointF(from, thickness - 1), QPointF(to, thickness - 1));
+        const double firstIndex = std::ceil((start + (from - origin) / scale) / step);
+        const int decimals = std::clamp(int(std::ceil(-std::log10(major))), 0, 8);
+        for (int i = 0; i < 1 + (to - from) / (step * scale); ++i) {
+            const double index = firstIndex + i;
+            const double value = index * step;
+            const double position = origin + (value - start) * scale;
+            const bool labelled = std::fmod(index, 5) == 0;
+            painter.drawLine(QPointF(position, thickness - 1), QPointF(position, thickness - (labelled ? 7 : 4)));
+            if (labelled)
+                painter.drawText(QPointF(position + 3, fontMetrics().ascent()), locale().toString(value, 'f', decimals));
+        }
+    }
+
+private:
+    ImageCanvas *m_image;
+    Qt::Orientation m_orientation;
+};
+
+class AreaMillimeters final : public QDoubleSpinBox
+{
+public:
+    using QDoubleSpinBox::QDoubleSpinBox;
+
+    QSize minimumSizeHint() const override
+    {
+        auto size = QDoubleSpinBox::minimumSizeHint();
+        size.setWidth(fontMetrics().horizontalAdvance(u"000.0000 mm"_s) + 32);
+        return size;
+    }
+
+    QSize sizeHint() const override { return minimumSizeHint(); }
+};
+
 class ZoomPercent final : public QDoubleSpinBox
 {
 public:
@@ -137,6 +228,10 @@ ScanView::ScanView(Kind kind, QWidget *parent)
     layout->setContentsMargins(0, 0, 0, 0);
     m_image = new ImageCanvas(this);
     layout->addWidget(createToolbar(kind));
+    if (kind == Kind::Preview) {
+        layout->addWidget(createAreaFields());
+        connect(m_image, &ImageCanvas::selectionEdited, this, &ScanView::setSelection);
+    }
 
     auto *frame = new QFrame(this);
     frame->setFrameShape(QFrame::StyledPanel);
@@ -148,15 +243,21 @@ ScanView::ScanView(Kind kind, QWidget *parent)
     stage->setSpacing(0);
 
     if (kind == Kind::Preview) {
-        const int rulerWidth = style()->pixelMetric(QStyle::PM_SmallIconSize);
-        stage->setColumnMinimumWidth(0, rulerWidth);
-        stage->setRowMinimumHeight(0, rulerWidth);
-        auto *horizontalRuler = new QWidget(frame);
-        horizontalRuler->setToolTip(tr("The horizontal ruler requires an interactive preview."));
-        stage->addWidget(horizontalRuler, 0, 1);
-        auto *verticalRuler = new QWidget(frame);
-        verticalRuler->setToolTip(tr("The vertical ruler requires an interactive preview."));
-        stage->addWidget(verticalRuler, 1, 0);
+        auto *unit = new QLabel(tr("mm"), frame);
+        unit->setAlignment(Qt::AlignCenter);
+        stage->addWidget(unit, 0, 0);
+        auto *horizontal = new MillimeterRuler(m_image, Qt::Horizontal, frame);
+        horizontal->setObjectName(u"horizontalRuler"_s);
+        horizontal->setAccessibleName(tr("Horizontal ruler in millimeters"));
+        stage->addWidget(horizontal, 0, 1);
+        auto *vertical = new MillimeterRuler(m_image, Qt::Vertical, frame);
+        vertical->setObjectName(u"verticalRuler"_s);
+        vertical->setAccessibleName(tr("Vertical ruler in millimeters"));
+        stage->addWidget(vertical, 1, 0);
+        connect(m_image, &ImageCanvas::viewChanged, unit, [unit, image = m_image] {
+            unit->setVisible(image->physicalRaster().isValid());
+        });
+        unit->hide();
     }
     stage->setColumnStretch(1, 1);
     stage->setRowStretch(1, 1);
@@ -182,7 +283,10 @@ ScanView::ScanView(Kind kind, QWidget *parent)
     m_content->addWidget(m_image);
     m_image->setObjectName(u"scanImage"_s);
     m_image->setAccessibleName(kind == Kind::Preview ? tr("Preview image") : tr("Scanned image"));
-    m_image->setToolTip(tr("Roll the mouse wheel to zoom around the pointer. Drag to move the image."));
+    m_image->setToolTip(kind == Kind::Preview
+        ? tr("Drag with the left button to select or resize. Use the middle button to pan and the wheel to zoom. "
+             "Arrow keys move a selection by 0.1 mm, or 1 mm with Shift. Ctrl+arrow keys scroll.")
+        : tr("Roll the mouse wheel to zoom around the pointer. Drag to move the image."));
     m_metadata = new QLabel(canvas);
     m_metadata->setObjectName(u"scanMetadata"_s);
     m_metadata->setAlignment(Qt::AlignCenter);
@@ -203,8 +307,16 @@ const Capture::PageRef &ScanView::page() const
 void ScanView::setPage(Capture::PageRef page)
 {
     const bool ready = bool(page);
+    if (m_areaNotice) {
+        m_raster = page ? ScanGeometry::mappedRaster(page->image()) : QRectF{};
+        m_previewCurrent = ready;
+        if (!m_selectionCurrent)
+            clearSelection();
+    }
     m_image->setPage(std::move(page));
     m_content->setCurrentIndex(ready ? 1 : 0);
+    if (m_areaNotice)
+        updateArea();
     for (auto *button : std::as_const(m_zoomButtons))
         button->setEnabled(ready);
     m_metadata->setVisible(ready);
@@ -225,7 +337,140 @@ void ScanView::setPage(Capture::PageRef page)
         details.append(tr("Horizontal resolution: %L1 dpi").arg(*image.geometry.xDpi));
     else if (image.geometry.yDpi)
         details.append(tr("Vertical resolution: %L1 dpi").arg(*image.geometry.yDpi));
+    const auto area = ScanGeometry::millimeters(image.geometry);
+    if (area.isValid())
+        details.append(tr("Scanner area %L1, %L2 · %L3 × %L4 mm")
+                           .arg(area.x(), 0, 'f', 2).arg(area.y(), 0, 'f', 2)
+                           .arg(area.width(), 0, 'f', 2).arg(area.height(), 0, 'f', 2));
     m_metadata->setText(details.join(u"  ·  "_s));
+}
+
+QWidget *ScanView::createAreaFields()
+{
+    auto *panel = new QWidget(this);
+    auto *grid = new QGridLayout(panel);
+    grid->setContentsMargins(0, 0, 0, 0);
+    const QStringList labels{tr("X"), tr("Y"), tr("Width"), tr("Height")};
+    const QStringList ids{u"areaX"_s, u"areaY"_s, u"areaWidth"_s, u"areaHeight"_s};
+    for (size_t i = 0; i < m_fields.size(); ++i) {
+        auto *label = new QLabel(labels[i], panel);
+        auto *field = new AreaMillimeters(panel);
+        m_fields[i] = field;
+        field->setObjectName(ids[i]);
+        field->setAccessibleName(tr("%1 in millimeters").arg(labels[i]));
+        field->setSuffix(tr(" mm"));
+        field->setDecimals(4);
+        field->setSingleStep(0.1);
+        field->setKeyboardTracking(false);
+        field->setEnabled(false);
+        field->setRange(-1e12, 1e12);
+        label->setBuddy(field);
+        grid->addWidget(label, int(i / 2), int(i % 2) * 2);
+        grid->addWidget(field, int(i / 2), int(i % 2) * 2 + 1);
+        connect(field, &QDoubleSpinBox::valueChanged, this, [this, i](double value) { editField(i, value); });
+    }
+    m_areaNotice = new QLabel(panel);
+    m_areaNotice->setObjectName(u"previewGeometryStatus"_s);
+    m_areaNotice->setWordWrap(true);
+    grid->addWidget(m_areaNotice, 2, 0, 1, 4);
+    updateArea();
+    return panel;
+}
+
+void ScanView::setAreaContext(QRectF bounds, bool changed)
+{
+    m_bounds = bounds;
+    if (changed) {
+        m_previewCurrent = false;
+        m_selectionCurrent = !m_selection.isValid();
+    }
+    updateArea();
+}
+
+void ScanView::setAreaEditable(bool editable)
+{
+    if (m_areaEditable == editable)
+        return;
+    m_areaEditable = editable;
+    updateArea();
+}
+
+void ScanView::setSafetyMargin(double margin)
+{
+    m_margin = margin;
+    updateArea();
+}
+
+void ScanView::clearSelection()
+{
+    setSelection({});
+}
+
+void ScanView::setSelection(QRectF selection)
+{
+    m_selection = selection;
+    m_selectionCurrent = true;
+    updateArea();
+    emit areaChanged();
+}
+
+void ScanView::editField(size_t field, double value)
+{
+    if (!m_areaEditable || !m_bounds.isValid() || !m_selectionCurrent)
+        return;
+    auto area = m_selection.isValid() ? m_selection : m_bounds;
+    const double minWidth = std::min(0.01, m_bounds.width());
+    const double minHeight = std::min(0.01, m_bounds.height());
+    switch (field) {
+    case 0:
+        area.moveLeft(std::max(m_bounds.left(), std::min(value, m_bounds.right() - area.width())));
+        break;
+    case 1:
+        area.moveTop(std::max(m_bounds.top(), std::min(value, m_bounds.bottom() - area.height())));
+        break;
+    case 2:
+        area.setWidth(std::clamp(value, minWidth, m_bounds.right() - area.left()));
+        break;
+    case 3:
+        area.setHeight(std::clamp(value, minHeight, m_bounds.bottom() - area.top()));
+        break;
+    }
+    setSelection(area);
+}
+
+void ScanView::updateArea()
+{
+    const auto raster = m_previewCurrent ? m_raster : QRectF{};
+    const auto limits = raster.intersected(m_bounds);
+    const auto selection = m_selectionCurrent ? m_selection : QRectF{};
+    m_image->setPhysicalArea(raster, limits, m_areaEditable && m_selectionCurrent
+                            && (!selection.isValid() || ScanGeometry::covers(limits, selection)));
+    m_image->setSelection(selection, m_margin);
+    m_pan->setEnabled(bool(page()));
+    m_clear->setEnabled(m_areaEditable && m_selection.isValid());
+
+    const auto area = m_selection.isValid() ? m_selection : m_bounds;
+    const std::array values{area.x(), area.y(), area.width(), area.height()};
+    const bool enabled = m_areaEditable && m_bounds.isValid() && m_selectionCurrent;
+    for (size_t i = 0; i < values.size(); ++i) {
+        auto *field = m_fields[i];
+        const QSignalBlocker block(field);
+        field->setEnabled(enabled);
+        field->setValue(values[i]);
+    }
+
+    QString notice;
+    if (!m_selectionCurrent)
+        notice = tr("Scanner geometry changed. Clear the old area or make a new preview.");
+    else if (page() && !m_previewCurrent)
+        notice = tr("This preview belongs to previous scanner settings. Make a new preview for physical selection.");
+    else if (page() && !raster.isValid())
+        notice = tr("The preview has no reliable physical scale.");
+    else if (selection.isValid() && m_margin > 0
+             && !ScanGeometry::covers(m_bounds, ScanGeometry::expanded(selection, m_margin)))
+        notice = tr("The scanner boundary limits the safety margin.");
+    m_areaNotice->setText(notice);
+    m_areaNotice->setVisible(!notice.isEmpty());
 }
 
 QWidget *ScanView::createToolbar(Kind kind)
@@ -278,13 +523,20 @@ QWidget *ScanView::createToolbar(Kind kind)
 
     if (kind == Kind::Preview) {
         tools->setAccessibleName(tr("Scan preview tools"));
-        const auto previewUnavailable = tr("This control requires an interactive preview.");
-        addViewTool(tools, tr("Pan preview"), u"transform-move"_s, tr("Pan"), previewUnavailable);
-        addViewTool(tools, tr("Select scan area"), u"edit-select"_s, tr("Area"), previewUnavailable);
-        addViewTool(tools, tr("Scan geometry"), u"measure"_s, tr("Geometry"), previewUnavailable);
-        addViewTool(tools, tr("Safety margin"), u"edit-guides"_s, tr("Margin"), previewUnavailable);
-        addViewTool(tools, tr("Preview resolution"), u"configure"_s, tr("Resolution"),
-                    tr("Preview resolution requires a connected scanner."));
+        m_pan = tools->addAction(QIcon::fromTheme(u"transform-move"_s), tr("Pan preview"));
+        m_pan->setCheckable(true);
+        m_pan->setEnabled(false);
+        m_pan->setToolTip(tr("Use the left mouse button to pan the preview. The middle button always pans."));
+        connect(m_pan, &QAction::toggled, m_image, &ImageCanvas::setPanMode);
+        m_clear = tools->addAction(QIcon::fromTheme(u"edit-clear"_s), tr("Clear area"));
+        m_clear->setEnabled(false);
+        m_clear->setToolTip(tr("Clear the selection and use the main scanner settings."));
+        connect(m_clear, &QAction::triggered, this, &ScanView::clearSelection);
+        auto *clearShortcut = new QAction(this);
+        clearShortcut->setShortcut(QKeySequence(Qt::Key_Delete));
+        clearShortcut->setShortcutContext(Qt::WidgetShortcut);
+        m_image->addAction(clearShortcut);
+        connect(clearShortcut, &QAction::triggered, m_clear, &QAction::trigger);
     } else {
         tools->setAccessibleName(tr("Scan result tools"));
         const auto resultUnavailable = tr("This control requires a scanned result.");

@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets LinguistTools)
 add_library(nanoscan_main_window STATIC
+    areacapture.cpp
+    areaoverlay.cpp
+    scangeometry.cpp scangeometry.h
     imagecanvas.cpp imagecanvas.h
     imagetile.cpp imagetile.h
     mainwindow.cpp mainwindow.h

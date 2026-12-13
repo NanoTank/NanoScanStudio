@@ -5,14 +5,16 @@ Publishing a validated page fits the image and activates Scan Result.
 The metadata below the canvas reports pixel dimensions, sample depth,
 grayscale or RGB, bytes and available DPI. Each tab owns its page,
 zoom, position and view mode. Failed and cancelled scans preserve
-the current result. The preview remains empty until phase 3.2 adds
-preview capture.
+the current result. [Phase 3.2](SCAN-AREA.md) connects the preview canvas
+to flatbed capture and adds the millimeter overlay.
 
 ## Zoom and pixel geometry
 
 - Roll the wheel over the image to zoom around the pointer. The scroll
-  bars and keyboard arrows move the viewport. Drag with the left or
-  middle mouse button to pan. Shift and the wheel scroll horizontally.
+  bars and keyboard arrows move the viewport. Drag with the middle
+  button to pan. The left button also pans the result view and the
+  preview when its pan tool is active. Shift and the wheel scroll
+  horizontally.
 - **Fit to view** centers the whole scan and uses the ratio between
   horizontal and vertical DPI, when both are available, to preserve
   physical proportions. Zoom and pan retain this pixel aspect ratio
@@ -39,10 +41,12 @@ adjustments.
 [SANE image data format](https://sane-project.gitlab.io/standard/environment.html#image-data-format)
 
 The canvas requests source-backed tiles of up to 256 × 256 display
-samples. Zoomed-out tiles use independent per-axis steps and bounded
-sampling of source cells. This gives a quick overview of large scans.
-Subsampling can alias fine patterns at low zoom. Native inspection
-uses the original samples.
+samples. Zoomed-out tiles use independent per-axis steps. A source
+footprint of up to 32 samples uses the arithmetic mean of the full
+cell, including partial cells along the raster edges. Larger footprints
+keep bounded sparse sampling, so fine patterns can still alias at
+extreme reductions. The tile cache budget and native inspection stay
+the same.
 
 The cache keeps a few viewport-sized sets of tiles, with a ceiling of
 576 tiles or 144 MiB of raster data per canvas. The hidden tab releases
@@ -83,6 +87,10 @@ ctest --test-dir build -R '^gui\.' --output-on-failure
 QT_QPA_PLATFORM=offscreen QT_SCALE_FACTOR=1.5 ./build/tests/gui/test-image-view zoomPanAndViewState nativePixels
 ```
 
-The [Release acceptance build](MAIN-WINDOW.md#build-and-run) remains
-available for the owner's visual and functional review. Phase 3.3
-includes the full milestone test suite.
+The project owner accepted the phase 3.1 workflow on the Release
+build. Mouse zoom to 10,000%, numeric zoom, panning, switching tabs and
+automatic result display worked. The small zoom delay was acceptable.
+A photo print looked less sharp than a scanned package insert. A
+comparison of the same captured bytes with an external application
+remains open until export is available. The renderer applies no
+sharpening. Phase 3.3 includes the full milestone test suite.

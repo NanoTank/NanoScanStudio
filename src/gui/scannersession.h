@@ -3,7 +3,10 @@
 
 #include "scannercontroller.h"
 
+#include <QHash>
 #include <QList>
+#include <QRectF>
+#include <QSet>
 
 namespace NanoScanStudio {
 
@@ -31,8 +34,9 @@ public:
     QString status() const;
     bool available() const;
     bool canScan() const;
+    bool canPreview() const;
     bool canCancel() const;
-    bool isCapturing() const { return m_capture.has_value(); }
+    bool isCapturing() const { return m_capture.has_value() || m_areaScan.has_value(); }
     bool isSettled() const { return m_controller.isSettled(); }
     std::optional<Capture::Progress> progress() const
     {
@@ -48,7 +52,9 @@ public:
     void reconnect();
     void changeOption(const Device::OptionReference &reference, Device::Action action,
                       const QJsonValue &value = QJsonValue::Undefined);
-    void scan();
+    void scan(QRectF selection = {}, double margin = 0);
+    void preview(const QHash<QString, double> &resolutions);
+    void acceptCoverage(bool accepted);
     void cancel();
     void shutdown();
 
@@ -56,6 +62,9 @@ signals:
     void changed();
     void devicesChanged();
     void optionsChanged();
+    void geometryChanged();
+    void previewReady(const Capture::PageRef &page);
+    void coverageConfirmationRequested();
     void pageReady(const Capture::PageRef &page);
     void settled();
 
@@ -67,6 +76,15 @@ private:
     void advance();
     void receiveDevice(quint32 request, const Device::Reply &reply);
     void receiveCapture(quint64 request, const Capture::Result &result);
+    void beginAreaScan(bool preview, QRectF selection, double margin, const QHash<QString, double> &resolutions);
+    void advanceAreaScan();
+    void receiveAreaOptions(const Device::Reply &reply);
+    bool writeAreaOption(const QJsonObject &option, const QJsonValue &value);
+    void restoreAreaOptions();
+    void restoreNextOption();
+    void finishAreaScan(bool restored);
+    void startCapture();
+    void stopWhenClosed();
     void setSnapshot(const QJsonObject &snapshot);
     void workerChanged(ScannerController::State state);
     void deviceChanged(ScannerController::DeviceState state);
@@ -84,10 +102,33 @@ private:
     Task m_task = Task::None;
     std::optional<quint32> m_request;
     std::optional<quint64> m_capture;
+    struct AreaScan
+    {
+        enum class Stage { Reading, Preparing, Confirming, Capturing, RestoreRead, Restoring };
+        bool preview = false;
+        bool cancelled = false;
+        bool full = false;
+        QRectF selection;
+        QRectF planned;
+        QRectF accepted;
+        double margin = 0;
+        QHash<QString, double> resolutions;
+        Capture::Geometry geometry;
+        QJsonObject original;
+        QJsonObject current;
+        QHash<QString, int> attempts;
+        QSet<QString> resolutionWrites;
+        Stage stage = Stage::Reading;
+        QString notice;
+        Capture::PageRef page;
+        int writes = 0;
+    };
+    std::optional<AreaScan> m_areaScan;
     std::optional<Capture::Progress> m_progress;
     bool m_closeForSwitch = false;
     bool m_restart = false;
     bool m_shuttingDown = false;
+    bool m_closeRequested = false;
     bool m_connectionProblem = false;
 };
 

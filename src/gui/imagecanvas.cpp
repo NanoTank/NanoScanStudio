@@ -97,6 +97,7 @@ ImageCanvas::ImageCanvas(QWidget *parent)
     setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
     viewport()->setBackgroundRole(QPalette::Base);
     viewport()->setAutoFillBackground(true);
+    viewport()->setMouseTracking(true);
 
     m_planTimer.setSingleShot(true);
     connect(&m_planTimer, &QTimer::timeout, this, &ImageCanvas::refreshTiles);
@@ -133,6 +134,7 @@ void ImageCanvas::setPage(Capture::PageRef page)
     if (!m_page) {
         m_pixels = {};
         viewport()->update();
+        emit viewChanged();
         return;
     }
     const auto &image = m_page->image();
@@ -227,6 +229,7 @@ void ImageCanvas::updateGeometryAndPlan()
                                clampCenter(m_center.y(), span.y(), m_pixels.height())};
     updateScrollBars(currentScale);
     emit zoomChanged(zoomPercent());
+    emit viewChanged();
     if (isVisible())
         m_planTimer.start(0);
     viewport()->update();
@@ -358,6 +361,7 @@ void ImageCanvas::paintEvent(QPaintEvent *event)
             painter.drawImage(exposed, *image, samples);
         }
     }
+    paintSelection(painter);
     if (!m_failed.isEmpty()) {
         painter.setClipping(false);
         painter.setPen(palette().color(QPalette::Text));
@@ -381,6 +385,7 @@ void ImageCanvas::hideEvent(QHideEvent *event)
 {
     m_planTimer.stop();
     m_dragButton = Qt::NoButton;
+    m_selectionDrag = 0;
     viewport()->unsetCursor();
     cancelTile();
     m_visible.clear();
@@ -393,6 +398,10 @@ void ImageCanvas::wheelEvent(QWheelEvent *event)
 {
     if (!m_page) {
         event->ignore();
+        return;
+    }
+    if (m_selectionDrag || m_dragButton != Qt::NoButton) {
+        event->accept();
         return;
     }
     if (event->modifiers() & Qt::ShiftModifier) {
@@ -415,6 +424,16 @@ void ImageCanvas::wheelEvent(QWheelEvent *event)
 
 void ImageCanvas::mousePressEvent(QMouseEvent *event)
 {
+    if (m_selectionDrag) {
+        event->accept();
+        return;
+    }
+    if (m_dragButton == Qt::NoButton && m_areaEditable && !m_panMode
+        && event->button() == Qt::LeftButton && beginSelection(event->position())) {
+        setFocus(Qt::MouseFocusReason);
+        event->accept();
+        return;
+    }
     if (m_page && m_dragButton == Qt::NoButton && (event->button() == Qt::LeftButton || event->button() == Qt::MiddleButton)) {
         m_dragButton = event->button();
         m_dragOrigin = event->position();
@@ -428,8 +447,17 @@ void ImageCanvas::mousePressEvent(QMouseEvent *event)
 
 void ImageCanvas::mouseMoveEvent(QMouseEvent *event)
 {
-    if (m_dragButton == Qt::NoButton)
+    if (m_selectionDrag) {
+        if (event->buttons() & Qt::LeftButton)
+            editSelection(event->position());
+        else
+            m_selectionDrag = 0;
         return;
+    }
+    if (m_dragButton == Qt::NoButton) {
+        updateSelectionCursor(event->position());
+        return;
+    }
     if (!(event->buttons() & m_dragButton)) {
         m_dragButton = Qt::NoButton;
         viewport()->unsetCursor();
@@ -443,6 +471,12 @@ void ImageCanvas::mouseMoveEvent(QMouseEvent *event)
 
 void ImageCanvas::mouseReleaseEvent(QMouseEvent *event)
 {
+    if (m_selectionDrag && event->button() == Qt::LeftButton) {
+        editSelection(event->position());
+        m_selectionDrag = 0;
+        event->accept();
+        return;
+    }
     if (event->button() == m_dragButton) {
         m_dragButton = Qt::NoButton;
         viewport()->unsetCursor();

@@ -66,7 +66,7 @@ acceptance.
 | Subphase | Scope | Acceptance |
 | --- | --- | --- |
 | 3.1 | [Image display and navigation](IMAGE-VIEW.md). | Show validated scans from read-only pages. Verify native and fitted zoom, pointer anchoring, pan, independent view state, HiDPI, and bounded asynchronous rendering. Keep the Release build for personal visual and functional acceptance. |
-| 3.2 | Preview scan and physical scan-area selection. | Verify millimeter rulers, separate preview resolution, physical selection and numerical entry, safety margin, device read-back and retained preview. Check coverage with a measured fixture. |
+| 3.2 | [Preview scan and physical scan-area selection](SCAN-AREA.md). | Verify millimeter rulers, separate preview resolution, physical selection and numerical entry, safety margin, device read-back and retained preview. Check coverage with a measured fixture. |
 | 3.3 | Image diagnostics and milestone acceptance. | Verify histograms and clipping across bit depths. Run the full production suite once and consolidate the phase 3 acceptance evidence. |
 
 Profiles and raster export are assigned to phase 4, image corrections

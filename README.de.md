@@ -14,7 +14,9 @@ privaten Auftragsdateien, Scanabbruch und kontrollierte Wiederverbindung.
 Das [Qt-Widgets-Hauptfenster](docs/MAIN-WINDOW.md) verwaltet gespeicherte
 Scanner und deren verfügbare Optionen. Die [Ergebnisansicht](docs/IMAGE-VIEW.md)
 zeigt validierte Scans mit Zoom, Verschieben und Aufnahmemetadaten.
-Interaktive Vorschau und physische Bereichsauswahl folgen in Phase 3.2.
+Phase 3.2 ergänzt [Flachbettvorschau und physische Bereichsauswahl](docs/SCAN-AREA.md)
+mit separater Vorschauauflösung, Millimeterlinealen, numerischer Eingabe
+und konfigurierbarem Sicherheitsrand.
 Die Prüfungen stehen im [Abnahmebericht für Phase 2](docs/PHASE-2-ACCEPTANCE.md).
 
 ## Geplante Funktionen

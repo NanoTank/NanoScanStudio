@@ -69,6 +69,11 @@ interpretation, view state, HiDPI, cancellation and retention across an
 actual virtual capture, and rendering resource bounds. The full phase 3
 milestone test run belongs to phase 3.3.
 
+For phase 3.2, run the focused GUI and capture checks in
+[Scan area](SCAN-AREA.md#verification). Use the opt-in flatbed check
+for one full preview and a selected capture, plus a measured reference
+for physical coverage when available.
+
 ## Planned test coverage
 
 As implementation progresses, consider Qt Test and CTest for fast,
