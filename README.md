@@ -1,0 +1,44 @@
+# NanoScan Studio
+
+[Deutsch](README.de.md)
+
+NanoScan Studio is an independent open-source scanner project for Linux. It
+aims to make precise photo digitization and everyday document scanning fast,
+reliable, and easy to use. The planned workflow is to open the application,
+preview the original, select the scan area, scan, optionally deskew, and save.
+
+**Status** — Phase 0.1 establishes the project and its requirements. A
+runnable application is planned for later phases.
+
+## Planned capabilities
+
+- A native Qt 6 Widgets interface for Linux x86_64, with KDE Plasma as the
+  preferred desktop and support for Wayland and X11.
+- Support for suitable SANE-compatible USB and network scanners. The
+  application is intended to open remembered devices directly where the
+  backend permits and keep the interface responsive when a scanner is offline.
+- A zoomable preview with millimeter coordinates, precise scan area selection,
+  outward rounding, and a configurable safety margin.
+- High-resolution capture at the device's available bit depths, optional
+  deskewing, and export to PNG, TIFF, JPEG, and single- or multi-page PDF.
+- Fully local processing. Scan data is kept only for the active job and
+  released after saving or discarding it. Exported files remain where the
+  user saved them.
+
+The scope is scanning and export. Document management, scan history, photo
+cataloging, cloud integration, and AI processing are outside the project scope.
+
+## Project documentation
+
+- [Requirements](docs/REQUIREMENTS.md)
+- [Architecture and feasibility work](docs/ARCHITECTURE.md)
+- [Roadmap and acceptance criteria](docs/ROADMAP.md)
+- [Development workflow](docs/DEVELOPMENT.md) and [testing](docs/TESTING.md)
+- [Contributing](CONTRIBUTING.md) and [changelog](CHANGELOG.md)
+
+## License
+
+NanoScan Studio is licensed under `GPL-3.0-or-later`. Commercial use,
+modification, and redistribution are permitted under the applicable GPL terms.
+See the [license text](LICENSE), [third-party notices](THIRD_PARTY_NOTICES.md),
+and [name and logo policy](TRADEMARKS.md).

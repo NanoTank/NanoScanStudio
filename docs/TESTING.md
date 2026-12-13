@@ -1,0 +1,54 @@
+# Testing
+
+Follow the [binding project rules](../AGENTS.md#verbindliche-teststrategie-und-tokenökonomie).
+Choose checks based on the change and its failure modes, and report the scope,
+result, and any unverified behavior.
+
+## Check selection
+
+| Change or checkpoint | Check |
+| --- | --- |
+| Documentation only | Review the changed documents and relevant repository checks. |
+| Cosmetic change | Use at most a targeted check appropriate to the change. |
+| Small functional change or fix | Test the affected behavior and any directly affected callers. For a fix, reproduce the issue and repeat the failing check after correction. |
+| Subphase acceptance | Run only the checks relevant to its [acceptance criteria](ROADMAP.md). |
+| Main phase or defined milestone | Run the entire existing suite once and perform the relevant manual acceptance checks. |
+| Explicitly authorized release | Complete the full quality check, including distribution and license obligations. |
+
+For phase 0.1, review the requested file set, requirements and rule
+consistency, the official license text and SPDX identifier, accidental
+publication of private or confidential data, Git whitespace, and Git status.
+Verify the repository state once after pushing. Software tests, GUI tests, and
+builds are outside the 0.1 checks.
+
+## Planned test coverage
+
+As implementation progresses, consider Qt Test and CTest for fast,
+deterministic checks of physical-coordinate math, option dependencies,
+image metadata, profile validation, and job state. Use controlled backends
+or worker substitutes where appropriate to exercise timeouts, cancellation,
+and recovery reproducibly. Real-device checks validate behavior that depends
+on specific hardware or backend versions.
+
+For milestone checks, use a small, justified sample of USB and network
+devices, Wayland and X11 sessions, and relevant display and theme settings.
+Check startup separately from discovery or reconnect time, including
+unreachable devices. For quality and performance work, record conditions
+for measurements such as image size, bit depth, peak memory on an 8 GB
+system, delivered coverage, and preserved DPI and profiles. Exercise
+temporary-file access and cleanup, including multiple running instances,
+when the job implementation is available.
+
+## Automation and reporting
+
+Keep GitHub Actions focused on selected checks. Schedule or trigger wider
+matrices for a defined milestone or a specific risk. Reuse verified results
+for unchanged behavior, use incremental builds when sufficient, and avoid
+duplicating full local and CI runs without a documented reason. Repeat only
+affected checks after a correction unless a broader regression is plausible.
+
+Summarize successes once and use full logs only for failures or a documented
+investigation. Keep diagnostics free of private values and scans.
+Document any unavailable environment, untested assumption, or unresolved
+failure. Follow the [cleanup rules](../AGENTS.md#verbindliche-speicherplatz--und-bereinigungsstrategie)
+after each completed step.

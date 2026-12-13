@@ -1,0 +1,160 @@
+# Product requirements
+
+These are planned product requirements. The [roadmap](ROADMAP.md) assigns
+them to development phases, and the [architecture document](ARCHITECTURE.md)
+records proposed technical approaches.
+
+## Purpose and platform
+
+NanoScan Studio is an independent scanner application for precise photo
+digitization and convenient document scanning. The normal workflow is to
+open the application, create a preview, select an area, scan, optionally
+deskew, and save. Priorities are speed, reliability, ease of use, precision,
+maximum useful capture quality, privacy, hardware independence,
+maintainability, and low resource use.
+
+- Target Linux x86_64 on Wayland and X11. Prefer KDE Plasma and a native
+  Widgets interface while avoiding a dependency on a specific distribution
+  or KDE version where practicable.
+- Support suitable SANE-compatible USB and network scanners across vendors
+  and backends. Accommodate differing sources, resolutions, and bit depths.
+- Support different display sizes and HiDPI scale factors, light and dark
+  system themes, machines without dedicated graphics, and constrained RAM.
+- Keep personal paths, IP addresses, usernames, and fixed hardware
+  assumptions out of the application. The initial local acceptance setup
+  represents one configuration.
+
+## Startup and device handling
+
+- Aim for a visible, usable window within one second. Display the interface
+  without waiting for scanner communication or discovery.
+- Persist multiple known scanners and open a known device directly if its
+  backend permits. Run full discovery only during initial setup or on
+  explicit user request.
+- Keep the window responsive when scanners are off, disconnected, or blocked
+  in driver operations. Provide understandable connection and error states
+  and let users cancel an active scan. Exclude webcams from automatic
+  document-scanner selection.
+- Query the selected scanner's advertised options at runtime, including
+  resolution, color mode, bit depth, source, scan area, brightness, contrast,
+  gamma, feeder, duplex, and vendor-specific controls. Refresh option values
+  and constraints when another setting changes their availability.
+- Offer hardware settings only when supported and distinguish software
+  corrections from those settings. Validate reported geometry, resolutions,
+  and bit depths against constraints and observed results where possible.
+
+## Main window
+
+| Area | Planned controls and information |
+| --- | --- |
+| Top | Selected scanner, connection status, device switching, scanner management, and application settings |
+| Left | Profile, source, resolution, color mode, bit depth when selectable, paper size, scan area, output format, filename, destination, and advanced settings |
+| Right | A large scan preview with zoom, panning, millimeter rulers, interactive selection, numerical area entry, and deskew controls |
+| Bottom | Preview, Scan, Scan & Save, Cancel, progress, status, and a remaining-time estimate when reliable |
+
+Keep advanced controls out of the way of the standard workflow. Persist
+window size, layout, scan profiles, and relevant preferences. Restore window
+position within the limits of the active display server.
+
+## Preview and scan geometry
+
+- Provide free zoom, mouse-wheel zoom, panning, fit to view, and 100% display.
+  Supply a movable, resizable selection with precise edge and corner
+  handles, millimeter rulers, numerical position and size, and keyboard
+  fine adjustment.
+- Keep the selection in physical coordinates independently of zoom, window
+  size, display resolution, and scaling. Configure preview resolution
+  independently of final scan resolution. Consider an optional
+  higher-resolution detail preview and optional single-original detection.
+- Use a configurable safety margin with a proposed default of 1 mm.
+  When hardware quantizes coordinates, round the requested area outward.
+  Read back the accepted coordinates and verify that they cover the request.
+  Use a larger supported area if necessary. Warn the user if the device
+  cannot cover the full requested area. Never silently shrink the selection
+  or cut off image information.
+
+## Capture quality and deskew
+
+- Capture high-resolution images at the device's available bit depths,
+  including 16 bits per channel when offered, and preserve the native
+  precision through processing and compatible exports. Preserve suitable
+  metadata and color profiles and write correct DPI metadata.
+- Prioritize faithful reproduction for archival scans. Avoid unintended
+  tone or color changes, sharpening, denoising, AI processing, and invented
+  detail. Make image corrections explicitly switchable. Use lossless
+  processing where technically possible. Higher internal precision may
+  prevent processing loss. Label any 8-to-16-bit conversion accurately.
+- Support explicitly enabled automatic skew detection for individual photos
+  and documents, manual angle correction, and a result preview. Apply final
+  deskew to the original high-resolution scan with high-quality interpolation
+  while retaining its bit depth. Enlarge the canvas when needed to preserve
+  corners. Offer optional cropping and a safety margin.
+- Allow the user to disable deskew entirely. Minimize resampling, since
+  arbitrary-angle rotation changes samples and cannot be advertised as
+  fully lossless. Any crop must be intentional.
+
+## Export and active jobs
+
+- Provide lossless PNG and TIFF for archival output and adjustable JPEG
+  quality. TIFF must support the required bit depths and color profiles.
+  Incompatible format options must not silently reduce quality.
+- Export single-page and multi-page PDFs with the correct physical page
+  size and resolution, appropriate compression, and no unintended quality
+  reduction. During an active job, let users add pages manually, remove
+  pages, reorder them, and rotate individual pages before a single export.
+- Keep a job's successfully captured pages available during a recoverable
+  feeder fault, such as a paper jam, or a canceled scan. Provide a clear
+  distinction between stopping capture and discarding the active job.
+- Consider automatic document feeding and duplex in the architecture.
+  Both are planned after the first working version.
+
+## Profiles
+
+Let users create any number of profiles and edit, duplicate, or delete them.
+A profile may store resolution, color mode, bit depth, scan source, paper
+size, scan area, format, compression, destination, safety margin, software
+corrections, deskew settings, and relevant scanner options. Validate a profile
+against the selected device. Report unavailable settings and disclose any
+substitution that would lower quality before applying it.
+
+## Local data and privacy
+
+- Processing and storage are local. A network scanner may be contacted on
+  the local network. Internet access, cloud services, external APIs,
+  telemetry, user accounts, and automatic transfer of images or documents
+  are outside the application scope.
+- Keep image data and temporary files only for active scan jobs, for example
+  to manage memory during a multi-page job. Release memory and delete
+  temporary files after successful saving or explicit discard. Exported
+  files remain in the destination selected by the user.
+- Protect temporary data against other local users. After a crash, safely
+  clean stale job files at the next suitable startup while preserving
+  active instances' files. Promise no physical erasure on SSDs or other
+  storage media.
+- Persist only preferences, scanner configurations, profiles, and user-
+  requested configuration or calibration data. Exclude document databases,
+  scan history, persistent previews, and permanent recovery of prior jobs.
+
+## Responsiveness and resource use
+
+- Use an 8 GB RAM system as the initial constrained test environment.
+  Avoid unnecessary full-image copies. Process large scans within a
+  reasonable memory budget and use temporary files when they reduce peak
+  memory.
+- Keep blocking device calls and image processing off the GUI thread.
+  Provide progress and cancellation for long-running work. Avoid mandatory
+  GPU acceleration and unnecessary persistent background processes.
+
+## Research and exclusions
+
+Investigate actual optical detail, backend differences, sensor noise,
+scan-to-scan reproducibility, multisampling and averaging, subpixel
+reconstruction from repeated scans, high-resolution capture followed by
+downsampling, histogram clipping, IT8 calibration, and ICC profiles.
+Treat these as research. Adopt a technique only when measured practical
+benefits justify the cost. File size alone cannot establish extra detail.
+
+Document management, photo catalogs, scan history, multi-photo detection
+and separation, AI restoration, cloud integration, and Windows, macOS,
+and ARM support are excluded. OCR, searchable PDF, PDF/A, multi-page TIFF,
+QR codes, barcodes, and extended batch automation are deferred.
