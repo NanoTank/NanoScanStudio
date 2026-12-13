@@ -60,6 +60,7 @@ core.[0-9]*
 /test-artifacts/
 /tmp/
 *.[pP][nN][gG]
+*.[pP][pP][mM]
 *.[tT][iI][fF]
 *.[tT][iI][fF][fF]
 *.[jJ][pP][gG]
