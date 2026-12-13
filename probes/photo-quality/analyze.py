@@ -198,14 +198,18 @@ def compare(args):
     moving, moving_bytes = read_ppm(args.moving)
     candidate = downsample(moving, args.factor)
     patches = []
+    dx, dy = args.origin_offset
     for index, box in enumerate(args.patch, 1):
+        x, y, width, height = box
+        moving_box = (x + dx, y + dy, width, height)
         a = normalized(crop(reference, box))
-        b = crop(candidate, box)
+        b = crop(candidate, moving_box)
         if args.factor == 1:
             b = normalized(b)
         shift = estimate_shift(a, b)
         a, raw = interior(a), interior(b)
-        patch = {"box": box, "shift": shift, "raw_rmse_rgb": rms(a, raw)}
+        patch = {"box": box, "moving_box": moving_box, "shift": shift,
+                 "raw_rmse_rgb": rms(a, raw)}
         write_patch(args.output_dir, f"{index}-reference", a)
         write_patch(args.output_dir, f"{index}-candidate-raw", raw)
         if shift["usable"]:
@@ -215,6 +219,7 @@ def compare(args):
         patches.append(patch)
     return {"reference": metadata(reference, reference_bytes),
             "moving": metadata(moving, moving_bytes), "lanczos_factor": args.factor,
+            "moving_origin_offset": args.origin_offset,
             "candidate_width_height": list(candidate.shape[1::-1]), "patches": patches}
 
 
@@ -284,6 +289,8 @@ def parse_args():
     comparison.add_argument("reference", type=Path)
     comparison.add_argument("moving", type=Path)
     comparison.add_argument("--factor", type=int, choices=(1, 2, 4), default=1)
+    comparison.add_argument("--origin-offset", nargs=2, type=int, default=(0, 0),
+                            help="Integer shift to the matching moving patch after downsampling")
     comparison.add_argument("--patch", action="append", nargs=4, type=int, required=True)
     comparison.set_defaults(run=compare)
     repeats = commands.add_parser("repeat", help="Evaluate three repeats against a separate capture")
