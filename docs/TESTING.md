@@ -21,6 +21,16 @@ publication of private or confidential data, Git whitespace, and Git status.
 Verify the repository state once after pushing. Software tests, GUI tests, and
 builds are outside the 0.1 checks.
 
+For the phase 0 milestone, build the existing C++ probes and run the
+documented virtual SANE/KSaneCore comparisons, process lifecycle and
+transport scenarios, and geometry math and virtual capture once. With
+the photo tools, check synthetic image measurements and virtual capture.
+Review the requirements, accepted architecture, roadmap and feasibility
+reports together, along with license, privacy, links and Git state.
+Reuse the recorded physical measurements for unchanged hardware
+scenarios. The [phase 0 acceptance record](feasibility/PHASE-0-ACCEPTANCE.md)
+gives the executed checks and their limits.
+
 ## Planned test coverage
 
 As implementation progresses, consider Qt Test and CTest for fast,

@@ -8,8 +8,9 @@ schnell, zuverlässig und komfortabel machen. Im geplanten Ablauf öffnet der
 Benutzer das Programm, erstellt eine Vorschau, wählt den Scanbereich, scannt,
 begradigt bei Bedarf und speichert das Ergebnis.
 
-**Stand** — Phase 0.1 schafft die Projektgrundlage und hält die Anforderungen
-fest. Eine ausführbare Anwendung ist für spätere Phasen vorgesehen.
+**Stand** — Die Machbarkeitsprüfung in Phase 0 ist abgeschlossen. Die
+Architektur steht. Die Roadmap sieht in Phase 1 zuerst die Scanner-Engine
+vor. Die ausführbare Anwendung folgt in späteren Phasen.
 
 ## Geplante Funktionen
 
