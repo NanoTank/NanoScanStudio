@@ -1,10 +1,10 @@
 # Image diagnostics
 
-Open **Histogram and clipping** in the Scan Result toolbar to show the
-panel. Its visibility preference applies to the next result and is
-saved in application settings. The scan metadata below the canvas
-shows the actual raster dimensions and native bit depth, and the
-reported DPI where available.
+Open **Histogram** in the Scan Result toolbar to show the panel.
+Its visibility preference applies to the next result and is saved
+in application settings. The scan metadata below the canvas shows
+the actual raster dimensions, native bit depth and reported DPI
+where available.
 
 The channel control offers overlaid RGB distributions, red, green,
 blue and derived brightness for color scans. A grayscale scan shows

@@ -46,16 +46,16 @@ open.
   device loss, uninterruptible kernel operations and driver-specific
   helpers. The controlled deadlocks and simulated I/O loss cover the
   engine's behavior when the worker or backend stalls.
-- In phase 9, measure end-to-end memory and disk use under load on an
+- In phase 6, measure end-to-end memory and disk use under load on an
   8 GB system, including page cache, driver allocations and the later
   processing and export components. Exercise representative filesystem
   quotas, disk contention and storage latency.
-- In phase 9, verify Active Job Store compatibility and its current
+- In phase 6, verify Active Job Store compatibility and its current
   filesystem restrictions. It accepts ext2/3/4, XFS, Btrfs, F2FS and ZFS
   at the configured cache location and rejects other filesystem types
   and symlink components. Validate the supported filesystem paths,
   ownership, locking, free-space and cleanup behavior across target
   distributions and mount layouts.
-- In phase 9, verify distribution and packaging compatibility,
+- In phase 6, verify distribution and packaging compatibility,
   including the host SANE ABI and backend configuration, USB
   permissions, local-network access and Qt plugin availability.

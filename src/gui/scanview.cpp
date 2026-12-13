@@ -4,12 +4,12 @@
 #include "imagecanvas.h"
 #include "imagediagnostics.h"
 #include "scangeometry.h"
+#include "toolbaricons.h"
 
 #include <QAction>
 #include <QDoubleSpinBox>
 #include <QFrame>
 #include <QGridLayout>
-#include <QIcon>
 #include <QLabel>
 #include <QLocale>
 #include <QPainter>
@@ -222,14 +222,12 @@ protected:
     }
 };
 
-QToolButton *viewButton(const QString &name, const QString &icon, const QString &fallback,
-                        const QString &tooltip, QWidget *parent)
+QToolButton *viewButton(const QString &name, QLatin1StringView icon, const QString &tooltip, QWidget *parent)
 {
     auto *tool = new QToolButton(parent);
-    const auto themed = QIcon::fromTheme(icon);
-    tool->setIcon(themed);
-    tool->setText(themed.isNull() ? fallback : name);
-    tool->setToolButtonStyle(themed.isNull() ? Qt::ToolButtonTextOnly : Qt::ToolButtonIconOnly);
+    ToolbarIcons::set(tool, icon);
+    tool->setText(name);
+    tool->setToolButtonStyle(Qt::ToolButtonIconOnly);
     tool->setAccessibleName(name);
     tool->setToolTip(name + u'\n' + tooltip);
     tool->setAutoRaise(true);
@@ -237,10 +235,11 @@ QToolButton *viewButton(const QString &name, const QString &icon, const QString 
     return tool;
 }
 
-void addViewTool(QToolBar *bar, const QString &title, const QString &icon, const QString &fallback,
+void addViewTool(QToolBar *bar, const QString &title, QLatin1StringView icon, const QString &fallback,
                  const QString &tooltip)
 {
-    auto *action = bar->addAction(QIcon::fromTheme(icon), title);
+    auto *action = bar->addAction(title);
+    ToolbarIcons::set(action, bar, icon);
     action->setIconText(fallback);
     action->setToolTip(title + u'\n' + tooltip);
     action->setEnabled(false);
@@ -540,17 +539,16 @@ QWidget *ScanView::createToolbar(Kind kind)
     auto *row = new QHBoxLayout(bar);
     row->setContentsMargins(0, 0, 0, 0);
 
-    const auto addZoom = [&](const QString &name, const QString &icon, const QString &fallback,
-                             const QString &tooltip, const QString &id, auto action) {
-        auto *button = viewButton(name, icon, fallback, tooltip, bar);
+    const auto addZoom = [&](const QString &name, QLatin1StringView icon, const QString &tooltip, const QString &id, auto action) {
+        auto *button = viewButton(name, icon, tooltip, bar);
         button->setObjectName(id);
         connect(button, &QToolButton::clicked, m_image, action);
         m_zoomButtons.append(button);
         row->addWidget(button);
     };
-    addZoom(tr("Zoom out"), u"zoom-out"_s, u"−"_s, tr("Reduce magnification around the center."), u"zoomOut"_s,
+    addZoom(tr("Zoom out"), "zoom-out"_L1, tr("Reduce magnification around the center."), u"zoomOut"_s,
             [this] { m_image->zoomBy(1 / 1.25); });
-    addZoom(tr("Zoom in"), u"zoom-in"_s, u"+"_s, tr("Increase magnification around the center."), u"zoomIn"_s,
+    addZoom(tr("Zoom in"), "zoom-in"_L1, tr("Increase magnification around the center."), u"zoomIn"_s,
             [this] { m_image->zoomBy(1.25); });
     auto *zoom = new ZoomPercent(bar);
     zoom->setObjectName(u"zoomPercent"_s);
@@ -570,9 +568,9 @@ QWidget *ScanView::createToolbar(Kind kind)
         zoom->setValue(percent);
     });
     row->addWidget(zoom);
-    addZoom(tr("Fit to view"), u"zoom-fit-best"_s, tr("Fit"),
+    addZoom(tr("Fit to view"), "zoom-fit"_L1,
             tr("Show the entire image using the scanner’s pixel proportions."), u"zoomFit"_s, &ImageCanvas::fitToView);
-    addZoom(tr("Actual pixels"), u"zoom-original"_s, tr("100%"),
+    addZoom(tr("Actual pixels"), "zoom-actual"_L1,
             tr("Show one source pixel per physical display pixel."), u"zoomActual"_s, &ImageCanvas::actualPixels);
 
     auto *tools = new QToolBar(bar);
@@ -584,12 +582,14 @@ QWidget *ScanView::createToolbar(Kind kind)
 
     if (kind == Kind::Preview) {
         tools->setAccessibleName(tr("Scan preview tools"));
-        m_pan = tools->addAction(QIcon::fromTheme(u"transform-move"_s), tr("Pan preview"));
+        m_pan = tools->addAction(tr("Pan preview"));
+        ToolbarIcons::set(m_pan, tools, "pan"_L1);
         m_pan->setCheckable(true);
         m_pan->setEnabled(false);
         m_pan->setToolTip(tr("Use the left mouse button to pan the preview. The middle button always pans."));
         connect(m_pan, &QAction::toggled, m_image, &ImageCanvas::setPanMode);
-        m_clear = tools->addAction(QIcon::fromTheme(u"edit-clear"_s), tr("Clear area"));
+        m_clear = tools->addAction(tr("Clear area"));
+        ToolbarIcons::set(m_clear, tools, "clear-area"_L1);
         m_clear->setEnabled(false);
         m_clear->setToolTip(tr("Clear the selection and use the main scanner settings."));
         connect(m_clear, &QAction::triggered, this, &ScanView::clearSelection);
@@ -601,9 +601,13 @@ QWidget *ScanView::createToolbar(Kind kind)
     } else {
         tools->setAccessibleName(tr("Scan result tools"));
         const auto resultUnavailable = tr("This control requires a scanned result.");
-        m_diagnosticsAction = tools->addAction(QIcon::fromTheme(u"office-chart-bar"_s), tr("Histogram and clipping"));
+        m_diagnosticsAction = tools->addAction(tr("Histogram"));
         m_diagnosticsAction->setObjectName(u"toggleDiagnostics"_s);
-        m_diagnosticsAction->setIconText(tr("Histogram"));
+        ToolbarIcons::set(m_diagnosticsAction, tools, "histogram"_L1);
+        if (auto *button = qobject_cast<QToolButton *>(tools->widgetForAction(m_diagnosticsAction))) {
+            button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+            button->setAccessibleName(tr("Histogram and clipping"));
+        }
         m_diagnosticsAction->setToolTip(tr("Show or hide the histogram and clipping percentages."));
         m_diagnosticsAction->setCheckable(true);
         m_diagnosticsAction->setChecked(QSettings().value(u"ImageView/diagnosticsVisible"_s, false).toBool());
@@ -612,11 +616,11 @@ QWidget *ScanView::createToolbar(Kind kind)
             QSettings().setValue(u"ImageView/diagnosticsVisible"_s, visible);
             m_diagnostics->setVisible(visible && bool(page()));
         });
-        addViewTool(tools, tr("Color management and corrections"), u"preferences-desktop-color"_s,
+        addViewTool(tools, tr("Color management and corrections"), "color"_L1,
                     tr("Color"), resultUnavailable);
-        addViewTool(tools, tr("Automatic and manual deskew"), u"transform-rotate"_s, tr("Deskew"), resultUnavailable);
-        addViewTool(tools, tr("Crop result"), u"transform-crop"_s, tr("Crop"), resultUnavailable);
-        addViewTool(tools, tr("Compare original and corrected result"), u"document-compare"_s, tr("Compare"), resultUnavailable);
+        addViewTool(tools, tr("Automatic and manual deskew"), "deskew"_L1, tr("Deskew"), resultUnavailable);
+        addViewTool(tools, tr("Crop result"), "crop"_L1, tr("Crop"), resultUnavailable);
+        addViewTool(tools, tr("Compare original and corrected result"), "compare"_L1, tr("Compare"), resultUnavailable);
     }
     return bar;
 }

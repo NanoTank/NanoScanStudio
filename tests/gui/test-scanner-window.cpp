@@ -660,7 +660,7 @@ private slots:
                      u"Füge über „Scanner verwalten“ deinen ersten Scanner hinzu."_s);
             const auto *diagnostics = named<QAction>(window, "toggleDiagnostics"_L1);
             QVERIFY(diagnostics);
-            QCOMPARE(diagnostics->text(), u"Histogramm und Clipping"_s);
+            QCOMPARE(diagnostics->text(), u"Histogramm"_s);
             QCOMPARE(diagnostics->toolTip(), u"Histogramm und Clipping-Prozentwerte ein- oder ausblenden."_s);
             window.show();
             button(window, "manageScanners"_L1)->click();

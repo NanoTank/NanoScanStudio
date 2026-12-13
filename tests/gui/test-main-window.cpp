@@ -208,6 +208,37 @@ private slots:
         QVERIFY(details->isVisible());
     }
 
+    void toolbarIconPalette()
+    {
+        MainWindow window;
+        auto colors = window.palette();
+        colors.setColor(QPalette::Window, Qt::white);
+        colors.setColor(QPalette::Button, Qt::white);
+        window.setPalette(colors);
+        const auto *scan = window.findChild<QPushButton *>(u"startScan"_s);
+        const auto *zoom = window.findChild<QToolButton *>(u"zoomIn"_s);
+        const auto *histogram = window.findChild<QAction *>(u"toggleDiagnostics"_s);
+        QVERIFY(scan && zoom && histogram);
+
+        const auto image = [](const QIcon &icon) { return icon.pixmap(QSize(24, 24)).toImage(); };
+        const auto lightScan = image(scan->icon());
+        const auto lightZoom = image(zoom->icon());
+        const auto lightHistogram = image(histogram->icon());
+        QVERIFY(!lightScan.isNull() && !lightZoom.isNull() && !lightHistogram.isNull());
+
+        colors.setColor(QPalette::Window, Qt::black);
+        colors.setColor(QPalette::Button, Qt::black);
+        window.setPalette(colors);
+        QVERIFY(image(scan->icon()) != lightScan);
+        QVERIFY(image(zoom->icon()) != lightZoom);
+        QVERIFY(image(histogram->icon()) != lightHistogram);
+        for (const auto *toolbar : window.findChildren<QToolBar *>()) {
+            for (const auto *action : toolbar->actions())
+                QVERIFY(!image(action->icon()).isNull());
+        }
+        QVERIFY(!scan->isEnabled() && !histogram->isEnabled());
+    }
+
     void canvasPalette_data()
     {
         QTest::addColumn<QColor>("paper");

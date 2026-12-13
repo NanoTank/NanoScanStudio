@@ -49,7 +49,7 @@ NANOSCAN_GUI_PHYSICAL=1 ./build/tests/gui/test-scanner-window physicalScanner
 - Additional desktop environments, native X11 sessions, other scanner
   backends and physical device loss remain compatibility checks.
 - Image display, interactive preview and physical scan-area mapping
-  enter phase 3. Saving and export enter phases 4 and 6.
+  enter phase 3. Saving and export enter phases 4 and 5.
 - The [phase 1 hardware and resource follow-ups](PHASE-1-ACCEPTANCE.md#open-verification)
   remain applicable, including the Active Job Store filesystem checks
-  planned for phase 9.
+  planned for phase 6.

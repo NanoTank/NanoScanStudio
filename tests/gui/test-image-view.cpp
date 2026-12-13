@@ -12,13 +12,16 @@
 #include <QDoubleSpinBox>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QIcon>
 #include <QJsonArray>
 #include <QLabel>
 #include <QSettings>
+#include <QScopeGuard>
 #include <QScrollBar>
 #include <QTabWidget>
 #include <QTemporaryDir>
 #include <QThreadPool>
+#include <QToolBar>
 #include <QToolButton>
 #include <QWheelEvent>
 #include <QtEndian>
@@ -296,11 +299,32 @@ private slots:
     void diagnosticsPanel()
     {
         QFETCH(bool, dark);
+        QTemporaryDir emptyTheme(m_cache.path() + u"/empty-theme-XXXXXX"_s);
+        QVERIFY(emptyTheme.isValid());
+        const auto theme = QIcon::themeName();
+        const auto fallbackTheme = QIcon::fallbackThemeName();
+        const auto paths = QIcon::themeSearchPaths();
+        const auto fallbackPaths = QIcon::fallbackSearchPaths();
+        const auto restoreTheme = qScopeGuard([&] {
+            QIcon::setThemeSearchPaths(paths);
+            QIcon::setFallbackSearchPaths(fallbackPaths);
+            QIcon::setThemeName(theme);
+            QIcon::setFallbackThemeName(fallbackTheme);
+        });
+        QIcon::setThemeSearchPaths({emptyTheme.path()});
+        QIcon::setFallbackSearchPaths({emptyTheme.path()});
+        QIcon::setThemeName(u"missing-histogram-test-theme"_s);
+        QIcon::setFallbackThemeName(u"missing-histogram-test-theme"_s);
+        QVERIFY(QIcon::fromTheme(u"office-chart-bar"_s).isNull());
+
         ScanView view(ScanView::Kind::Result);
         view.resize(740, 520);
         QPalette colors = view.palette();
         colors.setColor(QPalette::Base, dark ? QColor(20, 23, 28) : QColor(250, 249, 246));
         colors.setColor(QPalette::Text, dark ? Qt::white : Qt::black);
+        colors.setColor(QPalette::Window, colors.color(QPalette::Base));
+        colors.setColor(QPalette::Button, colors.color(QPalette::Base));
+        colors.setColor(QPalette::ButtonText, colors.color(QPalette::Text));
         view.setPalette(colors);
         view.show();
         QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -312,6 +336,13 @@ private slots:
         auto *black = view.findChild<QLabel *>(u"blackClipping0"_s);
         auto *white = view.findChild<QLabel *>(u"whiteClipping1"_s);
         QVERIFY(action && panel && plot && channels && black && white);
+        auto *tools = view.findChild<QToolBar *>();
+        QVERIFY(tools);
+        auto *toggle = qobject_cast<QToolButton *>(tools->widgetForAction(action));
+        QVERIFY(toggle && toggle->isVisible());
+        QCOMPARE(toggle->toolButtonStyle(), Qt::ToolButtonTextBesideIcon);
+        QCOMPARE(toggle->text(), u"Histogram"_s);
+        QCOMPARE(toggle->toolTip(), u"Show or hide the histogram and clipping percentages."_s);
         QVERIFY(!action->isEnabled() && !panel->isVisible());
 
         const std::array<quint16, 12> samples{0, 65535, 0, 1, 0, 0, 2, 65535, 65534, 65535, 65534, 65534};
@@ -321,7 +352,12 @@ private slots:
         auto *canvas = view.findChild<ImageCanvas *>();
         const int before = canvas->height();
         QVERIFY(action->isEnabled() && !panel->isVisible());
-        action->trigger();
+        const auto iconInk = [toggle] {
+            const auto icon = toggle->icon().pixmap(QSize(16, 16)).toImage();
+            return icon.isNull() ? QColor{} : icon.pixelColor(icon.width() * 13 / 24, icon.height() / 2);
+        };
+        QCOMPARE(iconInk(), QColor(dark ? u"#55c69d"_s : u"#087f58"_s));
+        QTest::mouseClick(toggle, Qt::LeftButton);
         QTRY_COMPARE(black->text(), u"25.00"_s);
         QCOMPARE(white->text(), u"50.00"_s);
         QVERIFY(white->toolTip().contains(u"2 of 4"_s));
@@ -338,10 +374,10 @@ private slots:
 
         ScanView restored(ScanView::Kind::Result);
         QVERIFY(restored.findChild<QAction *>(u"toggleDiagnostics"_s)->isChecked());
-        action->trigger();
+        QTest::mouseClick(toggle, Qt::LeftButton);
         QTRY_COMPARE(canvas->height(), before);
         QVERIFY(!QSettings().value(u"ImageView/diagnosticsVisible"_s).toBool());
-        action->trigger();
+        QTest::mouseClick(toggle, Qt::LeftButton);
         QCOMPARE(black->text(), u"25.00"_s);
 
         // Seven white pixels and one black pixel, with ignored padding and tail bits.
@@ -353,6 +389,9 @@ private slots:
         QTRY_COMPARE(black->text(), u"12.50"_s);
         QCOMPARE(view.findChild<QLabel *>(u"whiteClipping0"_s)->text(), u"87.50"_s);
         QCOMPARE(channels->count(), 1);
+        colors.setColor(QPalette::Window, dark ? Qt::white : Qt::black);
+        view.setPalette(colors);
+        QCOMPARE(iconInk(), QColor(dark ? u"#087f58"_s : u"#55c69d"_s));
         view.setPage({});
         QVERIFY(!panel->isVisible() && !action->isEnabled());
         QVERIFY(black->text().isEmpty());

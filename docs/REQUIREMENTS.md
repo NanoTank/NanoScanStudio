@@ -51,7 +51,7 @@ maintainability, and low resource use.
 | Top | Bounded scanner selector with adjacent connection status, scanner management, and application settings |
 | Left | Profile, source, resolution, color mode, bit depth when selectable, paper size, scan area, and advanced scanner settings |
 | Right | Separate Scan Preview and Scan Result tabs, each with its own zoom percentage field, scroll position, and view settings |
-| Bottom | Permanent action bar below the divider. Preview, Scan, and Cancel sit on the left. Discard, Open in and Save sit on the right in that order. Open in is assigned to phase 4. Progress, status, and a remaining-time estimate when reliable use the space between the action groups. On compact windows they can wrap below. |
+| Bottom | Permanent action bar below the divider. Preview, Scan, and Cancel sit on the left. Discard, Open in and Save sit on the right in that order. Open in is assigned to phase 4.2. Progress, status, and a remaining-time estimate when reliable use the space between the action groups. On compact windows they can wrap below. |
 
 Keep advanced controls out of the way of the standard workflow. The
 permanent buttons use icons and full labels. Their positions stay
@@ -147,17 +147,17 @@ page references and use bounded image buffers.
 
 ## Open in an external application
 
-Phase 4 adds a permanent **Open in** button (**Öffnen in** in German)
+Phase 4.2 adds a permanent **Open in** button (**Öffnen in** in German)
 between **Discard** and **Save…**. The configured application's icon
-appears after the button text. Use a neutral fallback icon when the
-target has no available icon.
+appears after the button text. Use the neutral, embedded `open-external`
+icon when the target has no available icon.
 
 Application settings let the user choose an installed desktop application
 or select a program manually. Apply changes immediately and allow the
 user to remove the target at any time. Account for application discovery,
 launch and local file access in a Flatpak sandbox.
 
-Open in uses the phase 4 export pipeline to create a lossless handoff file
+Open in uses the phase 4.1 export pipeline to create a lossless handoff file
 with native bit depth, DPI and an embedded ICC profile when present. The
 original result and its metadata remain available. Manage the handoff
 file securely and keep it available for the target to open even if that

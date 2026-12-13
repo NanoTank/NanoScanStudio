@@ -147,4 +147,4 @@ Physical native 16-bit capture, real driver behavior and physical
 geometry remain unverified in this phase. The disk-fault cases use
 controlled faults. System-wide measurements under load, including the
 page cache and backend allocations on an 8 GB machine, remain assigned
-to phase 9.
+to phase 6.

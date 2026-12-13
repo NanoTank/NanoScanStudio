@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets LinguistTools)
+find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets Svg LinguistTools)
 add_library(nanoscan_main_window STATIC
     areacapture.cpp
     areaoverlay.cpp
@@ -14,10 +14,12 @@ add_library(nanoscan_main_window STATIC
     scanneroptions.cpp scanneroptions.h
     scannersession.cpp scannersession.h
     scanview.cpp scanview.h
+    toolbaricons.cpp toolbaricons.h
+    "${PROJECT_SOURCE_DIR}/assets/icons/toolbar/toolbar-icons.qrc"
 )
-set_target_properties(nanoscan_main_window PROPERTIES AUTOMOC ON)
+set_target_properties(nanoscan_main_window PROPERTIES AUTOMOC ON AUTORCC ON)
 target_include_directories(nanoscan_main_window PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(nanoscan_main_window PUBLIC Qt6::Widgets nanoscan_scanner_controller)
+target_link_libraries(nanoscan_main_window PUBLIC Qt6::Widgets nanoscan_scanner_controller PRIVATE Qt6::Svg)
 
 add_executable(nanoscanstudio main.cpp)
 set_target_properties(nanoscanstudio PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")

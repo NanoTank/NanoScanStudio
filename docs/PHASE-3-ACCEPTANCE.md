@@ -2,8 +2,10 @@
 
 The project owner accepted the phase 3.1 image view and confirmed all ten
 personal acceptance points for phase 3.2, including the geometry and
-option restoration correction. The phase 3.3 Release build is ready for
-personal review.
+option restoration correction. The owner also accepted phase 3.3
+functionally, confirming the histogram and scan workflow. The
+histogram button was clickable and visually indistinguishable in
+the KDE theme used for the acceptance.
 
 ## Verification
 
@@ -13,6 +15,15 @@ personal review.
 | 3.2 preview and physical selection | Virtual tests checked full-bed preview, separate preview and main resolutions, graphical and numeric selection, rulers, margin, quantization, source changes, cancellation, failure and preview retention. The real eSCL workflow previously passed preview, area capture and restoration. [Flatbed preview](SCAN-AREA.md) |
 | 3.2 geometry correction | The native Brother driver returned a smaller full preview raster than the accepted options implied. A selected 1200-dpi scan also showed wider active scan lines than its initial estimate. The corrected workflow displayed the 100-dpi preview with rulers, captured the selected area at 1200 dpi, restored the main settings and switched to the result tab. The milestone uses that hardware evidence. [Native driver measurements](SCAN-AREA.md#native-brother-backend-findings) |
 | 3.3 image diagnostics | Synthetic references checked every grayscale, packed RGB and planar RGB layout at 1, 8 and 16 bits, including padding, channel order, endian decoding and adjacent native 16-bit levels. GUI checks covered exact clipping percentages, source retention, obsolete work and page cleanup, the visibility preference, channel changes, light and dark palettes, German and English controls, and HiDPI navigation. [Image diagnostics](IMAGE-DIAGNOSTICS.md) |
+
+## Toolbar follow-up
+
+The histogram button now shows a label and the owner's embedded
+histogram symbol. The other matching toolbar actions also use the
+supplied SVG resources. The targeted checks exercised the button
+with an empty icon theme, light and dark palettes, palette changes,
+the existing tooltip and the toggle. The updated Release build
+includes the correction.
 
 ## Resource check
 
@@ -65,4 +76,4 @@ and local scanner configuration.
   print looked less sharp than the scanned package insert.
 - The owner perceived a slightly longer startup in phase 3.2 compared
   with earlier builds and still found it satisfactory. Compare startup
-  under controlled conditions in [phase 9](ROADMAP.md#implementation-and-distribution).
+  under controlled conditions in [phase 6](ROADMAP.md#open-acceptance-checks).

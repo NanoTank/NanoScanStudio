@@ -2,6 +2,7 @@
 #include "mainwindow.h"
 
 #include "scanview.h"
+#include "toolbaricons.h"
 #include "scangeometry.h"
 #include "scannerdialog.h"
 #include "scanneroptions.h"
@@ -14,7 +15,6 @@
 #include <QFormLayout>
 #include <QJsonArray>
 #include <QFrame>
-#include <QIcon>
 #include <QLabel>
 #include <QMessageBox>
 #include <QProgressBar>
@@ -191,20 +191,18 @@ QComboBox *unavailableChoice(const QString &placeholder, const QString &tooltip,
     return choice;
 }
 
-QPushButton *unavailableButton(const QString &name, const QString &icon, const QString &tooltip, QWidget *parent)
+QPushButton *unavailableButton(const QString &name, QLatin1StringView icon, const QString &tooltip, QWidget *parent)
 {
-    auto *button = new QPushButton(QIcon::fromTheme(icon), name, parent);
+    auto *button = new QPushButton(name, parent);
+    ToolbarIcons::set(button, icon);
     button->setToolTip(tooltip);
     button->setEnabled(false);
     return button;
 }
 
-QPushButton *scanButton(const QString &name, const QString &icon, const QString &tooltip,
-                        QStyle::StandardPixmap fallback, QWidget *parent)
+QPushButton *scanButton(const QString &name, QLatin1StringView icon, const QString &tooltip, QWidget *parent)
 {
     auto *button = unavailableButton(name, icon, tooltip, parent);
-    if (button->icon().isNull())
-        button->setIcon(button->style()->standardIcon(fallback, nullptr, button));
     const int iconSize = button->style()->pixelMetric(QStyle::PM_ToolBarIconSize, nullptr, button);
     button->setIconSize({iconSize, iconSize});
     button->setMinimumHeight(qMax(button->sizeHint().height(), 2 * button->fontMetrics().height()));
@@ -344,12 +342,13 @@ QWidget *MainWindow::createDeviceBar()
     row->addWidget(m_picker, 2);
     row->addWidget(m_connection);
     row->addStretch(3);
-    auto *manage = new QPushButton(QIcon::fromTheme(u"scanner"_s), tr("Manage scanners"), bar);
+    auto *manage = new QPushButton(tr("Manage scanners"), bar);
+    ToolbarIcons::set(manage, "scanner"_L1);
     manage->setObjectName(u"manageScanners"_s);
     manage->setToolTip(tr("Search for scanners and manage known devices."));
     connect(manage, &QPushButton::clicked, this, &MainWindow::manageScanners);
     row->addWidget(manage);
-    row->addWidget(unavailableButton(tr("Settings"), u"configure"_s,
+    row->addWidget(unavailableButton(tr("Settings"), "settings"_L1,
                                     tr("Application preferences are unavailable in this version."), bar));
     return bar;
 }
@@ -420,12 +419,11 @@ QWidget *MainWindow::createScanBar()
     auto *capture = new QWidget;
     auto *captureRow = new QHBoxLayout(capture);
     captureRow->setContentsMargins(0, 0, 0, 0);
-    m_preview = scanButton(tr("Preview"), u"view-preview"_s, tr("Scan the full flatbed for the preview."),
-                           QStyle::SP_FileDialogContentsView, capture);
+    m_preview = scanButton(tr("Preview"), "preview"_L1, tr("Scan the full flatbed for the preview."), capture);
     m_preview->setObjectName(u"startPreview"_s);
     captureRow->addWidget(m_preview);
     connect(m_preview, &QPushButton::clicked, this, [this] { m_scanners.preview(previewResolutions()); });
-    m_scan = scanButton(tr("Scan"), u"document-scan"_s, tr("Acquire a scan with the current settings."), QStyle::SP_DriveHDIcon, capture);
+    m_scan = scanButton(tr("Scan"), "scan"_L1, tr("Acquire a scan with the current settings."), capture);
     m_scan->setObjectName(u"startScan"_s);
     captureRow->addWidget(m_scan);
     connect(m_scan, &QPushButton::clicked, this, [this] {
@@ -440,7 +438,7 @@ QWidget *MainWindow::createScanBar()
             m_scanners.scan(m_previewView->selection(), m_marginEnabled->isChecked() ? m_margin->value() : 0);
         }
     });
-    m_cancel = scanButton(tr("Cancel"), u"process-stop"_s, tr("Cancel the active scan."), QStyle::SP_MediaStop, capture);
+    m_cancel = scanButton(tr("Cancel"), "cancel"_L1, tr("Cancel the active scan."), capture);
     m_cancel->setObjectName(u"cancelScan"_s);
     captureRow->addWidget(m_cancel);
     connect(m_cancel, &QPushButton::clicked, &m_scanners, &ScannerSession::cancel);
@@ -463,12 +461,11 @@ QWidget *MainWindow::createScanBar()
     auto *result = new QWidget;
     auto *resultRow = new QHBoxLayout(result);
     resultRow->setContentsMargins(0, 0, 0, 0);
-    m_discard = scanButton(tr("Discard"), u"user-trash"_s, tr("Discard the current scan result."), QStyle::SP_TrashIcon, result);
+    m_discard = scanButton(tr("Discard"), "discard"_L1, tr("Discard the current scan result."), result);
     m_discard->setObjectName(u"discardResult"_s);
     resultRow->addWidget(m_discard);
     connect(m_discard, &QPushButton::clicked, this, &MainWindow::discardResult);
-    resultRow->addWidget(scanButton(tr("Save…"), u"document-save"_s, tr("Saving requires export support."),
-                                    QStyle::SP_DialogSaveButton, result));
+    resultRow->addWidget(scanButton(tr("Save…"), "save"_L1, tr("Saving requires export support."), result));
     return new ScanActionBar(capture, activity, result, this);
 }
 

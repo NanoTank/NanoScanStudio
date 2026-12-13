@@ -55,9 +55,16 @@ are saved under `MainWindow` using `QSettings`. The scanner registry
 and selected entry are saved separately under `Scanners`. On Wayland,
 window placement remains under compositor control.
 
+The toolbar icons are embedded from the project owner's original
+[SVG resources](../assets/icons/toolbar/README.md). The window and
+button palettes select the light or dark artwork and refresh it
+when the palette changes. Qt SVG renders the artwork directly.
+The later AppImage must bundle the linked Qt SVG library.
+[Qt SVG renderer](https://doc.qt.io/qt-6/qsvgrenderer.html)
+
 ## Build and run
 
-The project uses Qt 6.4 or newer with Widgets and LinguistTools for the
+The project uses Qt 6.4 or newer with Widgets, SVG and LinguistTools for the
 window and Qt Test for its focused checks. The common project configure
 step also needs the SANE development files for the scanner targets.
 
