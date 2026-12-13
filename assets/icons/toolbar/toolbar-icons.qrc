@@ -1,0 +1,42 @@
+<RCC>
+  <qresource prefix="/nanoscan/icons">
+    <file>light/preview.svg</file>
+    <file>light/scan.svg</file>
+    <file>light/cancel.svg</file>
+    <file>light/save.svg</file>
+    <file>light/discard.svg</file>
+    <file>light/zoom-in.svg</file>
+    <file>light/zoom-out.svg</file>
+    <file>light/zoom-fit.svg</file>
+    <file>light/zoom-actual.svg</file>
+    <file>light/histogram.svg</file>
+    <file>light/settings.svg</file>
+    <file>light/scanner.svg</file>
+    <file>light/crop.svg</file>
+    <file>light/deskew.svg</file>
+    <file>light/color.svg</file>
+    <file>light/open-external.svg</file>
+    <file>light/pan.svg</file>
+    <file>light/clear-area.svg</file>
+    <file>light/compare.svg</file>
+    <file>dark/preview.svg</file>
+    <file>dark/scan.svg</file>
+    <file>dark/cancel.svg</file>
+    <file>dark/save.svg</file>
+    <file>dark/discard.svg</file>
+    <file>dark/zoom-in.svg</file>
+    <file>dark/zoom-out.svg</file>
+    <file>dark/zoom-fit.svg</file>
+    <file>dark/zoom-actual.svg</file>
+    <file>dark/histogram.svg</file>
+    <file>dark/settings.svg</file>
+    <file>dark/scanner.svg</file>
+    <file>dark/crop.svg</file>
+    <file>dark/deskew.svg</file>
+    <file>dark/color.svg</file>
+    <file>dark/open-external.svg</file>
+    <file>dark/pan.svg</file>
+    <file>dark/clear-area.svg</file>
+    <file>dark/compare.svg</file>
+  </qresource>
+</RCC>

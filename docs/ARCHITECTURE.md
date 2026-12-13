@@ -51,12 +51,13 @@ image validation.
 ## Preview and result state
 
 Scan Preview and Scan Result own separate read-only `PageRef`
-references, zoom, scroll positions and view parameters. The preview
-owns the physical scan selection and its safety margin. Acquisition
-preserves the preview reference and selection. Use bounded view caches
-and derived tiles or strips to avoid duplicating full-resolution images
-in memory. Corrections and the comparison view share the unchanged
-scan source through its read-only reference.
+references, zoom, scroll positions and view parameters. The shared
+[image canvas](IMAGE-VIEW.md) reads bounded display tiles from those
+references in background tasks. It prioritizes the current viewport
+and discards stale work. The preview owns the physical scan selection
+and its safety margin from phase 3.2 onward. Acquisition preserves the
+preview reference and selection. Corrections and the comparison view
+share the unchanged scan source through its read-only reference.
 
 The application promotes a completed capture to Scan Result only after
 the current attempt validates and any required confirmation for
@@ -258,12 +259,12 @@ on their own. Files associated with stale requests are never published.
 
 | Need | Decision and phase |
 | --- | --- |
-| Core application and scanner access | Build C++20 with CMake and Ninja. Use Qt 6 Core for control and the headless worker, Qt 6 Widgets for the UI, and direct libsane for device access. Keep KSaneCore as a development comparison probe. SANE already supplies backend transport. |
+| Core application and scanner access | Build C++20 with CMake and Ninja. Use Qt 6 Core for control and the headless worker, Qt 6 Widgets for the UI, Qt SVG for the embedded toolbar icons, and direct libsane for device access. Keep KSaneCore as a development comparison probe. SANE already supplies backend transport. |
 | Image operations | Use Qt image types for bounded display data and C++ for the working pipeline. Adopt a dedicated processing library only if later measured precision or performance requires one. |
-| ICC transforms | Use Little CMS 2 when implementing color management in phase 4. Keep transforms in the image layer with bounded 16-bit or floating-point buffers. Its device-profile and transform functionality justifies a focused dependency. [Little CMS API](https://www.littlecms.com/LittleCMS2.16%20API.pdf) |
-| Raster export | Use LibTIFF in phase 4 for scanline or strip output with native precision and metadata. Start with Qt's PNG and JPEG support where it meets verified depth, metadata and memory needs. Select an incremental codec only where those checks require one. [LibTIFF writing API](https://libtiff.gitlab.io/libtiff/functions/TIFFWriteScanline.html) |
-| PDF | Evaluate Qt's PDF facilities in phase 6 for page size, multi-page output, compression, metadata and precision. Add a separate library only if the existing facilities miss a required capability. |
-| Tests and distribution | Use CTest and focused Qt Test coverage as implementation grows. Choose supported library versions with reproducible builds. Verify host SANE backend compatibility, Qt plugins and redistribution obligations for the phase 9 AppImage. |
+| ICC transforms | Use Little CMS 2 when implementing configured ICC transforms. Keep transforms in the image layer with bounded 16-bit or floating-point buffers. Its device-profile and transform functionality justifies a focused dependency. [Little CMS API](https://www.littlecms.com/LittleCMS2.16%20API.pdf) |
+| Raster export | Use LibTIFF in phase 4.1 for scanline or strip output with native precision and metadata. Start with Qt's PNG and JPEG support where it meets verified depth, metadata and memory needs. Select an incremental codec only where those checks require one. [LibTIFF writing API](https://libtiff.gitlab.io/libtiff/functions/TIFFWriteScanline.html) |
+| PDF | Evaluate Qt's PDF facilities in phase 5 for page size, multi-page output, compression, metadata and precision. Add a separate library only if the existing facilities miss a required capability. |
+| Tests and distribution | Use CTest and focused Qt Test coverage as implementation grows. Choose supported library versions with reproducible builds. Verify host SANE backend compatibility, Qt plugins and redistribution obligations for the phase 6 AppImage. |
 
 The application has no Python runtime dependency. The Python and shell
 photo probes and the alternative Qt/KSaneCore probes are development
@@ -280,16 +281,20 @@ probe covers only its recorded scenario.
 | --- | --- |
 | 1.2 | Validate direct open and discovery on representative configured USB and local-network scanners, including offline access, active/inactive options, reloads, inexact values and backend-specific constraints. |
 | 1.3 hardware follow-up | Confirm the native 16-bit path and delivered scan geometry on a representative physical scanner after agreeing on a targeted check. Virtual and controlled coverage is recorded in the [phase 1.3 verification](SCAN-CAPTURE.md#verification). |
-| 9 | Verify end-to-end memory and disk use under load on an 8 GB system, including page cache and driver allocations. |
+| 6 | Verify end-to-end memory and disk use under load on an 8 GB system, including page cache and driver allocations. |
 | 1.4 hardware follow-up | Confirm behavior across representative backends, actual device disconnects, uninterruptible kernel operations and independently surviving driver helpers. The [phase 1 acceptance report](PHASE-1-ACCEPTANCE.md) records the virtual, controlled and physical checks. |
-| 2 | Complete the project owner's functional acceptance. The [phase 2 report](PHASE-2-ACCEPTANCE.md) records the approved layout and the scanner, responsiveness and desktop checks. |
-| 3 | Verify physical preview-to-capture alignment and coverage with a measured reflective flatbed fixture at relevant DPI, sources and routes. Validate margin, edge clipping, incomplete read-back and pixel-unit mappings. |
-| 4 | Verify native 16-bit preservation through capture-to-export, profile association, known ICC transforms, profile and DPI round trips, unsupported-format reporting, histograms and clipping indicators. Defer IT8 characterization to phase 7 if suitable calibrated references become available. |
-| 5 | Verify optional deskew, retention of corners and precision, unmodified output when disabled, and working-set limits on large scans. |
-| 6 | Check PDF page sizes, resolution, page order, profile/compression behavior and failure cleanup on multiple pages. |
-| 7 | Revisit multisampling or other deferred photo methods only with justified comparison data and suitable hardware or reference targets. |
-| 8 | Verify real ADF and duplex sequencing, side order, variable page lengths, jams, empty feeders, cancellation and retention of completed pages. |
-| 9 | Verify AppImage startup and backend loading across supported distributions, host SANE ABI and configuration, USB permissions, local-network discovery and access, Qt platform and image plugins, and redistribution compliance. Verify Active Job Store support on target cache filesystems and mounts, including the current filesystem allowlist and path, locking, and ownership checks. |
+| 6 | Verify physical preview-to-capture alignment and coverage when a measured flatbed reference is available. The [phase 3 report](PHASE-3-ACCEPTANCE.md) records the current evidence and personal acceptance. |
+| 4.1–4.3 | Verify native 16-bit preservation through export and handoff, compatible DPI and ICC profile round trips, scanner profile association, and unsupported-format reporting. |
+| 5 | Check PDF page sizes, resolution, page order, profile/compression behavior and failure cleanup on multiple pages. |
+| 6 | Verify AppImage startup and backend loading across supported distributions, host SANE ABI and configuration, USB permissions, local-network discovery and access, Qt platform and image plugins, and redistribution compliance. Verify Active Job Store support on target cache filesystems and mounts, including the current filesystem allowlist and path, locking, and ownership checks. |
+
+Later versions retain the checks for deskew accuracy, preserved corners
+and precision, source-preserving bypass and working-set limits.
+Revisit experimental photo methods, including IT8 characterization,
+with suitable calibrated references and evidence of
+benefit. Verify ADF and duplex sequencing, side order, variable page
+lengths, jams, empty feeders and retention of completed pages when
+implementing those workflows.
 
 The [Phase 1 subphases](ROADMAP.md#phase-1--scanner-engine) assign
 the scanner-engine work before UI and export implementation.

@@ -63,6 +63,23 @@ targeted flatbed capture when a scanner is available. Record device
 workflows and the separate startup and desktop checks in the
 [phase 2 acceptance report](PHASE-2-ACCEPTANCE.md).
 
+For phase 3.1, test the [image view](IMAGE-VIEW.md#verification) using
+validated synthetic pages and the virtual SANE backend. Exercise source
+interpretation, view state, HiDPI, cancellation and retention across an
+actual virtual capture, and rendering resource bounds. The full phase 3
+milestone test run belongs to phase 3.3.
+
+For phase 3.2, run the focused GUI and capture checks in
+[Scan area](SCAN-AREA.md#verification). Use the opt-in flatbed check
+for one full preview and a selected capture, plus a measured reference
+for physical coverage when available.
+
+For phase 3.3, the image-view target checks histogram bins, endpoint
+counts, source preservation, view integration, theme palettes and
+worker resource bounds. The phase 3 milestone includes one full
+production CTest run and reuses the relevant hardware checks from
+phase 3.2. See [Phase 3 acceptance](PHASE-3-ACCEPTANCE.md).
+
 ## Planned test coverage
 
 As implementation progresses, consider Qt Test and CTest for fast,

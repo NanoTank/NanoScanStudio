@@ -29,3 +29,13 @@ licensing notes describe the linking exception in relevant backend
 sources and additional terms for individual backends.
 [Upstream source](https://gitlab.com/sane-project/backends),
 [SANE licensing notes](https://sane-project.gitlab.io/website/license.html)
+
+## Qt SVG
+
+The GUI links the host's Qt SVG library to render its embedded toolbar
+icons. The local Release build uses Qt SVG 6.10.2 from the distribution.
+NanoScan Studio uses the LGPL version 3 option for this dependency and
+ships its own SVG artwork. The project has made no changes to Qt SVG.
+The future AppImage must include the applicable library notices and
+redistribution materials. [Qt SVG licensing](https://doc.qt.io/qt-6/qtsvg-index.html#licenses-and-attributions)
+[Upstream source](https://code.qt.io/cgit/qt/qtsvg.git/)

@@ -26,3 +26,13 @@ set_tests_properties(gui.scanner-workflow PROPERTIES
     LABELS gui-2.2
     TIMEOUT 45
 )
+
+add_executable(test-image-view test-image-view.cpp)
+set_target_properties(test-image-view PROPERTIES AUTOMOC ON)
+target_link_libraries(test-image-view PRIVATE nanoscan_main_window Qt6::Test)
+add_test(NAME gui.image-view COMMAND test-image-view)
+set_tests_properties(gui.image-view PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    LABELS gui-3.1
+    TIMEOUT 25
+)

@@ -61,6 +61,28 @@ QJsonValue numberOrNull(std::optional<double> value)
     return value ? QJsonValue(*value) : QJsonValue();
 }
 
+QJsonObject encodeGeometry(const Geometry &geometry)
+{
+    QJsonArray edges;
+    for (const auto &edge : geometry.edges) {
+        if (edge)
+            edges.append(QJsonObject{{"unit"_L1, int(edge->unit)}, {"value"_L1, edge->value}});
+        else
+            edges.append(QJsonValue());
+    }
+    return {{"x-dpi"_L1, numberOrNull(geometry.xDpi)}, {"y-dpi"_L1, numberOrNull(geometry.yDpi)}, {"edges"_L1, edges}};
+}
+
+std::optional<RasterEstimate> decodeEstimate(const QJsonValue &value)
+{
+    const auto estimate = value.toObject();
+    const int width = estimate.value("width"_L1).toInt();
+    const int height = estimate.value("height"_L1).toInt();
+    if (estimate.size() != 2 || width <= 0 || (height <= 0 && height != -1))
+        return {};
+    return RasterEstimate{width, height};
+}
+
 } // namespace
 
 qint64 Frame::sampleBytesPerRow() const
@@ -182,17 +204,13 @@ QJsonObject encodeImage(const Image &image)
                                   {"declared-height"_L1, frame.declaredHeight}, {"last"_L1, frame.last},
                                   {"bytes"_L1, frame.bytes}});
     }
-    QJsonArray edges;
-    for (const auto &edge : image.geometry.edges) {
-        if (edge)
-            edges.append(QJsonObject{{"unit"_L1, int(edge->unit)}, {"value"_L1, edge->value}});
-        else
-            edges.append(QJsonValue());
-    }
-    const QJsonObject geometry{{"x-dpi"_L1, numberOrNull(image.geometry.xDpi)},
-                               {"y-dpi"_L1, numberOrNull(image.geometry.yDpi)}, {"edges"_L1, edges}};
-    return {{"byte-order"_L1, int(image.byteOrder)}, {"bytes"_L1, image.bytes},
-            {"geometry"_L1, geometry}, {"frames"_L1, frames}};
+    QJsonObject result{{"byte-order"_L1, int(image.byteOrder)}, {"bytes"_L1, image.bytes},
+                       {"geometry"_L1, encodeGeometry(image.geometry)}, {"frames"_L1, frames}};
+    if (image.estimate)
+        result.insert("estimate"_L1, QJsonObject{{"width"_L1, image.estimate->width}, {"height"_L1, image.estimate->height}});
+    if (image.startedGeometry)
+        result.insert("started-geometry"_L1, encodeGeometry(*image.startedGeometry));
+    return result;
 }
 
 std::optional<Image> decodeImage(const QJsonObject &object)
@@ -200,9 +218,15 @@ std::optional<Image> decodeImage(const QJsonObject &object)
     const auto frames = object.value("frames"_L1).toArray();
     const auto geometry = decodeGeometry(object.value("geometry"_L1).toObject());
     const int order = object.value("byte-order"_L1).toInt(-1);
-    if (object.size() != 4 || frames.isEmpty() || frames.size() > 3 || !geometry)
+    const bool hasEstimate = object.contains("estimate"_L1);
+    const bool hasStarted = object.contains("started-geometry"_L1);
+    if (object.size() != 4 + hasEstimate + hasStarted || frames.isEmpty() || frames.size() > 3 || !geometry)
         return std::nullopt;
     Image image{static_cast<ByteOrder>(order), *geometry, {}};
+    if (hasEstimate && !(image.estimate = decodeEstimate(object.value("estimate"_L1))))
+        return std::nullopt;
+    if (hasStarted && !(image.startedGeometry = decodeGeometry(object.value("started-geometry"_L1).toObject())))
+        return std::nullopt;
     for (const auto &entry : frames) {
         const auto item = entry.toObject();
         const auto last = item.value("last"_L1);

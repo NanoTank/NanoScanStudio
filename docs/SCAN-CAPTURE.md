@@ -69,7 +69,9 @@ difference between stride and the sample bytes in a row is padding.
 - Geometry metadata holds available left, top, right and bottom read-back
   values with their units in millimeters or pixels. An available
   axis-specific DPI takes precedence over the shared resolution.
-  Read-back geometry describes accepted settings. The pixel dimensions
+  Read-back geometry describes accepted settings. The worker records an
+  optional parameter estimate before start and attempts a second option
+  read after start. The pixel dimensions
   come from the delivered frames.
 
 The format is internal to the active job. Consumers receive the layout
@@ -145,4 +147,4 @@ Physical native 16-bit capture, real driver behavior and physical
 geometry remain unverified in this phase. The disk-fault cases use
 controlled faults. System-wide measurements under load, including the
 page cache and backend allocations on an 8 GB machine, remain assigned
-to phase 9.
+to phase 6.

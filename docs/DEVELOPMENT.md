@@ -9,8 +9,8 @@ cleanup.
 
 Phase 0 established Linux x86_64, C++20, CMake, Ninja and Qt 6 for
 implementation. The headless scanner engine uses Qt Core and direct
-libsane. The user interface uses Qt Widgets. The
-[architecture document](ARCHITECTURE.md) assigns later dependencies
+libsane. The user interface uses Qt Widgets and links Qt SVG for the
+toolbar icons. The [architecture document](ARCHITECTURE.md) assigns later dependencies
 to the phases that need them. The
 [scanner-engine guide](SCANNER-ENGINE.md#build-and-test) and the
 [main window guide](MAIN-WINDOW.md#build-and-run) give the targeted build

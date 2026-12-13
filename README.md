@@ -11,9 +11,13 @@ preview the original, select the scan area, scan, optionally deskew, and save.
 options, validated native-depth capture into private job files,
 cancellation and controlled reconnection. The
 [Qt Widgets main window](docs/MAIN-WINDOW.md) manages remembered scanners
-and their available options, and displays validated scan metadata in an
-independent result tab. Phase 3 adds image display and interactive preview.
-See the [phase 2 acceptance report](docs/PHASE-2-ACCEPTANCE.md).
+and their available options. The [result view](docs/IMAGE-VIEW.md) shows
+validated scans with zoom, pan and capture metadata. Phase 3.2 adds
+[full-flatbed preview and physical scan-area selection](docs/SCAN-AREA.md),
+with separate preview DPI, millimeter rulers, numerical entry and a
+configurable safety margin. The result view also offers
+[source-based histograms and clipping indicators](docs/IMAGE-DIAGNOSTICS.md).
+See the [phase 3 acceptance report](docs/PHASE-3-ACCEPTANCE.md).
 
 ## Planned capabilities
 

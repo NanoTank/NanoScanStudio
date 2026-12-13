@@ -5,9 +5,18 @@
 
 #include <QWidget>
 
+#include <array>
+
+class QAction;
+class QDoubleSpinBox;
 class QLabel;
+class QStackedWidget;
+class QToolButton;
 
 namespace NanoScanStudio {
+
+class ImageCanvas;
+class ImageDiagnostics;
 
 class ScanView final : public QWidget
 {
@@ -17,14 +26,48 @@ public:
     enum class Kind { Preview, Result };
 
     explicit ScanView(Kind kind, QWidget *parent = nullptr);
-    const Capture::PageRef &page() const { return m_page; }
-    void setPage(Capture::PageRef page);
+    const Capture::PageRef &page() const;
+    void setPage(Capture::PageRef page, bool keepStaleSelection = false);
+    void setAreaContext(QRectF bounds, bool changed);
+    void setAreaEditable(bool editable, bool canClear = true);
+    void setSafetyMargin(double margin);
+    bool hasUnmappedPreview() const { return page() && m_previewCurrent && !m_raster.isValid(); }
+    QRectF selection() const { return m_selection; }
+    bool selectionCurrent() const { return !m_selection.isValid() || m_selectionCurrent; }
+
+signals:
+    void areaChanged();
+
+private slots:
+    void clearSelection();
 
 private:
+    QWidget *createAreaFields();
+    void updateArea();
+    QRectF selectionBounds() const;
+    void setSelection(QRectF selection);
+    void editField(size_t field, double value);
     QWidget *createToolbar(Kind kind);
-    Capture::PageRef m_page;
-    QLabel *m_emptyMessage = nullptr;
+    ImageCanvas *m_image = nullptr;
+    ImageDiagnostics *m_diagnostics = nullptr;
+    QAction *m_diagnosticsAction = nullptr;
+    QStackedWidget *m_content = nullptr;
+    QList<QToolButton *> m_zoomButtons;
     QLabel *m_metadata = nullptr;
+    QLabel *m_areaNotice = nullptr;
+    QAction *m_pan = nullptr;
+    QAction *m_clear = nullptr;
+    std::array<QDoubleSpinBox *, 4> m_fields{};
+    QRectF m_bounds;
+    QRectF m_raster;
+    QRectF m_previewAccepted;
+    QRectF m_selection;
+    double m_margin = 1;
+    bool m_previewCurrent = false;
+    bool m_previewApproximate = false;
+    bool m_canClear = false;
+    bool m_selectionCurrent = true;
+    bool m_areaEditable = false;
 };
 
 } // namespace NanoScanStudio

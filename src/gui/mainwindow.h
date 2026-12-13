@@ -6,7 +6,10 @@
 #include <QMainWindow>
 #include <QPointer>
 
+class QCheckBox;
 class QComboBox;
+class QDoubleSpinBox;
+class QFormLayout;
 class QLabel;
 class QMessageBox;
 class QProgressBar;
@@ -39,6 +42,9 @@ private:
     QWidget *createScanBar();
     void rebuildPicker();
     void updateScannerUi();
+    void updateAreaContext();
+    void rebuildPreviewResolutions();
+    QHash<QString, double> previewResolutions() const;
     void manageScanners();
     void offerResult();
     void discardResult();
@@ -52,10 +58,20 @@ private:
     QLabel *m_connection = nullptr;
     QLabel *m_scanStatus = nullptr;
     QProgressBar *m_progress = nullptr;
+    QPushButton *m_preview = nullptr;
     QPushButton *m_scan = nullptr;
     QPushButton *m_cancel = nullptr;
     QPushButton *m_discard = nullptr;
     QTabWidget *m_views = nullptr;
+    ScanView *m_previewView = nullptr;
+    QFormLayout *m_previewSettings = nullptr;
+    QHash<QString, QWidget *> m_previewFields;
+    QHash<QString, double> m_previewPreferences;
+    QString m_previewDevice;
+    QString m_areaSession;
+    QJsonObject m_areaContext;
+    QCheckBox *m_marginEnabled = nullptr;
+    QDoubleSpinBox *m_margin = nullptr;
     ScanView *m_resultView = nullptr;
     QPointer<ScannerDialog> m_scannerDialog;
     QPointer<QMessageBox> m_confirmation;

@@ -12,7 +12,7 @@
 #include <QScrollBar>
 #include <QSettings>
 #include <QSplitter>
-#include <QSpinBox>
+#include <QDoubleSpinBox>
 #include <QTabWidget>
 #include <QTemporaryDir>
 #include <QToolBar>
@@ -70,15 +70,19 @@ private slots:
         QVERIFY(scroll->verticalScrollBar()->maximum() > 0);
         QCOMPARE(scroll->horizontalScrollBar()->maximum(), 0);
 
-        const auto choices = window.findChildren<QComboBox *>();
-        QCOMPARE(choices.size(), 8);
+        auto choices = scroll->findChildren<const QComboBox *>();
+        choices.append(picker);
+        QCOMPARE(choices.size(), 7);
         for (auto *choice : choices) {
             QVERIFY(!choice->isEnabled());
             QCOMPARE(choice->count(), 0);
             QVERIFY(!choice->placeholderText().isEmpty());
             QVERIFY(!choice->toolTip().isEmpty());
         }
-        QVERIFY(scroll->findChildren<QLineEdit *>().isEmpty());
+        const auto *histogramChannel = window.findChild<QComboBox *>(u"histogramChannel"_s);
+        QVERIFY(histogramChannel && !histogramChannel->isEnabled() && !histogramChannel->isVisible());
+        QCOMPARE(histogramChannel->count(), 0);
+        QVERIFY(scroll->findChild<QDoubleSpinBox *>(u"safetyMargin"_s));
         const auto commands = window.findChildren<QPushButton *>();
         QCOMPARE(commands.size(), 7);
         for (auto *command : commands) {
@@ -105,14 +109,14 @@ private slots:
         QCOMPARE(views->tabText(0), u"Scan preview"_s);
         QCOMPARE(views->tabText(1), u"Scan result"_s);
 
-        auto *previewZoom = views->widget(0)->findChild<QSpinBox *>(u"zoomPercent"_s);
-        auto *resultZoom = views->widget(1)->findChild<QSpinBox *>(u"zoomPercent"_s);
+        auto *previewZoom = views->widget(0)->findChild<QDoubleSpinBox *>(u"zoomPercent"_s);
+        auto *resultZoom = views->widget(1)->findChild<QDoubleSpinBox *>(u"zoomPercent"_s);
         QVERIFY(previewZoom && resultZoom && previewZoom != resultZoom);
         for (int i = 0; i < views->count(); ++i) {
             const auto *page = views->widget(i);
             const auto *tools = page->findChild<QToolBar *>();
             QVERIFY(page->findChild<QWidget *>(u"imageCanvas"_s));
-            QVERIFY(tools && tools->actions().size() == 5);
+            QVERIFY(tools && tools->actions().size() == (i == 0 ? 2 : 5));
             for (const auto *action : tools->actions())
                 QVERIFY(!action->isEnabled());
         }
@@ -134,7 +138,7 @@ private slots:
         QVERIFY(progressEnd <= positions[3].x());
         const int largeProgress = progress->width();
 
-        const auto typeZoom = [](QSpinBox *zoom, const QString &value) {
+        const auto typeZoom = [](QDoubleSpinBox *zoom, const QString &value) {
             auto *editor = zoom->findChild<QLineEdit *>();
             editor->setFocus();
             editor->selectAll();
@@ -202,6 +206,37 @@ private slots:
         QCOMPARE(restored.size(), previousSize);
         QCOMPARE(splitter->sizes(), previousSplit);
         QVERIFY(details->isVisible());
+    }
+
+    void toolbarIconPalette()
+    {
+        MainWindow window;
+        auto colors = window.palette();
+        colors.setColor(QPalette::Window, Qt::white);
+        colors.setColor(QPalette::Button, Qt::white);
+        window.setPalette(colors);
+        const auto *scan = window.findChild<QPushButton *>(u"startScan"_s);
+        const auto *zoom = window.findChild<QToolButton *>(u"zoomIn"_s);
+        const auto *histogram = window.findChild<QAction *>(u"toggleDiagnostics"_s);
+        QVERIFY(scan && zoom && histogram);
+
+        const auto image = [](const QIcon &icon) { return icon.pixmap(QSize(24, 24)).toImage(); };
+        const auto lightScan = image(scan->icon());
+        const auto lightZoom = image(zoom->icon());
+        const auto lightHistogram = image(histogram->icon());
+        QVERIFY(!lightScan.isNull() && !lightZoom.isNull() && !lightHistogram.isNull());
+
+        colors.setColor(QPalette::Window, Qt::black);
+        colors.setColor(QPalette::Button, Qt::black);
+        window.setPalette(colors);
+        QVERIFY(image(scan->icon()) != lightScan);
+        QVERIFY(image(zoom->icon()) != lightZoom);
+        QVERIFY(image(histogram->icon()) != lightHistogram);
+        for (const auto *toolbar : window.findChildren<QToolBar *>()) {
+            for (const auto *action : toolbar->actions())
+                QVERIFY(!image(action->icon()).isNull());
+        }
+        QVERIFY(!scan->isEnabled() && !histogram->isEnabled());
     }
 
     void canvasPalette_data()

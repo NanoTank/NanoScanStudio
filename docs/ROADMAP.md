@@ -21,19 +21,12 @@ code, dummy applications, package installation, scanner configuration
 changes, real scans, benchmarks, generated test images, AppImages, and CI
 workflows belong to later work as appropriate.
 
-## Implementation and distribution
+## Completed implementation
 
-| Phase | Scope | Acceptance |
-| --- | --- | --- |
-| 1 | [Scanner engine, device management, and asynchronous communication](#phase-1--scanner-engine). | Accept each headless subphase below and verify the full scanner-engine workflow before starting the UI. |
-| 2 | [Main application and native KDE-compatible interface](#phase-2--main-application). | Accept the window and desktop integration, then verify the asynchronous scanner workflow through the interface. |
-| 3 | Interactive Scan Preview, Scan Result display, precise scan area selection, and histogram and clipping diagnostics. | Verify independent zoom and scrolling, physical selection retained through scans, coverage against a measured flatbed fixture or a reported shortfall, and correct diagnostics across supported bit depths. |
-| 4 | Profiles, ICC color management, image formats, the Save dialog, and high-quality export. | Exercise profile management and device compatibility. Verify ICC association and transforms and exercise PNG, TIFF, and JPEG exports, including native precision, DPI, and profile preservation where supported. |
-| 5 | Automatic deskew and optional corrections. | Verify automatic and manual correction, preview, preserved corners and bit depth, and the unchanged path with corrections disabled. |
-| 6 | PDF options in the Save dialog and single-page and multi-page PDF export. | Verify physical dimensions, image fidelity, page management, and temporary job cleanup after saving or discarding. |
-| 7 | Advanced photo digitization with demonstrated quality gains. | Reconsider deferred techniques only with repeatable evidence or, for IT8 calibration, appropriate reference data. Document benefits, costs and hardware limits before adopting a technique. |
-| 8 | Automatic document feeder and duplex. | Verify sequencing, simplex and duplex capture on available hardware, and retention of completed job pages after cancellation or a recoverable feeder error. |
-| 9 | Distribution, compatibility, and final quality assurance. | Check the supported environments, the 8 GB RAM test scenario, reproducible builds, and package licensing and source obligations. Perform full quality checks before any explicitly authorized release. |
+The foundation, scanner engine, main application and image views are
+accepted through phase 3. See the [phase 1](PHASE-1-ACCEPTANCE.md),
+[phase 2](PHASE-2-ACCEPTANCE.md) and [phase 3](PHASE-3-ACCEPTANCE.md)
+reports for the verification already performed.
 
 ### Phase 1 — Scanner engine
 
@@ -46,9 +39,8 @@ workflows belong to later work as appropriate.
 
 Each subphase has its own focused verification, documentation, commit,
 push and artifact cleanup. The [phase 1 acceptance report](PHASE-1-ACCEPTANCE.md)
-covers the combined scanner engine. The Qt Widgets window belongs to phase 2,
-physical preview selection to phase 3, format export to phases 4 and 6,
-and ADF and duplex delivery to phase 8.
+covers the combined scanner engine. The Qt Widgets window belongs to
+phase 2 and physical preview selection to phase 3.
 
 ### Phase 2 — Main application
 
@@ -57,10 +49,52 @@ and ADF and duplex delivery to phase 8.
 | 2.1 | [Qt Widgets main window, independent view tabs, permanent action bar, and native desktop integration](MAIN-WINDOW.md). | Verify startup without discovery, stable actions across tab switches, independent zoom entry, compact and expanded layouts, keyboard operation, theme and display scaling, saved window state, and English and German text. Keep a Release build for the project owner's visual acceptance. |
 | 2.2 | Connect the main window to the scanner engine and implement the capture and result lifecycle. | Verify scanner selection and management, asynchronous connection and discovery on request, advertised options, capture progress, cancellation, and recovery. Check automatic activation of validated results, retention after failed or cancelled captures, and confirmation before replacing, discarding, or closing with an unsaved result. Confirm that slow or unreachable devices leave the window responsive. |
 
-Interactive preview, physical scan-area selection, and image display
-remain in phase 3. Profiles and raster export are assigned to phase 4,
-image corrections to phases 4 and 5, and PDF export to phase 6.
-
 The [phase 2 acceptance report](PHASE-2-ACCEPTANCE.md) records the
-milestone verification and the build for the project owner's
-functional acceptance.
+milestone verification and the project owner's successful functional
+acceptance.
+
+### Phase 3 — Image views and preview
+
+| Subphase | Scope | Acceptance |
+| --- | --- | --- |
+| 3.1 | [Image display and navigation](IMAGE-VIEW.md). | Show validated scans from read-only pages. Verify native and fitted zoom, pointer anchoring, pan, independent view state, HiDPI, and bounded asynchronous rendering. Keep the Release build for personal visual and functional acceptance. |
+| 3.2 | [Preview scan and physical scan-area selection](SCAN-AREA.md). | Verify millimeter rulers, separate preview resolution, physical selection and numerical entry, safety margin, device read-back and retained preview. Check coverage with a measured fixture. |
+| 3.3 | [Image diagnostics](IMAGE-DIAGNOSTICS.md) and [milestone acceptance](PHASE-3-ACCEPTANCE.md). | Verify histograms and clipping across bit depths. Run the full production suite once and consolidate the phase 3 acceptance evidence. |
+
+## Version 1.0
+
+Prioritize the features needed for a reliable daily scanning workflow.
+Data integrity, scan quality and reliability remain acceptance criteria.
+Use focused tests for the changed workflow, reuse verified results and
+run the full suite at defined milestones. Schedule research, convenience
+features and optimization only when a release requirement or an observed
+problem justifies the work.
+
+| Phase | Scope | Acceptance |
+| --- | --- | --- |
+| 4.1 | Image export and the Save dialog for PNG, TIFF and JPEG. | Verify saved pixels and supported bit depth and metadata for each format. Disclose conversions before saving and retain the current scan on failure. |
+| 4.2 | External application handoff via [Open in](REQUIREMENTS.md#open-in-an-external-application). | Verify lossless handoff through the export pipeline, target setup and removal, button states and tooltips, Flatpak compatibility and secure temporary files for running applications. |
+| 4.3 | Scan profiles and basic color management. | Verify profile handling and scanner compatibility. Preserve native bit depth, DPI and existing ICC profiles in compatible exports and handoffs. |
+| 5 | Single-page and multipage PDF export. | Verify page order, physical size, image fidelity and temporary file cleanup after success or failure. |
+| 6 | AppImage, desktop integration and final acceptance for version 1.0. | Verify startup and scanner access on supported environments, desktop integration, packaging and licensing, and the complete scan-to-export workflow. Bundle Qt SVG and verify the embedded toolbar icons on the packaged app. |
+
+### Open acceptance checks
+
+- **4.1** Compare identical losslessly exported scan data in NanoScan
+  Studio and an external application to investigate the perceived
+  sharpness difference seen in phase 3.1.
+- **6** Compare startup under equivalent conditions. The owner
+  reported that phase 3.2 felt slightly slower than earlier builds
+  and still found startup satisfactory.
+- **6** Check absolute physical coverage using a measured flatbed
+  reference when available. The phase 3 evidence uses reported
+  coordinates and delivered raster dimensions. Independent
+  measurement remains open.
+
+### Later versions
+
+Automatic deskew, advanced image corrections, experimental scan
+methods, automatic document feeding and duplex remain in the
+[long-term requirements](REQUIREMENTS.md). Schedule them after version
+1.0 according to practical needs, suitable hardware and evidence of
+benefit.

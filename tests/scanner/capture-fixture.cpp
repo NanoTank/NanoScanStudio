@@ -30,6 +30,12 @@ Function next(const char *name)
     return reinterpret_cast<Function>(::dlsym(RTLD_NEXT, name));
 }
 
+// Synthetic transport for the fallback workflow. Options still come from
+// the virtual backend, including its 200 mm bed at 100 and 50 dpi.
+int virtualRasterWidth = 0;
+std::atomic<bool> acquiringVirtualArea{false};
+std::atomic<bool> pacedCancellation{false};
+thread_local bool pacedDeviceThread = false;
 std::atomic<int> frameIndex{-1};
 std::atomic<int> canceled{0};
 std::atomic<bool> interrupt{false};
@@ -46,10 +52,15 @@ bool workSize()
     return scenario().starts_with("memory-");
 }
 
+bool pacedAcquisition()
+{
+    return scenario() == "virtual-paced" || scenario() == "virtual-area-paced";
+}
+
 bool virtualAcquisition()
 {
     return scenario().empty() || scenario() == "direct-only" || scenario() == "unreachable"
-        || scenario() == "virtual-paced";
+        || scenario() == "virtual-paced" || scenario().starts_with("virtual-area-");
 }
 
 void mark(const char *event)
@@ -127,6 +138,41 @@ extern "C" SANE_Status sane_get_devices(const SANE_Device ***devices, SANE_Bool 
     return next<decltype(&sane_get_devices)>("sane_get_devices")(devices, localOnly);
 }
 
+extern "C" SANE_Status sane_control_option(SANE_Handle handle, SANE_Int index, SANE_Action action,
+                                             void *value, SANE_Int *info)
+{
+    const auto control = next<decltype(&sane_control_option)>("sane_control_option");
+    if (action == SANE_ACTION_GET_VALUE && acquiringVirtualArea && scenario() == "virtual-area-unmapped") {
+        const auto *descriptor = sane_get_option_descriptor(handle, index);
+        if (descriptor && descriptor->name && descriptor->type == SANE_TYPE_FIXED
+            && std::string_view(descriptor->name) == "tl-x") {
+            // The virtual driver may reject GET_VALUE during acquisition.
+            // Simulate a driver that reports a changed active near edge.
+            *static_cast<SANE_Word *>(value) = SANE_FIX(2);
+            return SANE_STATUS_GOOD;
+        }
+    }
+    if (action == SANE_ACTION_SET_VALUE && scenario().starts_with("virtual-area-")) {
+        const auto *descriptor = sane_get_option_descriptor(handle, index);
+        if (descriptor && descriptor->name && descriptor->type == SANE_TYPE_FIXED) {
+            const std::string_view name(descriptor->name);
+            auto &word = *static_cast<SANE_Word *>(value);
+            if (scenario() == "virtual-area-restore-failure" && name == "resolution" && word == SANE_FIX(50))
+                return SANE_STATUS_INVAL;
+            const bool limited = scenario() == "virtual-area-uncovered"
+                || (scenario() == "virtual-area-larger" && word < SANE_FIX(200));
+            if (limited && name == "br-x" && word > SANE_FIX(40)) {
+                word = SANE_FIX(40);
+                const auto status = control(handle, index, action, value, info);
+                if (status == SANE_STATUS_GOOD && info)
+                    *info |= SANE_INFO_INEXACT;
+                return status;
+            }
+        }
+    }
+    return control(handle, index, action, value, info);
+}
+
 extern "C" SANE_Status sane_open(SANE_String_Const name, SANE_Handle *handle)
 {
     if (scenario() == "unreachable")
@@ -136,8 +182,33 @@ extern "C" SANE_Status sane_open(SANE_String_Const name, SANE_Handle *handle)
 
 extern "C" SANE_Status sane_start(SANE_Handle handle)
 {
-    if (virtualAcquisition())
+    if (scenario() == "virtual-area-unmapped") {
+        SANE_Word dpi = 0;
+        SANE_Word count = 0;
+        if (sane_control_option(handle, 0, SANE_ACTION_GET_VALUE, &count, nullptr) != SANE_STATUS_GOOD)
+            return SANE_STATUS_INVAL;
+        for (int i = 1; i < count; ++i) {
+            const auto *descriptor = sane_get_option_descriptor(handle, i);
+            if (descriptor && descriptor->name && std::string_view(descriptor->name) == "resolution") {
+                if (sane_control_option(handle, i, SANE_ACTION_GET_VALUE, &dpi, nullptr) != SANE_STATUS_GOOD)
+                    return SANE_STATUS_INVAL;
+                break;
+            }
+        }
+        if (dpi != SANE_FIX(100) && dpi != SANE_FIX(50))
+            return SANE_STATUS_INVAL;
+        virtualRasterWidth = dpi == SANE_FIX(100) ? 787 : 393;
+        acquiringVirtualArea = true;
+        delivered = 0;
+        return SANE_STATUS_GOOD;
+    }
+    if (virtualAcquisition()) {
+        if (pacedAcquisition()) {
+            pacedDeviceThread = true;
+            pacedCancellation = false;
+        }
         return next<decltype(&sane_start)>("sane_start")(handle);
+    }
     ++frameIndex;
     delivered = 0;
     if (scenario() == "planes-missing" && frameIndex == 2)
@@ -149,12 +220,17 @@ extern "C" SANE_Status sane_start(SANE_Handle handle)
 
 extern "C" SANE_Status sane_get_parameters(SANE_Handle handle, SANE_Parameters *parameters)
 {
+    if (acquiringVirtualArea) {
+        const auto width = virtualRasterWidth;
+        *parameters = {SANE_FRAME_RGB, SANE_TRUE, width * 3, width, width, 8};
+        return SANE_STATUS_GOOD;
+    }
     if (virtualAcquisition())
         return next<decltype(&sane_get_parameters)>("sane_get_parameters")(handle, parameters);
     *parameters = {SANE_FRAME_GRAY, SANE_TRUE, 8, 8, 2, 8};
     if (planar()) {
         constexpr SANE_Frame Order[]{SANE_FRAME_BLUE, SANE_FRAME_RED, SANE_FRAME_GREEN};
-        parameters->format = Order[frameIndex % 3];
+        parameters->format = Order[std::max(0, frameIndex.load()) % 3];
         parameters->last_frame = frameIndex == 2;
         if (scenario() == "planes-duplicate" && frameIndex == 1)
             parameters->format = Order[0];
@@ -189,9 +265,22 @@ extern "C" SANE_Status sane_get_parameters(SANE_Handle handle, SANE_Parameters *
 
 extern "C" SANE_Status sane_read(SANE_Handle handle, SANE_Byte *buffer, SANE_Int maximum, SANE_Int *length)
 {
-    if (scenario() == "virtual-paced") {
-        ::usleep(15000);
-        maximum = std::min(maximum, 512);
+    if (acquiringVirtualArea) {
+        *length = std::min(maximum, virtualRasterWidth * virtualRasterWidth * 3 - delivered);
+        if (!*length)
+            return SANE_STATUS_EOF;
+        std::memset(buffer, 0x7f, *length);
+        delivered += *length;
+        return SANE_STATUS_GOOD;
+    }
+    if (pacedAcquisition()) {
+        const bool slower = scenario() == "virtual-paced";
+        ::usleep(slower ? 15000 : 6000);
+        if (pacedCancellation) {
+            *length = 0;
+            return SANE_STATUS_CANCELLED;
+        }
+        maximum = std::min(maximum, slower ? 512 : 32768);
     }
     if (virtualAcquisition())
         return next<decltype(&sane_read)>("sane_read")(handle, buffer, maximum, length);
@@ -240,7 +329,18 @@ extern "C" SANE_Status sane_read(SANE_Handle handle, SANE_Byte *buffer, SANE_Int
 
 extern "C" void sane_cancel(SANE_Handle handle)
 {
+    if (scenario() == "virtual-area-unmapped") {
+        acquiringVirtualArea = false;
+        return;
+    }
     if (virtualAcquisition()) {
+        // A cancellation during the artificial delay must not cancel the
+        // real handle and then enter sane_read on it. Let the device thread
+        // unwind the paced read and cancel the real handle during cleanup.
+        if (pacedAcquisition() && !pacedDeviceThread) {
+            pacedCancellation = true;
+            return;
+        }
         next<decltype(&sane_cancel)>("sane_cancel")(handle);
         return;
     }

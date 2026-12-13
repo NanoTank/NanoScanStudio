@@ -12,10 +12,13 @@ begradigt bei Bedarf und speichert das Ergebnis.
 dynamische Optionen, validierte Bilderfassung in nativer Farbtiefe mit
 privaten Auftragsdateien, Scanabbruch und kontrollierte Wiederverbindung.
 Das [Qt-Widgets-Hauptfenster](docs/MAIN-WINDOW.md) verwaltet gespeicherte
-Scanner und deren verfügbare Optionen. Es zeigt validierte Scanmetadaten
-in einem eigenen Ergebnisreiter an. Bilddarstellung und interaktive
-Vorschau folgen in Phase 3. Der [Abnahmebericht für Phase 2](docs/PHASE-2-ACCEPTANCE.md)
-hält die Prüfungen fest.
+Scanner und deren verfügbare Optionen. Die [Ergebnisansicht](docs/IMAGE-VIEW.md)
+zeigt validierte Scans mit Zoom, Verschieben und Aufnahmemetadaten.
+Phase 3.2 ergänzt [Flachbettvorschau und physische Bereichsauswahl](docs/SCAN-AREA.md)
+mit separater Vorschauauflösung, Millimeterlinealen, numerischer Eingabe
+und konfigurierbarem Sicherheitsrand. Die Ergebnisansicht bietet außerdem
+[Histogramme und Clipping-Indikatoren aus den Quelldaten](docs/IMAGE-DIAGNOSTICS.md).
+Die Prüfungen stehen im [Abnahmebericht für Phase 3](docs/PHASE-3-ACCEPTANCE.md).
 
 ## Geplante Funktionen
 
