@@ -64,7 +64,7 @@ ScannerController::ScannerController(Options options, QObject *parent)
     connect(&m_deadline, &QTimer::timeout, this, &ScannerController::deadlineExpired);
     connect(&m_frameDeadline, &QTimer::timeout, this, [this] { fail(Failure::FrameTimeout); });
     connect(&m_deviceDeadline, &QTimer::timeout, this, &ScannerController::deviceDeadlineExpired);
-    connect(&m_captureDeadline, &QTimer::timeout, this, [this] { fail(Failure::CaptureTimeout); });
+    connect(&m_captureDeadline, &QTimer::timeout, this, &ScannerController::captureDeadlineExpired);
     connect(m_process, &QProcess::started, this, &ScannerController::processStarted);
     connect(m_process, &QProcess::finished, this, &ScannerController::processFinished);
     connect(m_process, &QProcess::errorOccurred, this, &ScannerController::processError);
@@ -96,7 +96,7 @@ ScannerController::~ScannerController()
 
 bool ScannerController::start()
 {
-    if (m_active)
+    if (m_active || m_recovery == Recovery::WaitingForExit)
         return false;
 
     m_active = true;
@@ -109,6 +109,8 @@ bool ScannerController::start()
     m_latestGeneration = 0;
     m_readyReceived = false;
     m_shutdownReceived = false;
+    m_killSent = false;
+    m_exitUnconfirmed = false;
     startJobStore();
     const pid_t parent = ::getpid();
     auto arguments = m_options.arguments;
@@ -131,7 +133,7 @@ void ScannerController::processStarted()
         return;
     }
     if (m_state == State::Failed) {
-        m_process->kill();
+        forceWorkerExit();
         return;
     }
     if (!send(Control::Type::Hello, ++m_lastRequest))
@@ -142,9 +144,10 @@ void ScannerController::processStarted()
 
 std::optional<quint32> ScannerController::ping()
 {
+    const quint32 reserved = captureState() == CaptureState::Acquiring ? 2 : 1;
     if (m_state != State::Ready || m_process->state() != QProcess::Running
         || m_pings.size() >= MaxPendingPings
-        || m_lastRequest >= std::numeric_limits<quint32>::max() - 1)
+        || m_lastRequest >= std::numeric_limits<quint32>::max() - reserved)
         return std::nullopt;
     const auto request = ++m_lastRequest;
     m_pings.enqueue(request);
@@ -154,6 +157,12 @@ std::optional<quint32> ScannerController::ping()
 }
 
 void ScannerController::stop()
+{
+    m_recovery = Recovery::None;
+    beginShutdown();
+}
+
+void ScannerController::beginShutdown()
 {
     if (m_finishing
         || (m_state != State::Ready && m_state != State::Handshaking && m_state != State::Starting))
@@ -175,6 +184,28 @@ void ScannerController::stop()
     setState(State::Stopping);
     if (m_process->state() == QProcess::NotRunning)
         finishRun();
+}
+
+bool ScannerController::reconnect()
+{
+    if (m_knownDevice.isEmpty() || m_recovery != Recovery::None
+        || (m_active && m_state != State::Failed && m_state != State::Stopping
+            && (m_state != State::Ready || m_device || m_capture)))
+        return false;
+    m_recovery = Recovery::WaitingForExit;
+    if (!m_active)
+        startRecovery();
+    else if (m_state == State::Ready)
+        beginShutdown();
+    return true;
+}
+
+void ScannerController::startRecovery()
+{
+    if (m_recovery == Recovery::WaitingForExit && !m_active) {
+        m_recovery = Recovery::Starting;
+        start();
+    }
 }
 
 bool ScannerController::send(Control::Type type, quint32 request, const QJsonObject &data)
@@ -238,11 +269,14 @@ std::optional<quint32> ScannerController::beginDevice(Control::Type type, const 
 {
     using Control::Type;
     if (m_state != State::Ready || m_process->state() != QProcess::Running || m_device || m_capture
+        || m_recovery != Recovery::None
         || m_lastRequest >= std::numeric_limits<quint32>::max() - 1)
         return std::nullopt;
     const auto request = ++m_lastRequest;
     m_device = DeviceRequest{type, request, std::move(upload), 0, {}, false,
                              m_deviceState == DeviceState::Connected};
+    if (type == Type::OpenDevice)
+        m_knownDevice = data.value("id"_L1).toString();
     if (!send(type, request, data))
         return std::nullopt;
     const bool connecting = type == Type::OpenDevice || type == Type::Discover;
@@ -266,16 +300,56 @@ std::optional<quint64> ScannerController::capture()
     if (m_state != State::Ready || m_process->state() != QProcess::Running
         || m_deviceState != DeviceState::Connected || m_device || m_capture
         || m_lastCapture == std::numeric_limits<quint64>::max()
-        || m_lastRequest >= std::numeric_limits<quint32>::max() - 1)
+        || m_lastRequest >= std::numeric_limits<quint32>::max() - 2)
         return std::nullopt;
     const auto request = ++m_lastCapture;
-    m_capture = CaptureRequest{request, 0, CaptureState::Preparing, {}, {}};
-    m_captureDeadline.start(qMax(1, m_options.validationTimeoutMs));
+    m_capture.emplace();
+    m_capture->request = request;
+    m_captureDeadline.start(qMax(1, m_options.preparationTimeoutMs));
     if (m_jobStore)
         prepareCapture();
     else
         startJobStore();
+    emit captureStateChanged(CaptureState::Preparing);
     return request;
+}
+
+bool ScannerController::cancelCapture()
+{
+    if (captureState() == CaptureState::Cancelling)
+        return true;
+    if (!m_capture || m_state != State::Ready || m_finishing)
+        return false;
+    beginCaptureCancellation(Capture::Error::Cancelled);
+    return true;
+}
+
+void ScannerController::beginCaptureCancellation(Capture::Error reason)
+{
+    const auto phase = captureState();
+    if (phase == CaptureState::Preparing || phase == CaptureState::Validating) {
+        const auto stage = phase == CaptureState::Preparing ? Capture::Stage::Prepare : Capture::Stage::Validate;
+        finishCapture({{reason, stage, {}}, {}});
+        return;
+    }
+    m_capture->phase = CaptureState::Cancelling;
+    m_capture->cancellation = Capture::Problem{reason, Capture::Stage::Read, {}};
+    m_capture->cancelRequest = ++m_lastRequest;
+    if (!send(Control::Type::CancelCapture, m_capture->cancelRequest,
+              {{"capture-request"_L1, qint64(m_capture->wireRequest)}}))
+        return;
+    m_captureDeadline.start(qMax(1, m_options.cancellationGraceMs));
+    emit captureStateChanged(CaptureState::Cancelling);
+}
+
+void ScannerController::captureDeadlineExpired()
+{
+    if (captureState() == CaptureState::Cancelling) {
+        fail(m_capture->cancellation->error == Capture::Error::Timeout ? Failure::CaptureTimeout
+                                                                      : Failure::CancellationTimeout, true);
+    } else if (m_capture) {
+        beginCaptureCancellation(Capture::Error::Timeout);
+    }
 }
 
 void ScannerController::startJobStore()
@@ -313,7 +387,7 @@ void ScannerController::prepareCapture()
             finishCapture({result.second, {}});
             return;
         }
-        if (m_lastRequest >= std::numeric_limits<quint32>::max() - 1) {
+        if (m_lastRequest >= std::numeric_limits<quint32>::max() - 2) {
             finishCapture({{Capture::Error::ResourceLimit, Capture::Stage::Prepare, {}}, {}});
             return;
         }
@@ -321,24 +395,27 @@ void ScannerController::prepareCapture()
         m_capture->job = result.first;
         m_capture->wireRequest = wireRequest;
         m_capture->phase = CaptureState::Acquiring;
-        if (send(Control::Type::Capture, wireRequest, Capture::encodeTarget(m_capture->job->target())))
+        if (send(Control::Type::Capture, wireRequest, Capture::encodeTarget(m_capture->job->target()))) {
             m_captureDeadline.start(qMax(1, m_options.captureTimeoutMs));
+            emit captureStateChanged(CaptureState::Acquiring);
+        }
     });
 }
 
 bool ScannerController::receiveCapture(const Control::Message &message)
 {
     using Control::Type;
-    if (captureState() != CaptureState::Acquiring || message.request != m_capture->wireRequest)
+    if ((captureState() != CaptureState::Acquiring && captureState() != CaptureState::Cancelling)
+        || message.request != m_capture->wireRequest || m_capture->wireComplete)
         return false;
-    const bool ready = m_state == State::Ready;
+    const bool publishable = m_state == State::Ready && !m_finishing && captureState() == CaptureState::Acquiring;
     if (message.type == Type::CaptureProgress) {
         const auto progress = Capture::decodeProgress(message.data);
         const auto &previous = m_capture->progress;
         if (!progress || (previous && (progress->bytes <= previous->bytes || progress->total != previous->total)))
             return false;
-        if (ready) {
-            m_capture->progress = progress;
+        m_capture->progress = progress;
+        if (publishable) {
             m_captureDeadline.start(qMax(1, m_options.captureTimeoutMs));
             emit captureProgress(m_capture->request, *progress);
         }
@@ -348,10 +425,10 @@ bool ScannerController::receiveCapture(const Control::Message &message)
         const auto problem = Capture::decodeProblem(message.data);
         if (!problem)
             return false;
-        if (ready)
-            finishCapture({*problem, {}});
-        else
-            m_capture->phase = CaptureState::Validating;
+        m_capture->wireComplete = true;
+        if (publishable)
+            finishCapture({*problem, {}}, problem->error != Capture::Error::NoDevice
+                                             && !Capture::requiresReconnect(*problem));
         return true;
     }
     if (message.type != Type::PageComplete || message.data.size() != 2)
@@ -360,10 +437,11 @@ bool ScannerController::receiveCapture(const Control::Message &message)
     const auto metadata = message.data.value("image"_L1);
     if (!target || *target != m_capture->job->target() || !metadata.isObject())
         return false;
-    m_capture->phase = CaptureState::Validating;
-    if (!ready)
+    m_capture->wireComplete = true;
+    if (!publishable)
         return true;
 
+    m_capture->phase = CaptureState::Validating;
     m_captureDeadline.start(qMax(1, m_options.validationTimeoutMs));
     runIo(this, [job = m_capture->job, metadata = metadata.toObject(), progress = m_capture->progress] {
         auto result = job->validate(metadata);
@@ -374,18 +452,47 @@ bool ScannerController::receiveCapture(const Control::Message &message)
         }
         return result;
     }, [this, request = m_capture->request, session = m_session](const auto &result) {
-        if (m_state == State::Ready && captureState() == CaptureState::Validating
+        if (m_state == State::Ready && !m_finishing && captureState() == CaptureState::Validating
             && m_session == session && m_capture->request == request)
             finishCapture(result);
     });
+    emit captureStateChanged(CaptureState::Validating);
     return true;
 }
 
-void ScannerController::finishCapture(const Capture::Result &result)
+bool ScannerController::receiveCancellation(const Control::Message &message)
+{
+    if (captureState() != CaptureState::Cancelling || message.request != m_capture->cancelRequest)
+        return false;
+    const auto connected = message.data.value("connected"_L1);
+    if (message.data.size() != 1 || !connected.isBool())
+        return false;
+    m_capture->wireComplete = true;
+    m_capture->cancelRequest = 0;
+    m_captureDeadline.stop();
+    if (m_state != State::Ready || m_finishing)
+        return true;
+    const auto problem = *m_capture->cancellation;
+    if (problem.error == Capture::Error::Timeout) {
+        m_failure = Failure::CaptureTimeout;
+        beginShutdown();
+    } else {
+        finishCapture({problem, {}}, connected.toBool());
+    }
+    return true;
+}
+
+void ScannerController::finishCapture(const Capture::Result &result, bool connected)
 {
     const auto request = m_capture->request;
     m_captureDeadline.stop();
     m_capture.reset();
+    if (!connected) {
+        m_latestGeneration = 0;
+        setDeviceState(DeviceState::Disconnected);
+    }
+    if (!m_capture)
+        emit captureStateChanged(CaptureState::Idle);
     emit captureCompleted(request, result);
 }
 
@@ -449,9 +556,13 @@ bool ScannerController::receive(const Control::Message &message)
         if (message.type != Type::Ready || message.request != 1)
             return false;
         m_readyReceived = true;
-        if (m_state == State::Handshaking) {
+        if (m_state == State::Handshaking && !m_finishing) {
             m_deadline.stop();
             setState(State::Ready);
+            if (m_state == State::Ready && m_recovery == Recovery::Starting) {
+                m_recovery = Recovery::None;
+                openDevice(m_knownDevice);
+            }
         }
         return true;
     }
@@ -472,6 +583,8 @@ bool ScannerController::receive(const Control::Message &message)
     if (message.type == Type::CaptureProgress || message.type == Type::PageComplete
         || message.type == Type::CaptureFailed)
         return receiveCapture(message);
+    if (message.type == Type::CaptureCancelled)
+        return receiveCancellation(message);
     return receiveDevice(message);
 }
 
@@ -486,7 +599,7 @@ bool ScannerController::receiveDevice(const Control::Message &message)
         if (device.type != Type::OpenDevice || device.opened || !device.response.isEmpty())
             return false;
         device.opened = true;
-        if (m_state == State::Ready) {
+        if (m_state == State::Ready && !m_finishing) {
             m_deviceDeadline.start(qMax(1, m_options.initializationTimeoutMs));
             setDeviceState(DeviceState::InitializingOptions);
         }
@@ -515,9 +628,13 @@ bool ScannerController::receiveDevice(const Control::Message &message)
             return false;
         m_latestGeneration = generation;
     }
+    if (device.type == Type::CloseDevice && success) {
+        m_knownDevice.clear();
+        m_latestGeneration = 0;
+    }
     m_device.reset();
     m_deviceDeadline.stop();
-    if (m_state == State::Ready) {
+    if (m_state == State::Ready && !m_finishing) {
         setDeviceState(reply->connected ? DeviceState::Connected : DeviceState::Disconnected);
         emit deviceCompleted(message.request, *reply);
     }
@@ -594,30 +711,44 @@ void ScannerController::deadlineExpired()
         fail(Failure::ShutdownTimeout);
         break;
     case State::Failed:
-        m_process->kill();
+        if (!m_killSent) {
+            forceWorkerExit();
+        } else if (m_process->state() != QProcess::NotRunning) {
+            m_exitUnconfirmed = true;
+            emit workerExitUnconfirmed();
+        }
         break;
     default:
         break;
     }
 }
 
-void ScannerController::fail(Failure failure)
+void ScannerController::forceWorkerExit()
+{
+    m_killSent = true;
+    m_process->kill();
+    m_deadline.start(qMax(1, m_options.exitConfirmationTimeoutMs));
+}
+
+void ScannerController::fail(Failure failure, bool terminateFirst)
 {
     if (m_state == State::Failed)
         return;
-    m_failure = failure;
+    if (m_failure == Failure::None)
+        m_failure = failure;
     m_deadline.stop();
     m_frameDeadline.stop();
     m_deviceDeadline.stop();
     m_captureDeadline.stop();
     m_process->closeReadChannel(QProcess::StandardOutput);
-    if (failure == Failure::ShutdownTimeout) {
+    if (terminateFirst || failure == Failure::ShutdownTimeout) {
         m_process->terminate();
         m_deadline.start(qMax(1, m_options.terminateGraceMs));
     } else {
-        m_process->kill();
+        forceWorkerExit();
     }
     setState(State::Failed);
+    setDeviceState(DeviceState::Disconnected);
 }
 
 void ScannerController::finishRun()
@@ -625,19 +756,25 @@ void ScannerController::finishRun()
     m_deadline.stop();
     m_frameDeadline.stop();
     m_deviceDeadline.stop();
+    m_captureDeadline.stop();
+    m_exitUnconfirmed = false;
     m_pings.clear();
     m_device.reset();
     if (m_capture) {
-        const auto error = m_failure == Failure::CaptureTimeout ? Capture::Error::Timeout : Capture::Error::Interrupted;
         const auto stage = captureState() == CaptureState::Preparing ? Capture::Stage::Prepare
             : captureState() == CaptureState::Validating ? Capture::Stage::Validate : Capture::Stage::Read;
-        finishCapture({{error, stage, {}}, {}});
+        const auto problem = m_capture->cancellation.value_or(Capture::Problem{Capture::Error::Interrupted, stage, {}});
+        finishCapture({problem, {}});
     }
     setDeviceState(DeviceState::Disconnected);
     if (m_state != State::Failed)
-        setState(State::Stopped);
+        setState(m_failure == Failure::None ? State::Stopped : State::Failed);
+    if (m_recovery == Recovery::Starting)
+        m_recovery = Recovery::None;
     m_finishing = false;
     m_active = false;
+    if (m_recovery == Recovery::WaitingForExit)
+        QTimer::singleShot(0, this, &ScannerController::startRecovery);
     emit settled();
 }
 

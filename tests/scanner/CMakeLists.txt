@@ -47,4 +47,4 @@ target_compile_definitions(test-scanner-capture PRIVATE
     VIRTUAL_SANE_CONFIG="${PROJECT_SOURCE_DIR}/probes/sane-ksanecore/virtual")
 add_dependencies(test-scanner-capture nanoscanstudio-worker scanner-capture-fixture scanner-test-peer)
 add_test(NAME scanner.capture COMMAND test-scanner-capture)
-set_tests_properties(scanner.capture PROPERTIES LABELS scanner-engine-1.3 TIMEOUT 60)
+set_tests_properties(scanner.capture PROPERTIES LABELS "scanner-engine-1.3;scanner-engine-1.4" TIMEOUT 60)

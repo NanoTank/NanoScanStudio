@@ -48,13 +48,16 @@ constexpr std::array TypeNames{
     std::pair{Type::CaptureProgress, "capture-progress"_L1},
     std::pair{Type::PageComplete, "page-complete"_L1},
     std::pair{Type::CaptureFailed, "capture-failed"_L1},
+    std::pair{Type::CancelCapture, "cancel-capture"_L1},
+    std::pair{Type::CaptureCancelled, "capture-cancelled"_L1},
 };
 
 bool carriesData(Type type)
 {
     return type == Type::OpenDevice || type == Type::SetOption || type == Type::SetOptionPart
         || type == Type::DevicePart || type == Type::Capture || type == Type::CaptureProgress
-        || type == Type::PageComplete || type == Type::CaptureFailed;
+        || type == Type::PageComplete || type == Type::CaptureFailed
+        || type == Type::CancelCapture || type == Type::CaptureCancelled;
 }
 
 int countMembers(const QJsonValue &value, int depth)

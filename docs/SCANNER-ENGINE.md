@@ -3,7 +3,8 @@
 The headless scanner engine consists of a reusable C++ controller, a
 shared control-protocol codec, and the `nanoscanstudio-worker`
 executable. The [accepted architecture](ARCHITECTURE.md) defines the
-later device and image-data interfaces.
+interfaces. Later protocol extensions cover [device sessions](SANE-SESSIONS.md),
+[capture](SCAN-CAPTURE.md) and [cancellation and recovery](SCANNER-RECOVERY.md).
 
 ## Build and test
 

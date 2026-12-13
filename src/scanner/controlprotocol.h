@@ -21,6 +21,7 @@ enum class Type {
     Discover, OpenDevice, CloseDevice, ListOptions, SetOption, SetOptionPart, SetOptionCommit,
     DeviceOpened, DevicePart, DeviceDone,
     Capture, CaptureProgress, PageComplete, CaptureFailed,
+    CancelCapture, CaptureCancelled,
 };
 enum class DecodeError { None, InvalidLength, InvalidMessage, UnsupportedVersion, UnexpectedMessage };
 enum class WorkerExit {

@@ -3,12 +3,15 @@
 #include <sane/sane.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <dlfcn.h>
+#include <fcntl.h>
 #include <limits>
+#include <signal.h>
 #include <string_view>
 #include <sys/statvfs.h>
 #include <unistd.h>
@@ -27,8 +30,9 @@ Function next(const char *name)
     return reinterpret_cast<Function>(::dlsym(RTLD_NEXT, name));
 }
 
-int frameIndex = -1;
-int canceled = 0;
+std::atomic<int> frameIndex{-1};
+std::atomic<int> canceled{0};
+std::atomic<bool> interrupt{false};
 int delivered = 0;
 int writes = 0;
 
@@ -40,6 +44,45 @@ bool planar()
 bool workSize()
 {
     return scenario().starts_with("memory-");
+}
+
+bool virtualAcquisition()
+{
+    return scenario().empty() || scenario() == "direct-only" || scenario() == "unreachable"
+        || scenario() == "virtual-paced";
+}
+
+void mark(const char *event)
+{
+    const auto *cache = std::getenv("XDG_CACHE_HOME");
+    if (!cache)
+        return;
+    char name[4096];
+    const int size = std::snprintf(name, sizeof(name), "%s/%s", cache, event);
+    if (size <= 0 || size >= int(sizeof(name)))
+        return;
+    const int fd = ::open(name, O_CREAT | O_WRONLY | O_CLOEXEC | O_NOFOLLOW, 0600);
+    if (fd >= 0)
+        ::close(fd);
+}
+
+SANE_Status waitForCancellation()
+{
+    mark("driver-waiting");
+    while (!interrupt)
+        ::usleep(1000);
+    return SANE_STATUS_CANCELLED;
+}
+
+[[noreturn]] void hang()
+{
+    for (;;)
+        ::pause();
+}
+
+bool coop()
+{
+    return scenario() == "cancel-start" || scenario() == "cancel-read" || scenario() == "planes-cancel";
 }
 
 int frameBytes()
@@ -60,6 +103,9 @@ int frameBytes()
         return 8;
     if (scenario() == "slow-unknown")
         return 4096 * 15;
+    if (scenario() == "cancel-read" || scenario() == "blocked-cancel" || scenario() == "ignored-cancel"
+        || scenario() == "capture-crash" || scenario() == "device-lost")
+        return 2 * 4096;
     return scenario().starts_with("disk-") || scenario() == "stall" ? 256 * 1024 : 16;
 }
 
@@ -74,20 +120,36 @@ bool spool(int fd)
 
 } // namespace
 
+extern "C" SANE_Status sane_get_devices(const SANE_Device ***devices, SANE_Bool localOnly)
+{
+    if (scenario() == "direct-only" || scenario() == "unreachable")
+        ::raise(SIGKILL);
+    return next<decltype(&sane_get_devices)>("sane_get_devices")(devices, localOnly);
+}
+
+extern "C" SANE_Status sane_open(SANE_String_Const name, SANE_Handle *handle)
+{
+    if (scenario() == "unreachable")
+        return SANE_STATUS_INVAL;
+    return next<decltype(&sane_open)>("sane_open")(name, handle);
+}
+
 extern "C" SANE_Status sane_start(SANE_Handle handle)
 {
-    if (scenario().empty())
+    if (virtualAcquisition())
         return next<decltype(&sane_start)>("sane_start")(handle);
     ++frameIndex;
     delivered = 0;
     if (scenario() == "planes-missing" && frameIndex == 2)
         return SANE_STATUS_IO_ERROR;
+    if (!canceled && (scenario() == "cancel-start" || (scenario() == "planes-cancel" && frameIndex == 1)))
+        return waitForCancellation();
     return SANE_STATUS_GOOD;
 }
 
 extern "C" SANE_Status sane_get_parameters(SANE_Handle handle, SANE_Parameters *parameters)
 {
-    if (scenario().empty())
+    if (virtualAcquisition())
         return next<decltype(&sane_get_parameters)>("sane_get_parameters")(handle, parameters);
     *parameters = {SANE_FRAME_GRAY, SANE_TRUE, 8, 8, 2, 8};
     if (planar()) {
@@ -117,7 +179,7 @@ extern "C" SANE_Status sane_get_parameters(SANE_Handle handle, SANE_Parameters *
     } else if (scenario() == "invalid-size") {
         parameters->lines = std::numeric_limits<int>::max();
         parameters->bytes_per_line = std::numeric_limits<int>::max();
-    } else if (workSize() || scenario().starts_with("disk-") || scenario() == "stall") {
+    } else if (frameBytes() >= 4096 && scenario() != "slow-unknown") {
         *parameters = {SANE_FRAME_GRAY, SANE_TRUE, 4096, 4096, frameBytes() / 4096, 8};
     } else if (scenario() == "slow-unknown") {
         *parameters = {SANE_FRAME_GRAY, SANE_TRUE, 4096, 4096, -1, 8};
@@ -127,7 +189,11 @@ extern "C" SANE_Status sane_get_parameters(SANE_Handle handle, SANE_Parameters *
 
 extern "C" SANE_Status sane_read(SANE_Handle handle, SANE_Byte *buffer, SANE_Int maximum, SANE_Int *length)
 {
-    if (scenario().empty())
+    if (scenario() == "virtual-paced") {
+        ::usleep(15000);
+        maximum = std::min(maximum, 512);
+    }
+    if (virtualAcquisition())
         return next<decltype(&sane_read)>("sane_read")(handle, buffer, maximum, length);
     *length = 0;
     if (scenario() == "invalid-read-count") {
@@ -138,8 +204,21 @@ extern "C" SANE_Status sane_read(SANE_Handle handle, SANE_Byte *buffer, SANE_Int
         *length = 1;
         return SANE_STATUS_EOF;
     }
-    if (scenario() == "stall" && delivered)
-        return SANE_STATUS_GOOD;
+    if (delivered) {
+        if (scenario() == "stall")
+            return SANE_STATUS_GOOD;
+        if ((!canceled && scenario() == "cancel-read") || scenario() == "blocked-cancel")
+            return waitForCancellation();
+        if (scenario() == "ignored-cancel") {
+            ::signal(SIGTERM, SIG_IGN);
+            mark("driver-waiting");
+            hang();
+        }
+        if (scenario() == "capture-crash")
+            ::raise(SIGKILL);
+        if (scenario() == "device-lost" && canceled)
+            return SANE_STATUS_IO_ERROR;
+    }
     if (delivered == frameBytes())
         return SANE_STATUS_EOF;
     if (scenario() == "slow-unknown")
@@ -161,12 +240,23 @@ extern "C" SANE_Status sane_read(SANE_Handle handle, SANE_Byte *buffer, SANE_Int
 
 extern "C" void sane_cancel(SANE_Handle handle)
 {
-    if (scenario().empty()) {
+    if (virtualAcquisition()) {
         next<decltype(&sane_cancel)>("sane_cancel")(handle);
-    } else {
-        frameIndex = -1;
-        ++canceled;
+        return;
     }
+    if (scenario() == "ignored-cancel") {
+        mark("cancel-ignored");
+        return;
+    }
+    interrupt = true;
+    if (scenario() == "blocked-cancel")
+        hang();
+    if (coop() && !canceled) {
+        ::usleep(120000);
+        mark("cancel-returned");
+    }
+    frameIndex = -1;
+    ++canceled;
 }
 
 extern "C" int fstatvfs(int fd, struct statvfs *result) noexcept

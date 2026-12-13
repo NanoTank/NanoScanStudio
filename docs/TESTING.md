@@ -45,6 +45,12 @@ on a supported local filesystem. The capture tests use the virtual SANE
 device, controlled frame and disk faults, and a synthetic protocol peer.
 Run the session and lifecycle checks when a change touches their paths.
 
+For phase 1.4, use the capture target for cancellation, timeout and
+recovery scenarios. At the phase 1 milestone, run the full production
+CTest suite once and record the targeted physical results in the
+[acceptance report](PHASE-1-ACCEPTANCE.md). The physical capture check is
+opt-in and uses the existing local SANE configuration.
+
 ## Planned test coverage
 
 As implementation progresses, consider Qt Test and CTest for fast,

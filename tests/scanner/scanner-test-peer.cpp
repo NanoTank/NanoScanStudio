@@ -122,9 +122,18 @@ int runCapturePeer(std::string_view scenario)
         target->image = QString(32, target->image.front() == u'a' ? u'b' : u'a');
     const Image image{ByteOrder::Unspecified, {},
                       {{Format::Gray, 8, 8, scenario == "capture-invalid-layout" ? 7 : 8, 2, true, 16}}, 16};
+    std::optional<Message> cancel;
+    if (scenario == "capture-late-success") {
+        cancel = readMessage();
+        if (!cancel || cancel->type != Type::CancelCapture
+            || cancel->data.value("capture-request"_L1).toInteger() != request->request)
+            return 2;
+    }
     send(encode({Type::PageComplete, request->session,
                  request->request - (scenario == "capture-stale" ? 1 : 0),
                  {{"target"_L1, encodeTarget(*target)}, {"image"_L1, encodeImage(image)}}}));
+    if (cancel)
+        send(encode({Type::CaptureCancelled, cancel->session, cancel->request, {{"connected"_L1, true}}}));
     const auto shutdown = readMessage();
     if (!shutdown || shutdown->type != Type::Shutdown)
         return 2;

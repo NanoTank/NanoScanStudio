@@ -166,6 +166,13 @@ std::optional<Problem> decodeProblem(const QJsonObject &object)
                    status.isNull() ? std::optional<int>() : code};
 }
 
+bool requiresReconnect(const Problem &problem)
+{
+    // SANE_STATUS_IO_ERROR can indicate a lost device. Reopen to establish readiness.
+    constexpr int SaneIoError = 9;
+    return problem.error == Error::Backend && problem.saneStatus == SaneIoError;
+}
+
 QJsonObject encodeImage(const Image &image)
 {
     QJsonArray frames;

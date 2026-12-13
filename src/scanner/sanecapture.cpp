@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "sanesession.h"
+#include "sanecancellation.h"
 
 #include <QScopeGuard>
 #include <QThread>
@@ -35,7 +36,7 @@ std::optional<Format> formatOf(SANE_Frame frame)
     }
 }
 
-Acquisition acquire(SANE_Handle handle, Writer &writer, Geometry geometry,
+Acquisition acquire(SANE_Handle handle, Writer &writer, Geometry geometry, SaneCancellation &cancellation,
                     const std::function<void(Progress)> &progress)
 {
     // SANE requires cancellation after the final EOF as well as on failure.
@@ -43,8 +44,11 @@ Acquisition acquire(SANE_Handle handle, Writer &writer, Geometry geometry,
     std::array<SANE_Byte, BlockBytes> buffer;
     Image image{ByteOrder::Unspecified, std::move(geometry), {}};
     do {
-        if (const auto status = sane_start(handle); status != SANE_STATUS_GOOD)
-            return backendProblem(Stage::Start, status);
+        const auto start = cancellation.call(handle, [handle] { return sane_start(handle); });
+        if (start != SANE_STATUS_GOOD)
+            return backendProblem(Stage::Start, start);
+        if (cancellation.requested())
+            return Problem{Error::Cancelled, Stage::Start, {}};
         SANE_Parameters params{};
         if (const auto status = sane_get_parameters(handle, &params); status != SANE_STATUS_GOOD)
             return backendProblem(Stage::Parameters, status);
@@ -74,13 +78,17 @@ Acquisition acquire(SANE_Handle handle, Writer &writer, Geometry geometry,
             ? std::optional(frameLimit) : std::nullopt;
         while (true) {
             SANE_Int length = 0;
-            const auto status = sane_read(handle, buffer.data(), int(buffer.size()), &length);
+            const auto status = cancellation.call(handle, [&] {
+                return sane_read(handle, buffer.data(), int(buffer.size()), &length);
+            });
             if (length < 0 || length > int(buffer.size()) || (status != SANE_STATUS_GOOD && length != 0))
                 return Problem{Error::InvalidData, Stage::Read, {}};
             if (status == SANE_STATUS_EOF)
                 break;
             if (status != SANE_STATUS_GOOD)
                 return backendProblem(Stage::Read, status);
+            if (cancellation.requested())
+                return Problem{Error::Cancelled, Stage::Read, {}};
             if (length == 0) {
                 QThread::msleep(10);
                 continue;
@@ -157,9 +165,12 @@ Capture::Geometry SaneSession::captureGeometry() const
 }
 
 std::variant<Capture::Problem, Capture::Image> SaneSession::capture(
-    const Capture::Target &target, const std::function<void(Capture::Progress)> &progress)
+    const Capture::Target &target, SaneCancellation &cancellation,
+    const std::function<void(Capture::Progress)> &progress)
 {
     using namespace Capture;
+    if (cancellation.requested())
+        return Problem{Error::Cancelled, Stage::Prepare, {}};
     if (!m_handle)
         return Problem{Error::NoDevice, Stage::Prepare, {}};
     Problem problem;
@@ -168,8 +179,12 @@ std::variant<Capture::Problem, Capture::Image> SaneSession::capture(
         return problem;
     if (problem = writer->checkSpace(1, Stage::Write); problem.error != Error::None)
         return problem;
-    auto result = acquire(m_handle, *writer, captureGeometry(), progress);
+    if (cancellation.requested())
+        return Problem{Error::Cancelled, Stage::Prepare, {}};
+    auto result = acquire(m_handle, *writer, captureGeometry(), cancellation, progress);
     if (const auto *image = std::get_if<Image>(&result)) {
+        if (cancellation.requested())
+            return Problem{Error::Cancelled, Stage::Finalize, {}};
         if (problem = writer->finish(image->bytes); problem.error != Error::None)
             return problem;
     }

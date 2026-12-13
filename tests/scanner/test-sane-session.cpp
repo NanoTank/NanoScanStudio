@@ -76,9 +76,116 @@ OptionReference reference(const ScannerController &controller, const Reply &snap
             option(snapshot, name).value("index"_L1).toInt(-1)};
 }
 
-int hardwareCheck()
+// A pair of transient, small-area flatbed attempts followed by a fresh open.
+int hardwareCapture(ScannerController &controller, Replies &replies, Reply snapshot)
 {
-    ScannerController controller(options());
+    namespace Capture = NanoScanStudio::Capture;
+    const auto source = option(snapshot, "source"_L1);
+    const auto selected = source.value("value"_L1).toString();
+    const auto isFlatbed = [](const QString &name) {
+        return name.contains("flatbed"_L1, Qt::CaseInsensitive) || name.contains("platen"_L1, Qt::CaseInsensitive)
+            || name.contains("document table"_L1, Qt::CaseInsensitive);
+    };
+    if (!source.isEmpty() && !isFlatbed(selected)) {
+        const auto choices = source.value("constraint"_L1).toObject().value("values"_L1).toArray();
+        QString flatbed;
+        for (const auto &choice : choices) {
+            if (isFlatbed(choice.toString())) {
+                flatbed = choice.toString();
+                break;
+            }
+        }
+        if (flatbed.isEmpty() || !source.value("writable"_L1).toBool()) {
+            qInfo("Physical acquisition requires an available flatbed source (%lld source choices).",
+                  static_cast<long long>(choices.size()));
+            return 77;
+        }
+        const auto response = replies.expect(controller.setOption(reference(controller, snapshot, "source"_L1),
+                                                                   Action::Value, flatbed), 17000);
+        if (!response || response->error != Error::None
+            || !isFlatbed(option(*response, "source"_L1).value("value"_L1).toString())) {
+            qInfo("Physical flatbed selection was not confirmed.");
+            return 6;
+        }
+        snapshot = *response;
+    }
+    constexpr std::array axes{std::pair{"tl-x"_L1, "br-x"_L1}, std::pair{"tl-y"_L1, "br-y"_L1}};
+    for (const auto &[low, high] : axes) {
+        const auto start = option(snapshot, low);
+        const auto end = option(snapshot, high);
+        const auto type = end.value("type"_L1).toString();
+        if (!end.value("writable"_L1).toBool() || !start.value("value"_L1).isDouble()
+            || !end.value("value"_L1).isDouble() || start.value("type"_L1).toString() != type
+            || start.value("unit"_L1).toString() != "mm"_L1 || end.value("unit"_L1).toString() != "mm"_L1)
+            continue;
+        const qint64 desired = start.value("value"_L1).toInteger() + (type == "fixed"_L1 ? 30 * 65536 : 30);
+        if (end.value("value"_L1).toInteger() > desired) {
+            const auto response = replies.expect(controller.setOption(reference(controller, snapshot, high),
+                                                                       Action::Value, desired), 17000);
+            if (!response || response->error != Error::None) {
+                qInfo("Physical capture area could not be set.");
+                return 6;
+            }
+            snapshot = *response;
+        }
+    }
+
+    QSignalSpy captures(&controller, &ScannerController::captureCompleted);
+    const auto receiveCapture = [&](std::optional<quint64> request) -> std::optional<Capture::Result> {
+        if (!request || (captures.isEmpty() && !captures.wait(40000)))
+            return {};
+        const auto event = captures.takeFirst();
+        if (event.at(0).toULongLong() != *request)
+            return {};
+        return event.at(1).value<Capture::Result>();
+    };
+    const auto first = receiveCapture(controller.capture());
+    if (!first || !first->page) {
+        qInfo("Physical capture did not complete (category %d, stage %d, SANE status %d).",
+              first ? int(first->problem.error) : -1, first ? int(first->problem.stage) : -1,
+              first ? first->problem.saneStatus.value_or(-1) : -1);
+        return 7;
+    }
+    QTimer cancel;
+    cancel.setSingleShot(true);
+    QObject::connect(&controller, &ScannerController::captureStateChanged, &cancel, [&](auto phase) {
+        if (phase == ScannerController::CaptureState::Acquiring)
+            cancel.start(500);
+    });
+    bool cancelledDuringProgress = false;
+    QObject::connect(&controller, &ScannerController::captureProgress, &cancel, [&](auto, const auto &) {
+        cancelledDuringProgress = controller.cancelCapture();
+        cancel.stop();
+    });
+    QObject::connect(&cancel, &QTimer::timeout, &cancel, [&] { controller.cancelCapture(); });
+    const auto second = receiveCapture(controller.capture());
+    cancel.stop();
+    if (!second || second->page || second->problem.error != Capture::Error::Cancelled) {
+        qInfo("Physical cancellation was not confirmed.");
+        return 8;
+    }
+    const auto cancelFailure = controller.failure();
+    if (!controller.reconnect() || (replies.isEmpty() && !replies.wait(50000))) {
+        qInfo("Physical reopen did not return capabilities.");
+        return 9;
+    }
+    const auto reopened = replies.takeFirst().at(1).value<Reply>();
+    if (!reopened.connected || reopened.error != Error::None) {
+        qInfo("Physical reopen failed (category %d, SANE status %d).",
+              int(reopened.error), reopened.saneStatus.value_or(-1));
+        return 9;
+    }
+    qInfo("Physical capture, cancellation and fresh open passed (progress before cancel %d, process failure %d).",
+          cancelledDuringProgress, int(cancelFailure));
+    return 0;
+}
+
+int hardwareCheck(bool capture = false)
+{
+    auto config = options();
+    if (capture)
+        config.captureTimeoutMs = 30000;
+    ScannerController controller(config);
     QSignalSpy states(&controller, &ScannerController::stateChanged);
     Replies replies(controller);
     if (!controller.start())
@@ -127,6 +234,7 @@ int hardwareCheck()
               opened ? opened->saneStatus.value_or(-1) : -1);
         return 4;
     }
+    const int captureResult = capture ? hardwareCapture(controller, replies, *opened) : 0;
     int readable = 0;
     int geometry = 0;
     for (const auto &entry : descriptors) {
@@ -135,11 +243,14 @@ int hardwareCheck()
         const auto unit = record.value("unit"_L1).toString();
         geometry += unit == "mm"_L1 || unit == "dpi"_L1;
     }
-    const auto closed = replies.expect(controller.closeDevice(), 17000);
-    if (!closed || closed->error != Error::None || closed->connected)
-        return 5;
-    qInfo("Physical read-only session passed: %lld descriptors, %d current values, %d with mm or DPI units",
-          static_cast<long long>(descriptors.size()), readable, geometry);
+    bool closed = false;
+    if (controller.deviceState() == DeviceState::Connected) {
+        const auto response = replies.expect(controller.closeDevice(), 17000);
+        closed = response && response->error == Error::None && !response->connected;
+    }
+    if (closed)
+        qInfo("Physical session passed: %lld descriptors, %d current values, %d with mm or DPI units",
+              static_cast<long long>(descriptors.size()), readable, geometry);
     controller.stop();
     QElapsedTimer stopTime;
     stopTime.start();
@@ -150,7 +261,7 @@ int hardwareCheck()
               static_cast<int>(controller.state()), static_cast<int>(controller.failure()));
         return 6;
     }
-    return 0;
+    return captureResult != 0 ? captureResult : closed ? 0 : 5;
 }
 
 } // namespace
@@ -423,6 +534,8 @@ int main(int argc, char **argv)
     QCoreApplication application(argc, argv);
     if (argc == 2 && std::strcmp(argv[1], "--hardware") == 0)
         return hardwareCheck();
+    if (argc == 2 && std::strcmp(argv[1], "--hardware-capture") == 0)
+        return hardwareCheck(true);
     qputenv("SANE_CONFIG_DIR", VIRTUAL_SANE_CONFIG);
     TestSaneSession test;
     return QTest::qExec(&test, argc, argv);

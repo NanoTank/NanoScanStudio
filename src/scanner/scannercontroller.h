@@ -33,13 +33,16 @@ public:
         int initializationTimeoutMs = 15000;
         int captureTimeoutMs = 120000;
         int validationTimeoutMs = 30000;
+        int preparationTimeoutMs = 30000;
+        int cancellationGraceMs = 2000;
+        int exitConfirmationTimeoutMs = 2000;
     };
 
     enum class State { Idle, Starting, Handshaking, Ready, Stopping, Stopped, Failed };
     Q_ENUM(State)
     enum class DeviceState { Disconnected, Connecting, InitializingOptions, Connected, Closing };
     Q_ENUM(DeviceState)
-    enum class CaptureState { Idle, Preparing, Acquiring, Validating };
+    enum class CaptureState { Idle, Preparing, Acquiring, Validating, Cancelling };
     Q_ENUM(CaptureState)
     enum class Failure {
         None,
@@ -57,6 +60,7 @@ public:
         InitializationTimeout,
         DeviceOperationTimeout,
         CaptureTimeout,
+        CancellationTimeout,
     };
     Q_ENUM(Failure)
 
@@ -71,9 +75,11 @@ public:
     CaptureState captureState() const;
     QString sessionId() const { return m_session; }
     bool isSettled() const { return !m_active; }
+    bool isWorkerExitUnconfirmed() const { return m_exitUnconfirmed; }
 
     bool start();
     void stop();
+    bool reconnect();
     std::optional<quint32> ping();
     std::optional<quint32> discoverDevices();
     std::optional<quint32> openDevice(const QString &id);
@@ -82,17 +88,23 @@ public:
     std::optional<quint32> setOption(const Device::OptionReference &option, Device::Action action,
                                      const QJsonValue &value = QJsonValue::Undefined);
     std::optional<quint64> capture();
+    bool cancelCapture();
 
 signals:
     void stateChanged(State state);
     void pingCompleted(quint32 request);
     void deviceStateChanged(DeviceState state);
     void deviceCompleted(quint32 request, const Device::Reply &reply);
+    void captureStateChanged(CaptureState state);
     void captureProgress(quint64 request, const Capture::Progress &progress);
     void captureCompleted(quint64 request, const Capture::Result &result);
+    void workerExitUnconfirmed();
     void settled();
 
 private:
+    enum class Recovery { None, WaitingForExit, Starting };
+    void beginShutdown();
+    void startRecovery();
     void processStarted();
     void processError(QProcess::ProcessError error);
     void processFinished(int exitCode, QProcess::ExitStatus exitStatus);
@@ -101,9 +113,12 @@ private:
     bool receive(const Control::Message &message);
     bool receiveDevice(const Control::Message &message);
     bool receiveCapture(const Control::Message &message);
+    bool receiveCancellation(const Control::Message &message);
     void startJobStore();
     void prepareCapture();
-    void finishCapture(const Capture::Result &result);
+    void finishCapture(const Capture::Result &result, bool connected = true);
+    void beginCaptureCancellation(Capture::Error reason);
+    void captureDeadlineExpired();
     bool send(Control::Type type, quint32 request, const QJsonObject &data = {});
     std::optional<quint32> beginDevice(Control::Type type, const QJsonObject &data = {},
                                        QByteArray upload = {});
@@ -111,7 +126,8 @@ private:
     void deviceDeadlineExpired();
     void setDeviceState(DeviceState state);
     void setState(State state);
-    void fail(Failure failure);
+    void fail(Failure failure, bool terminateFirst = false);
+    void forceWorkerExit();
     void finishRun();
 
     Options m_options;
@@ -123,6 +139,7 @@ private:
     Control::Decoder m_decoder;
     QQueue<quint32> m_pings;
     QString m_session;
+    QString m_knownDevice;
     struct DeviceRequest
     {
         Control::Type type;
@@ -141,6 +158,9 @@ private:
         CaptureState phase = CaptureState::Preparing;
         std::shared_ptr<Capture::Job> job;
         std::optional<Capture::Progress> progress;
+        std::optional<Capture::Problem> cancellation;
+        quint32 cancelRequest = 0;
+        bool wireComplete = false;
     };
     std::optional<CaptureRequest> m_capture;
     quint64 m_lastCapture = 0;
@@ -152,10 +172,13 @@ private:
     State m_state = State::Idle;
     DeviceState m_deviceState = DeviceState::Disconnected;
     Failure m_failure = Failure::None;
+    Recovery m_recovery = Recovery::None;
     bool m_active = false;
     bool m_finishing = false;
     bool m_readyReceived = false;
     bool m_shutdownReceived = false;
+    bool m_killSent = false;
+    bool m_exitUnconfirmed = false;
 };
 
 } // namespace NanoScanStudio

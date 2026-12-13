@@ -13,6 +13,8 @@
 
 namespace NanoScanStudio {
 
+class SaneCancellation;
+
 // Lives exclusively on the worker's device thread.
 class SaneSession final
 {
@@ -27,8 +29,10 @@ public:
     Device::Reply close();
     Device::Reply options();
     Device::Reply setOption(const Device::Change &change);
+    bool isOpen() const { return m_handle != nullptr; }
     std::variant<Capture::Problem, Capture::Image> capture(
-        const Capture::Target &target, const std::function<void(Capture::Progress)> &progress);
+        const Capture::Target &target, SaneCancellation &cancel,
+        const std::function<void(Capture::Progress)> &progress);
 
 private:
     SANE_Status initialize();

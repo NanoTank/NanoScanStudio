@@ -16,6 +16,8 @@
   validated option changes with read-back in phase 1.2.
 - Added bounded native-depth capture, private disk-backed job files, and
   asynchronous page validation in phase 1.3.
+- Added asynchronous scan cancellation, timeout escalation, and direct
+  reconnection to known devices in phase 1.4.
 
 Phase 0.1 delivers documentation and repository configuration. Application
 development follows the [roadmap](docs/ROADMAP.md).

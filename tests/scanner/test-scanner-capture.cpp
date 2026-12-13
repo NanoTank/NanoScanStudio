@@ -5,6 +5,7 @@
 #include <QFile>
 #include <QJsonArray>
 #include <QProcess>
+#include <QSemaphore>
 #include <QTemporaryDir>
 #include <QThreadPool>
 #include <QtTest>
@@ -44,6 +45,38 @@ struct ScopedEnv
     }
     const char *name;
     std::optional<QByteArray> previous;
+};
+
+class PausedIo
+{
+public:
+    PausedIo()
+    {
+        m_pool->setMaxThreadCount(1);
+        m_pool->start([gate = m_gate] {
+            gate->entered.release();
+            gate->proceed.acquire();
+        });
+        entered = m_gate->entered.tryAcquire(1, WaitMs);
+    }
+
+    ~PausedIo()
+    {
+        m_gate->proceed.release();
+        m_pool->setMaxThreadCount(m_previousLimit);
+    }
+
+    bool entered = false;
+
+private:
+    struct Gate
+    {
+        QSemaphore entered;
+        QSemaphore proceed;
+    };
+    QThreadPool *m_pool = QThreadPool::globalInstance();
+    int m_previousLimit = m_pool->maxThreadCount();
+    std::shared_ptr<Gate> m_gate = std::make_shared<Gate>();
 };
 
 ScannerController::Options productionOptions(int inactivity = 2500)
@@ -358,10 +391,12 @@ private slots:
         QFETCH(bool, stall);
         const ScopedEnv preload("LD_PRELOAD", CAPTURE_FIXTURE);
         const ScopedEnv fixture("NANOSCAN_CAPTURE_FIXTURE", stall ? "stall" : "slow-unknown");
-        Client client(productionOptions(stall ? 700 : 2500));
+        Client client(productionOptions(stall ? 700 : 450));
         QVERIFY(client.open());
         QSignalSpy progress(&client.controller, &ScannerController::captureProgress);
         QSignalSpy pings(&client.controller, &ScannerController::pingCompleted);
+        QElapsedTimer elapsed;
+        elapsed.start();
         const auto request = client.controller.capture();
         QVERIFY(request);
         QTRY_COMPARE_WITH_TIMEOUT(client.controller.captureState(), CaptureState::Acquiring, WaitMs);
@@ -370,6 +405,10 @@ private slots:
         QVERIFY(ping);
         QTRY_VERIFY_WITH_TIMEOUT(!pings.isEmpty(), WaitMs);
         QCOMPARE(pings.takeFirst().at(0).toUInt(), *ping);
+        QTimer heartbeats;
+        connect(&heartbeats, &QTimer::timeout, &client.controller, [&] { client.controller.ping(); });
+        if (stall)
+            heartbeats.start(30);
         const auto result = client.takeResult(request);
         QVERIFY(result);
         if (stall) {
@@ -377,9 +416,11 @@ private slots:
             QCOMPARE(result->problem.error, Error::Timeout);
             QVERIFY(!result->page);
             QCOMPARE(progress.size(), 1);
+            QVERIFY(pings.size() >= 3);
             QTRY_COMPARE_WITH_TIMEOUT(jobCount(), 0, WaitMs);
         } else {
             QVERIFY(result->page);
+            QVERIFY(elapsed.elapsed() > 450);
             QCOMPARE(result->page->image().frames.front().height(), 15);
             QVERIFY(progress.size() >= 1 && progress.size() <= 4);
             qint64 bytes = 0;
@@ -391,6 +432,236 @@ private slots:
                 bytes = update.bytes;
             }
         }
+        client.controller.stop();
+        QTRY_VERIFY_WITH_TIMEOUT(client.controller.isSettled(), WaitMs);
+    }
+
+    void cooperativeCancel_data()
+    {
+        QTest::addColumn<QByteArray>("scenario");
+        QTest::newRow("blocked-start") << QByteArray("cancel-start");
+        QTest::newRow("blocked-read-after-bytes") << QByteArray("cancel-read");
+        QTest::newRow("next-plane") << QByteArray("planes-cancel");
+    }
+
+    void cooperativeCancel()
+    {
+        QFETCH(QByteArray, scenario);
+        const ScopedEnv preload("LD_PRELOAD", CAPTURE_FIXTURE);
+        const ScopedEnv fixture("NANOSCAN_CAPTURE_FIXTURE", scenario);
+        Client client;
+        QVERIFY(client.open());
+        const auto session = client.controller.sessionId();
+        const auto request = client.controller.capture();
+        QVERIFY(request);
+        QTRY_VERIFY_WITH_TIMEOUT(marked("driver-waiting"_L1), WaitMs);
+        QVERIFY(client.controller.cancelCapture());
+        QCOMPARE(client.controller.captureState(), CaptureState::Cancelling);
+        QVERIFY(client.controller.cancelCapture());
+        QVERIFY(!client.controller.capture());
+        const auto result = client.takeResult(request);
+        QVERIFY(result && !result->page);
+        QCOMPARE(result->problem.error, Error::Cancelled);
+        QVERIFY(marked("cancel-returned"_L1));
+        QCOMPARE(client.controller.sessionId(), session);
+        QCOMPARE(client.controller.deviceState(), ScannerController::DeviceState::Connected);
+        QTRY_COMPARE_WITH_TIMEOUT(jobCount(), 0, WaitMs);
+        const auto next = client.takeResult(client.controller.capture());
+        QVERIFY(next && next->page);
+        QVERIFY(client.captures.isEmpty());
+        client.controller.stop();
+        QTRY_VERIFY_WITH_TIMEOUT(client.controller.isSettled(), WaitMs);
+    }
+
+    void cancelsVirtualDuringTransfer()
+    {
+        const ScopedEnv preload("LD_PRELOAD", CAPTURE_FIXTURE);
+        const ScopedEnv fixture("NANOSCAN_CAPTURE_FIXTURE", "virtual-paced");
+        Client client;
+        QVERIFY(client.open());
+        QSignalSpy progress(&client.controller, &ScannerController::captureProgress);
+        bool accepted = false;
+        connect(&client.controller, &ScannerController::captureProgress, this, [&] {
+            if (!accepted)
+                accepted = client.controller.cancelCapture();
+        });
+        const auto result = client.takeResult(client.controller.capture());
+        QVERIFY(accepted && !progress.isEmpty());
+        QVERIFY(result && !result->page);
+        QCOMPARE(result->problem.error, Error::Cancelled);
+        QCOMPARE(client.controller.deviceState(), ScannerController::DeviceState::Connected);
+        client.controller.stop();
+        QTRY_VERIFY_WITH_TIMEOUT(client.controller.isSettled(), WaitMs);
+    }
+
+    void localCancellationAndTimeout_data()
+    {
+        QTest::addColumn<bool>("validating");
+        QTest::addColumn<bool>("timeout");
+        QTest::newRow("preparation-cancel") << false << false;
+        QTest::newRow("preparation-timeout") << false << true;
+        QTest::newRow("validation-cancel") << true << false;
+        QTest::newRow("validation-timeout") << true << true;
+    }
+
+    void localCancellationAndTimeout()
+    {
+        QFETCH(bool, validating);
+        QFETCH(bool, timeout);
+        auto options = productionOptions();
+        options.preparationTimeoutMs = 350;
+        options.validationTimeoutMs = 350;
+        Client client(options);
+        QVERIFY(client.open());
+        std::unique_ptr<PausedIo> pause;
+        if (!validating)
+            pause = std::make_unique<PausedIo>();
+        connect(&client.controller, &ScannerController::captureStateChanged, this, [&](CaptureState phase) {
+            if (validating && phase == CaptureState::Acquiring)
+                pause = std::make_unique<PausedIo>();
+        });
+        const auto request = client.controller.capture();
+        QVERIFY(request);
+        QTRY_COMPARE_WITH_TIMEOUT(client.controller.captureState(),
+                                  validating ? CaptureState::Validating : CaptureState::Preparing, WaitMs);
+        QVERIFY(pause && pause->entered);
+        QSignalSpy pings(&client.controller, &ScannerController::pingCompleted);
+        QVERIFY(client.controller.ping());
+        QVERIFY(pings.wait(WaitMs));
+        if (!timeout)
+            QVERIFY(client.controller.cancelCapture());
+        const auto result = client.takeResult(request);
+        QVERIFY(result && !result->page);
+        QCOMPARE(result->problem.error, timeout ? Error::Timeout : Error::Cancelled);
+        QCOMPARE(result->problem.stage, validating ? Stage::Validate : Stage::Prepare);
+        QCOMPARE(client.controller.state(), State::Ready);
+        QCOMPARE(client.controller.captureState(), CaptureState::Idle);
+        pause.reset();
+        QThreadPool::globalInstance()->waitForDone();
+        QTRY_COMPARE_WITH_TIMEOUT(jobCount(), 0, WaitMs);
+        QCOMPARE(client.captures.size(), 0);
+        client.controller.stop();
+        QTRY_VERIFY_WITH_TIMEOUT(client.controller.isSettled(), WaitMs);
+    }
+
+    void lateSuccessAfterCancel()
+    {
+        Client client({QStringLiteral(TEST_PEER), {u"capture-late-success"_s}});
+        QVERIFY(client.open());
+        const auto request = client.controller.capture();
+        QTRY_COMPARE_WITH_TIMEOUT(client.controller.captureState(), CaptureState::Acquiring, WaitMs);
+        QVERIFY(client.controller.cancelCapture());
+        const auto result = client.takeResult(request);
+        QVERIFY(result && !result->page);
+        QCOMPARE(result->problem.error, Error::Cancelled);
+        QTRY_COMPARE_WITH_TIMEOUT(jobCount(), 0, WaitMs);
+        QCOMPARE(client.captures.size(), 0);
+        client.controller.stop();
+        QTRY_COMPARE_WITH_TIMEOUT(client.controller.state(), State::Stopped, WaitMs);
+    }
+
+    void recoveryAfterEscalation_data()
+    {
+        QTest::addColumn<QByteArray>("scenario");
+        QTest::newRow("ignored-cancel-and-terminate") << QByteArray("ignored-cancel");
+        QTest::newRow("blocked-sane-cancel") << QByteArray("blocked-cancel");
+        QTest::newRow("worker-crash") << QByteArray("capture-crash");
+    }
+
+    void recoveryAfterEscalation()
+    {
+        QFETCH(QByteArray, scenario);
+        const ScopedEnv preload("LD_PRELOAD", CAPTURE_FIXTURE);
+        const ScopedEnv fixture("NANOSCAN_CAPTURE_FIXTURE", scenario);
+        auto options = productionOptions();
+        options.cancellationGraceMs = 350;
+        options.terminateGraceMs = 300;
+        Client client(options);
+        QVERIFY(client.open());
+        const auto session = client.controller.sessionId();
+        auto *worker = client.controller.findChild<QProcess *>();
+        QVERIFY(worker && worker->processId() > 0);
+        const qint64 oldPid = worker->processId();
+        QSignalSpy exits(worker, &QProcess::finished);
+        QSignalSpy settled(&client.controller, &ScannerController::settled);
+        bool reconnectAccepted = false;
+        connect(&client.controller, &ScannerController::stateChanged, this, [&](State state) {
+            if (state == State::Failed) {
+                if (scenario == "ignored-cancel") {
+                    QCOMPARE(worker->processId(), oldPid);
+                    QVERIFY(marked("cancel-ignored"_L1));
+                    QVERIFY(!client.controller.isSettled());
+                    QVERIFY(!client.controller.start());
+                }
+                reconnectAccepted = client.controller.reconnect();
+            } else if (state == State::Starting) {
+                QCOMPARE(exits.size(), 1);
+                QCOMPARE(settled.size(), 1);
+            }
+        });
+        // The current worker retains its fixture. Its replacement opens the
+        // virtual device directly, and the fixture fails any discovery call.
+        const ScopedEnv reopen("NANOSCAN_CAPTURE_FIXTURE", "direct-only");
+        const auto request = client.controller.capture();
+        QVERIFY(request);
+        if (scenario != "capture-crash") {
+            QTRY_VERIFY_WITH_TIMEOUT(marked("driver-waiting"_L1), WaitMs);
+            QVERIFY(client.controller.cancelCapture());
+            QVERIFY(client.controller.ping());
+        }
+        const auto result = client.takeResult(request);
+        QVERIFY(result && !result->page);
+        QCOMPARE(result->problem.error, scenario == "capture-crash" ? Error::Interrupted : Error::Cancelled);
+        QVERIFY(reconnectAccepted);
+        QTRY_VERIFY_WITH_TIMEOUT(!client.deviceReplies.isEmpty(), WaitMs);
+        const auto reopened = client.deviceReplies.takeFirst().at(1).value<Device::Reply>();
+        QCOMPARE(reopened.error, Device::Error::None);
+        QVERIFY(reopened.connected);
+        QVERIFY(!reopened.data.value("options"_L1).toArray().isEmpty());
+        QVERIFY(client.controller.sessionId() != session);
+        QVERIFY(!client.controller.setOption({session, 1, 0}, Device::Action::Value, 0));
+        QCOMPARE(client.controller.captureState(), CaptureState::Idle);
+        QVERIFY(client.captures.isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(jobCount(), 0, WaitMs);
+        const auto next = client.takeResult(client.controller.capture());
+        QVERIFY(next && next->page);
+        client.controller.stop();
+        QTRY_VERIFY_WITH_TIMEOUT(client.controller.isSettled(), WaitMs);
+    }
+
+    void disconnectedDeviceCanRemainUnavailable()
+    {
+        const ScopedEnv preload("LD_PRELOAD", CAPTURE_FIXTURE);
+        const ScopedEnv fixture("NANOSCAN_CAPTURE_FIXTURE", "device-lost");
+        Client client;
+        QVERIFY(client.open());
+        auto prior = client.takeResult(client.controller.capture());
+        QVERIFY(prior && prior->page);
+        std::array<char, 16> before{};
+        QCOMPARE(prior->page->read(0, before), before.size());
+        const auto result = client.takeResult(client.controller.capture());
+        QVERIFY(result && !result->page);
+        QVERIFY(requiresReconnect(result->problem));
+        QCOMPARE(client.controller.deviceState(), ScannerController::DeviceState::Disconnected);
+        QVERIFY(!client.controller.capture());
+        const ScopedEnv unavailable("NANOSCAN_CAPTURE_FIXTURE", "unreachable");
+        QVERIFY(client.controller.reconnect());
+        QTRY_VERIFY_WITH_TIMEOUT(!client.deviceReplies.isEmpty(), WaitMs);
+        const auto failed = client.deviceReplies.takeFirst().at(1).value<Device::Reply>();
+        QCOMPARE(failed.error, Device::Error::DeviceUnavailable);
+        QCOMPARE(client.controller.state(), State::Ready);
+        QCOMPARE(client.controller.deviceState(), ScannerController::DeviceState::Disconnected);
+        QVERIFY(!client.controller.capture());
+        const ScopedEnv available("NANOSCAN_CAPTURE_FIXTURE", "direct-only");
+        QVERIFY(client.controller.reconnect());
+        QTRY_COMPARE_WITH_TIMEOUT(client.controller.deviceState(), ScannerController::DeviceState::Connected, WaitMs);
+        QVERIFY(client.captures.isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(jobCount(), 1, WaitMs);
+        std::array<char, 16> after{};
+        QCOMPARE(prior->page->read(0, after), after.size());
+        QCOMPARE(before, after);
+        prior.reset();
+        QTRY_COMPARE_WITH_TIMEOUT(jobCount(), 0, WaitMs);
         client.controller.stop();
         QTRY_VERIFY_WITH_TIMEOUT(client.controller.isSettled(), WaitMs);
     }
@@ -555,6 +826,11 @@ private slots:
     }
 
 private:
+    bool marked(QLatin1StringView marker) const
+    {
+        return QFileInfo::exists(m_temp->path() + u'/' + marker);
+    }
+
     int jobCount() const
     {
         const QDir root(m_temp->path() + RootName);

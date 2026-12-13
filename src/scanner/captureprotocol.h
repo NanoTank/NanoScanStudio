@@ -18,7 +18,7 @@ enum class Format { Gray, Rgb, Red, Green, Blue };
 enum class ByteOrder { Unspecified, LittleEndian, BigEndian };
 enum class Unit { Millimeters, Pixels };
 enum class Error { None, NoDevice, Backend, InvalidData, ResourceLimit, Storage, NoSpace, Quota,
-                   ShortWrite, Interrupted, Timeout };
+                   ShortWrite, Interrupted, Timeout, Cancelled };
 enum class Stage { Prepare, Start, Parameters, Read, Write, Finalize, Validate };
 
 struct Problem
@@ -89,6 +89,7 @@ QJsonObject encodeProgress(const Progress &progress);
 std::optional<Progress> decodeProgress(const QJsonObject &object);
 QJsonObject encodeProblem(const Problem &problem);
 std::optional<Problem> decodeProblem(const QJsonObject &object);
+bool requiresReconnect(const Problem &problem);
 QJsonObject encodeImage(const Image &image);
 std::optional<Image> decodeImage(const QJsonObject &object);
 

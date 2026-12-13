@@ -115,7 +115,7 @@ multiframe images use indeterminate progress because the final length
 may depend on later frame parameters. The default capture inactivity
 deadline is 120 seconds. Job preparation and validation each use a
 30-second deadline. Worker shutdown and failure discard partial jobs.
-Phase 1.4 owns interactive cancellation and reconnection behavior.
+Phase 1.4 adds [interactive cancellation and reconnection](SCANNER-RECOVERY.md).
 
 ## Verification
 

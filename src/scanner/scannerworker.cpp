@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "controlprotocol.h"
 #include "parentdeath.h"
+#include "sanecancellation.h"
 #include "sanesession.h"
 
 #include <QCoreApplication>
@@ -149,18 +150,21 @@ private:
             m_state = State::Closing;
             m_shutdownRequest = message.request;
             return true;
+        case Type::CancelCapture:
+            return cancelCapture(message);
         case Type::Capture: {
             const auto target = Capture::decodeTarget(message.data);
             if (m_deviceRequest || !target)
                 return false;
-            m_deviceRequest = message.request;
+            m_deviceRequest = m_lastCaptureRequest = message.request;
+            m_acquisition = std::make_shared<SaneCancellation>();
             {
                 const QMutexLocker lock(&m_progressMutex);
                 m_progress.reset();
             }
             m_progressBytesSent = 0;
             m_progressTimer.start();
-            dispatch(message.type, {}, {}, target);
+            dispatch(message.type, {}, {}, target, m_acquisition);
             return true;
         }
         default:
@@ -173,6 +177,7 @@ private:
         using Control::Type;
         if (m_deviceRequest)
             return false;
+        m_lastCaptureRequest = 0;
         const auto id = message.data.value(u"id"_s).toString();
         if (message.type == Type::OpenDevice && (message.data.size() != 1 || !Device::validDeviceId(id)))
             return false;
@@ -206,7 +211,7 @@ private:
     }
 
     void dispatch(Control::Type type, QString id, std::optional<Device::Change> change,
-                  std::optional<Capture::Target> target = {})
+                  std::optional<Capture::Target> target = {}, std::shared_ptr<SaneCancellation> cancellation = {})
     {
         using Control::Type;
         if (!m_executor) {
@@ -218,13 +223,14 @@ private:
         auto *executor = m_executor;
         const auto request = m_deviceRequest;
         QMetaObject::invokeMethod(executor, [this, executor, request, type, id = std::move(id),
-                                            change = std::move(change), target = std::move(target)] {
+                                            change = std::move(change), target = std::move(target),
+                                            cancellation = std::move(cancellation)] {
             if (!executor->session)
                 executor->session.emplace();
             auto &session = *executor->session;
             Device::Reply result;
             switch (type) {
-            case Type::Capture: runCapture(session, *target); return;
+            case Type::Capture: runCapture(session, *target, *cancellation); return;
             case Type::Discover: result = session.discover(); break;
             case Type::CloseDevice: result = session.close(); break;
             case Type::ListOptions: result = session.options(); break;
@@ -259,10 +265,31 @@ private:
         }, Qt::QueuedConnection);
     }
 
-    void runCapture(SaneSession &session, const Capture::Target &target)
+    bool cancelCapture(const Control::Message &message)
+    {
+        const auto request = message.data.value("capture-request"_L1).toInteger();
+        if (message.data.size() != 1 || !m_lastCaptureRequest || request != m_lastCaptureRequest)
+            return false;
+        m_lastCaptureRequest = 0;
+        m_cancelRequest = message.request;
+        m_progressTimer.stop();
+        if (m_acquisition)
+            m_acquisition->request();
+        else
+            queueCancellation();
+        return true;
+    }
+
+    void queueCancellation()
+    {
+        m_captureReply = Control::Message{Control::Type::CaptureCancelled, m_session,
+            std::exchange(m_cancelRequest, 0), {{"connected"_L1, m_captureConnected}}};
+    }
+
+    void runCapture(SaneSession &session, const Capture::Target &target, SaneCancellation &cancellation)
     {
         QElapsedTimer lastUpdate;
-        const auto result = session.capture(target, [&](Capture::Progress progress) {
+        const auto result = session.capture(target, cancellation, [&](Capture::Progress progress) {
             if (lastUpdate.isValid() && lastUpdate.elapsed() < 100)
                 return;
             lastUpdate.start();
@@ -270,15 +297,22 @@ private:
             m_progress = progress;
         });
         const auto *image = std::get_if<Capture::Image>(&result);
+        if (!image && Capture::requiresReconnect(std::get<Capture::Problem>(result)))
+            session.close();
         const auto type = image ? Control::Type::PageComplete : Control::Type::CaptureFailed;
         auto data = image ? QJsonObject{{"target"_L1, Capture::encodeTarget(target)},
                                         {"image"_L1, Capture::encodeImage(*image)}}
                           : Capture::encodeProblem(std::get<Capture::Problem>(result));
-        QMetaObject::invokeMethod(&m_callbacks, [this, type, data = std::move(data)] {
+        QMetaObject::invokeMethod(&m_callbacks, [this, type, connected = session.isOpen(), data = std::move(data)] {
+            m_acquisition.reset();
             if (m_state != State::Ready)
                 return;
             m_progressTimer.stop();
-            m_captureReply.emplace(type, data);
+            m_captureConnected = connected;
+            if (m_cancelRequest)
+                queueCancellation();
+            else
+                m_captureReply = Control::Message{type, m_session, m_deviceRequest, data};
             flushOutput();
         }, Qt::QueuedConnection);
     }
@@ -304,6 +338,8 @@ private:
         if (!m_executor || m_executorStopping)
             return;
         m_executorStopping = true;
+        if (m_acquisition)
+            m_acquisition->request();
         QMetaObject::invokeMethod(m_executor, [executor = m_executor] {
             executor->session.reset();
             QThread::currentThread()->quit();
@@ -332,8 +368,9 @@ private:
         while (quota > 0) {
             if (m_pending.size() <= Control::MaxQueuedBytes - Control::MaxPayloadSize - Control::HeaderSize
                 && m_captureReply) {
-                if (!queue(m_captureReply->first, std::exchange(m_deviceRequest, 0), m_captureReply->second))
+                if (!queue(m_captureReply->type, m_captureReply->request, m_captureReply->data))
                     return;
+                m_deviceRequest = 0;
                 m_captureReply.reset();
             }
             if (m_pending.size() <= Control::MaxQueuedBytes - Control::MaxPayloadSize - Control::HeaderSize
@@ -397,15 +434,19 @@ private:
     QByteArray m_reply;
     QByteArray m_value;
     QMutex m_progressMutex;
+    std::shared_ptr<SaneCancellation> m_acquisition;
     std::optional<Capture::Progress> m_progress;
-    std::optional<std::pair<Control::Type, QJsonObject>> m_captureReply;
+    std::optional<Control::Message> m_captureReply;
     qint64 m_progressBytesSent = 0;
     qsizetype m_replyOffset = 0;
     std::optional<Device::Change> m_change;
     quint32 m_lastRequest = 0;
     quint32 m_deviceRequest = 0;
+    quint32 m_lastCaptureRequest = 0;
+    quint32 m_cancelRequest = 0;
     quint32 m_shutdownRequest = 0;
     bool m_executorStopping = false;
+    bool m_captureConnected = false;
     Control::WorkerExit m_exitCode = Control::WorkerExit::Clean;
     State m_state = State::AwaitHello;
 };
