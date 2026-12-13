@@ -23,6 +23,10 @@
   window settings in phase 2.1.
 - Revised the phase 2.1 layout after visual review with separate preview
   and result tabs, independent zoom fields, and a permanent action bar.
+- Connected the main window to the scanner controller in phase 2.2
+  for scanner management, dynamic hardware options, scan progress and
+  cancellation, and validated result retention and discard.
+- Added the approved application icon to the window and desktop integration.
 
 Phase 0.1 delivers documentation and repository configuration. Application
 development follows the [roadmap](docs/ROADMAP.md).

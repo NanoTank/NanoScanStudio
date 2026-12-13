@@ -9,18 +9,19 @@ preview the original, select the scan area, scan, optionally deskew, and save.
 
 **Status** — The scanner engine provides direct SANE sessions, dynamic
 options, validated native-depth capture into private job files,
-cancellation and controlled reconnection. Phase 2.1 adds the
-[Qt Widgets main window](docs/MAIN-WINDOW.md) with separate scan preview
-and result tabs and a permanent action bar. Phase 2.2 connects it to
-the scanner engine.
+cancellation and controlled reconnection. The
+[Qt Widgets main window](docs/MAIN-WINDOW.md) manages remembered scanners
+and their available options, and displays validated scan metadata in an
+independent result tab. Phase 3 adds image display and interactive preview.
+See the [phase 2 acceptance report](docs/PHASE-2-ACCEPTANCE.md).
 
 ## Planned capabilities
 
 - A native Qt 6 Widgets interface for Linux x86_64, with KDE Plasma as the
   preferred desktop and support for Wayland and X11.
 - Support for suitable SANE-compatible USB and network scanners. The
-  application is intended to open remembered devices directly where the
-  backend permits and keep the interface responsive when a scanner is offline.
+  application opens remembered devices directly where the backend permits
+  and keeps the interface responsive when a scanner is offline.
 - A zoomable preview with millimeter coordinates, precise scan area selection,
   outward rounding, and a configurable safety margin.
 - High-resolution capture at the device's available bit depths, optional

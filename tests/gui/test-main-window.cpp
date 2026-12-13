@@ -53,7 +53,7 @@ private slots:
         const auto *views = window.findChild<QTabWidget *>(u"scanViews"_s);
         QVERIFY(views && views->currentWidget());
         const auto *canvas = views->currentWidget()->findChild<QWidget *>(u"imageCanvas"_s);
-        const auto *details = window.findChild<QLabel *>(u"advancedDetails"_s);
+        const auto *details = window.findChild<QWidget *>(u"advancedDetails"_s);
         const auto *picker = window.findChild<QComboBox *>(u"scannerPicker"_s);
         const auto *connection = window.findChild<QLabel *>(u"connectionStatus"_s);
         QVERIFY(splitter && scroll && canvas && details && picker && connection);
@@ -81,8 +81,10 @@ private slots:
         QVERIFY(scroll->findChildren<QLineEdit *>().isEmpty());
         const auto commands = window.findChildren<QPushButton *>();
         QCOMPARE(commands.size(), 7);
-        for (auto *command : commands)
-            QVERIFY(!command->isEnabled() && !command->toolTip().isEmpty());
+        for (auto *command : commands) {
+            QCOMPARE(command->isEnabled(), command->objectName() == "manageScanners"_L1);
+            QVERIFY(!command->toolTip().isEmpty());
+        }
         const auto *progress = window.findChild<QProgressBar *>(u"scanProgress"_s);
         QVERIFY(progress && !progress->isEnabled());
         QCOMPARE(progress->value(), 0);
@@ -182,7 +184,7 @@ private slots:
             previousSplit = splitter->sizes();
 
             auto *advanced = window.findChild<QToolButton *>(u"advancedSettings"_s);
-            const auto *details = window.findChild<QLabel *>(u"advancedDetails"_s);
+            const auto *details = window.findChild<QWidget *>(u"advancedDetails"_s);
             QVERIFY(advanced && details && !details->isVisible());
             advanced->setFocus();
             QTest::keyClick(advanced, Qt::Key_Space);
@@ -195,7 +197,7 @@ private slots:
         restored.show();
         QVERIFY(QTest::qWaitForWindowExposed(&restored));
         const auto *splitter = restored.findChild<QSplitter *>(u"workspace"_s);
-        const auto *details = restored.findChild<QLabel *>(u"advancedDetails"_s);
+        const auto *details = restored.findChild<QWidget *>(u"advancedDetails"_s);
         QVERIFY(splitter && details);
         QCOMPARE(restored.size(), previousSize);
         QCOMPARE(splitter->sizes(), previousSplit);

@@ -141,13 +141,45 @@ ScanView::ScanView(Kind kind, QWidget *parent)
     auto *empty = new QVBoxLayout(canvas);
     empty->addStretch(1);
     empty->addWidget(new EmptyImageIcon(canvas), 0, Qt::AlignHCenter);
-    auto *message = new QLabel(kind == Kind::Preview ? tr("No preview yet") : tr("No scan result yet"), canvas);
-    message->setAlignment(Qt::AlignCenter);
-    empty->addWidget(message);
+    m_emptyMessage = new QLabel(kind == Kind::Preview ? tr("No preview yet") : tr("No scan result yet"), canvas);
+    m_emptyMessage->setAlignment(Qt::AlignCenter);
+    empty->addWidget(m_emptyMessage);
+    m_metadata = new QLabel(canvas);
+    m_metadata->setObjectName(u"scanMetadata"_s);
+    m_metadata->setAlignment(Qt::AlignCenter);
+    m_metadata->setTextFormat(Qt::PlainText);
+    m_metadata->setWordWrap(true);
+    m_metadata->hide();
+    empty->addWidget(m_metadata);
     empty->addStretch(1);
 
     stage->addWidget(canvas, 1, 1);
     layout->addWidget(frame, 1);
+}
+
+void ScanView::setPage(Capture::PageRef page)
+{
+    m_page = std::move(page);
+    m_emptyMessage->setVisible(!m_page);
+    m_metadata->setVisible(bool(m_page));
+    if (!m_page) {
+        m_metadata->clear();
+        return;
+    }
+
+    const auto &image = m_page->image();
+    const auto &frame = image.frames.front();
+    const auto color = frame.format == Capture::Format::Gray ? tr("Grayscale") : tr("RGB");
+    QStringList details{tr("Validated scan"),
+        tr("%L1 × %L2 px · %3 · %L4 bit per channel").arg(frame.width).arg(frame.height()).arg(color).arg(frame.depth),
+        tr("%L1 bytes").arg(image.bytes)};
+    if (image.geometry.xDpi && image.geometry.yDpi)
+        details.append(tr("%L1 × %L2 dpi").arg(*image.geometry.xDpi).arg(*image.geometry.yDpi));
+    else if (image.geometry.xDpi)
+        details.append(tr("Horizontal resolution: %L1 dpi").arg(*image.geometry.xDpi));
+    else if (image.geometry.yDpi)
+        details.append(tr("Vertical resolution: %L1 dpi").arg(*image.geometry.yDpi));
+    m_metadata->setText(details.join(u'\n'));
 }
 
 QWidget *ScanView::createToolbar(Kind kind)

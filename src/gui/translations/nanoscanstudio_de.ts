@@ -16,28 +16,12 @@
         <translation>Kein Scanner ausgewählt</translation>
     </message>
     <message>
-        <source>Scanner selection is unavailable in this version.</source>
-        <translation>Die Scannerauswahl ist in dieser Version noch nicht verfügbar.</translation>
-    </message>
-    <message>
         <source>Scanner</source>
         <translation>Scanner</translation>
     </message>
     <message>
-        <source>Disconnected</source>
-        <translation>Nicht verbunden</translation>
-    </message>
-    <message>
-        <source>Scanner connection is unavailable in this version.</source>
-        <translation>Die Scannerverbindung ist in dieser Version noch nicht verfügbar.</translation>
-    </message>
-    <message>
         <source>Manage scanners</source>
         <translation>Scanner verwalten</translation>
-    </message>
-    <message>
-        <source>Scanner management is unavailable in this version.</source>
-        <translation>Die Scannerverwaltung ist in dieser Version noch nicht verfügbar.</translation>
     </message>
     <message>
         <source>Settings</source>
@@ -52,20 +36,16 @@
         <translation>Scaneinstellungen</translation>
     </message>
     <message>
-        <source>There is no scan result yet.</source>
-        <translation>Es liegt noch kein Scanergebnis vor.</translation>
-    </message>
-    <message>
         <source>Discard</source>
         <translation>Verwerfen</translation>
     </message>
     <message>
-        <source>Save…</source>
-        <translation>Speichern…</translation>
+        <source>Discard the current scan result.</source>
+        <translation>Das aktuelle Scanergebnis verwerfen.</translation>
     </message>
     <message>
-        <source>Scanner options are unavailable in this version.</source>
-        <translation>Die Scanneroptionen sind in dieser Version noch nicht verfügbar.</translation>
+        <source>Save…</source>
+        <translation>Speichern…</translation>
     </message>
     <message>
         <source>Scan profile</source>
@@ -74,22 +54,6 @@
     <message>
         <source>Profile selection is unavailable in this version.</source>
         <translation>Die Profilauswahl ist in dieser Version noch nicht verfügbar.</translation>
-    </message>
-    <message>
-        <source>Source</source>
-        <translation>Vorlagenquelle</translation>
-    </message>
-    <message>
-        <source>Resolution</source>
-        <translation>Auflösung</translation>
-    </message>
-    <message>
-        <source>Color mode</source>
-        <translation>Farbmodus</translation>
-    </message>
-    <message>
-        <source>Bit depth</source>
-        <translation>Farbtiefe</translation>
     </message>
     <message>
         <source>Paper size</source>
@@ -108,20 +72,8 @@
         <translation>Erweiterte Scannereinstellungen ein- oder ausblenden.</translation>
     </message>
     <message>
-        <source>Advanced options will appear when a scanner can supply them.</source>
-        <translation>Die erweiterten Optionen richten sich nach dem ausgewählten Scanner.</translation>
-    </message>
-    <message>
-        <source>No scan running</source>
-        <translation>Kein aktiver Scan</translation>
-    </message>
-    <message>
         <source>Scan progress</source>
         <translation>Scanfortschritt</translation>
-    </message>
-    <message>
-        <source>Scan actions are unavailable in this version.</source>
-        <translation>Die Scanfunktionen sind in dieser Version noch nicht verfügbar.</translation>
     </message>
     <message>
         <source>Scan preview</source>
@@ -136,20 +88,80 @@
         <translation>Trenner zwischen Einstellungen und Bildansichten</translation>
     </message>
     <message>
+        <source>Select a known scanner. Use Manage scanners to add one.</source>
+        <translation>Wähle einen bekannten Scanner. Über „Scanner verwalten“ kannst du einen hinzufügen.</translation>
+    </message>
+    <message>
+        <source>Search for scanners and manage known devices.</source>
+        <translation>Nach Scannern suchen und bekannte Geräte verwalten.</translation>
+    </message>
+    <message>
+        <source>Paper size selection is unavailable in this version.</source>
+        <translation>Die Papierformatauswahl folgt in einer späteren Phase.</translation>
+    </message>
+    <message>
+        <source>Interactive scan area selection is unavailable in this version.</source>
+        <translation>Die interaktive Bereichsauswahl folgt in einer späteren Phase.</translation>
+    </message>
+    <message>
         <source>Preview</source>
         <translation>Vorschau</translation>
+    </message>
+    <message>
+        <source>Preview capture requires the interactive preview.</source>
+        <translation>Die Vorschauerfassung benötigt die interaktive Vorschau.</translation>
     </message>
     <message>
         <source>Scan</source>
         <translation>Scannen</translation>
     </message>
     <message>
+        <source>Acquire a scan with the current settings.</source>
+        <translation>Mit den aktuellen Einstellungen scannen.</translation>
+    </message>
+    <message>
         <source>Cancel</source>
         <translation>Abbrechen</translation>
     </message>
     <message>
-        <source>There is no active scan to cancel.</source>
-        <translation>Es läuft kein Scan, der abgebrochen werden kann.</translation>
+        <source>Cancel the active scan.</source>
+        <translation>Den laufenden Scan abbrechen.</translation>
+    </message>
+    <message>
+        <source>Saving requires export support.</source>
+        <translation>Speichern wird mit dem Export verfügbar.</translation>
+    </message>
+    <message>
+        <source>Replace scan result?</source>
+        <translation>Scanergebnis ersetzen?</translation>
+    </message>
+    <message>
+        <source>The new scan is ready. Replace the unsaved scan result?</source>
+        <translation>Der neue Scan ist fertig. Das ungespeicherte Scanergebnis ersetzen?</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Ersetzen</translation>
+    </message>
+    <message>
+        <source>Discard scan result?</source>
+        <translation>Scanergebnis verwerfen?</translation>
+    </message>
+    <message>
+        <source>Discard the unsaved scan result?</source>
+        <translation>Das ungespeicherte Scanergebnis verwerfen?</translation>
+    </message>
+    <message>
+        <source>Close NanoScan Studio?</source>
+        <translation>NanoScan Studio schließen?</translation>
+    </message>
+    <message>
+        <source>Close the application and discard the unsaved scan result?</source>
+        <translation>Die Anwendung schließen und das ungespeicherte Scanergebnis verwerfen?</translation>
+    </message>
+    <message>
+        <source>Close and discard</source>
+        <translation>Schließen und verwerfen</translation>
     </message>
 </context>
 <context>
@@ -169,6 +181,38 @@
     <message>
         <source>No scan result yet</source>
         <translation>Noch kein Scanergebnis</translation>
+    </message>
+    <message>
+        <source>Grayscale</source>
+        <translation>Graustufen</translation>
+    </message>
+    <message>
+        <source>RGB</source>
+        <translation>RGB</translation>
+    </message>
+    <message>
+        <source>Validated scan</source>
+        <translation>Scan erfolgreich geprüft</translation>
+    </message>
+    <message>
+        <source>%L1 × %L2 px · %3 · %L4 bit per channel</source>
+        <translation>%L1 × %L2 px · %3 · %L4 Bit je Kanal</translation>
+    </message>
+    <message>
+        <source>%L1 bytes</source>
+        <translation>%L1 Byte</translation>
+    </message>
+    <message>
+        <source>%L1 × %L2 dpi</source>
+        <translation>%L1 × %L2 dpi</translation>
+    </message>
+    <message>
+        <source>Horizontal resolution: %L1 dpi</source>
+        <translation>Horizontale Auflösung: %L1 dpi</translation>
+    </message>
+    <message>
+        <source>Vertical resolution: %L1 dpi</source>
+        <translation>Vertikale Auflösung: %L1 dpi</translation>
     </message>
     <message>
         <source>Image zoom requires an image in this view.</source>
@@ -310,6 +354,419 @@
     <message>
         <source>Compare</source>
         <translation>Vergleichen</translation>
+    </message>
+</context>
+<context>
+    <name>NanoScanStudio::ScannerDialog</name>
+    <message>
+        <source>&amp;Search</source>
+        <translation>&amp;Suchen</translation>
+    </message>
+    <message>
+        <source>&amp;Add</source>
+        <translation>&amp;Hinzufügen</translation>
+    </message>
+    <message>
+        <source>&amp;Use scanner</source>
+        <translation>Scanner &amp;verwenden</translation>
+    </message>
+    <message>
+        <source>Re&amp;name…</source>
+        <translation>&amp;Umbenennen…</translation>
+    </message>
+    <message>
+        <source>&amp;Remove</source>
+        <translation>&amp;Entfernen</translation>
+    </message>
+    <message>
+        <source>Re&amp;connect</source>
+        <translation>Erneut ver&amp;binden</translation>
+    </message>
+    <message>
+        <source>Manage scanners</source>
+        <translation>Scanner verwalten</translation>
+    </message>
+    <message>
+        <source>Search results</source>
+        <translation>Suchergebnisse</translation>
+    </message>
+    <message>
+        <source>Known scanners</source>
+        <translation>Bekannte Scanner</translation>
+    </message>
+    <message>
+        <source>Rename scanner</source>
+        <translation>Scanner umbenennen</translation>
+    </message>
+    <message>
+        <source>Scanner name</source>
+        <translation>Scannername</translation>
+    </message>
+    <message>
+        <source>Search for scanners, then select a result and choose Add.</source>
+        <translation>Suche nach Scannern. Wähle anschließend ein Suchergebnis und dann „Hinzufügen“.</translation>
+    </message>
+</context>
+<context>
+    <name>NanoScanStudio::ScannerOptions</name>
+    <message>
+        <source>Source</source>
+        <translation>Vorlagenquelle</translation>
+    </message>
+    <message>
+        <source>Resolution</source>
+        <translation>Auflösung</translation>
+    </message>
+    <message>
+        <source>Horizontal resolution</source>
+        <translation>Horizontale Auflösung</translation>
+    </message>
+    <message>
+        <source>Vertical resolution</source>
+        <translation>Vertikale Auflösung</translation>
+    </message>
+    <message>
+        <source>Color mode</source>
+        <translation>Farbmodus</translation>
+    </message>
+    <message>
+        <source>Bit depth</source>
+        <translation>Farbtiefe</translation>
+    </message>
+    <message>
+        <source>Connect a scanner to read its settings.</source>
+        <translation>Verbinde einen Scanner, um seine Einstellungen zu lesen.</translation>
+    </message>
+    <message>
+        <source>Scanner option %1</source>
+        <translation>Scanneroption %1</translation>
+    </message>
+    <message>
+        <source>This scanner reports no additional options.</source>
+        <translation>Dieser Scanner meldet keine weiteren Optionen.</translation>
+    </message>
+    <message>
+        <source>dpi</source>
+        <translation>dpi</translation>
+    </message>
+    <message>
+        <source>px</source>
+        <translation>px</translation>
+    </message>
+    <message>
+        <source>bit</source>
+        <translation>Bit</translation>
+    </message>
+    <message>
+        <source>mm</source>
+        <translation>mm</translation>
+    </message>
+    <message>
+        <source>%</source>
+        <translation>%</translation>
+    </message>
+    <message>
+        <source>µs</source>
+        <translation>µs</translation>
+    </message>
+    <message>
+        <source>Allowed range: %1 to %2</source>
+        <translation>Zulässiger Bereich: %1 bis %2</translation>
+    </message>
+    <message>
+        <source>Step: %1</source>
+        <translation>Schrittweite: %1</translation>
+    </message>
+    <message>
+        <source>Allowed values: %1</source>
+        <translation>Zulässige Werte: %1</translation>
+    </message>
+    <message>
+        <source>On</source>
+        <translation>Ein</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Aus</translation>
+    </message>
+    <message>
+        <source>%1 %2</source>
+        <translation>%1 %2</translation>
+    </message>
+    <message>
+        <source>Color</source>
+        <translation>Farbe</translation>
+    </message>
+    <message>
+        <source>Grayscale</source>
+        <translation>Graustufen</translation>
+    </message>
+    <message>
+        <source>Line art</source>
+        <translation>Schwarzweiß</translation>
+    </message>
+    <message>
+        <source>Flatbed</source>
+        <translation>Flachbett</translation>
+    </message>
+    <message>
+        <source>Automatic document feeder</source>
+        <translation>Automatischer Vorlageneinzug</translation>
+    </message>
+    <message>
+        <source>Unavailable</source>
+        <translation>Nicht verfügbar</translation>
+    </message>
+    <message>
+        <source>Activate</source>
+        <translation>Ausführen</translation>
+    </message>
+    <message>
+        <source>Values… (%1)</source>
+        <translation>Werte… (%1)</translation>
+    </message>
+    <message>
+        <source>Enter a value supported by the scanner.</source>
+        <translation>Gib einen vom Scanner unterstützten Wert ein.</translation>
+    </message>
+    <message>
+        <source>One value per line (%1 values).</source>
+        <translation>Ein Wert je Zeile (%1 Werte).</translation>
+    </message>
+    <message>
+        <source>Scanner option values</source>
+        <translation>Werte der Scanneroption</translation>
+    </message>
+    <message>
+        <source>Enter %1 supported values.</source>
+        <translation>Gib %1 unterstützte Werte ein.</translation>
+    </message>
+</context>
+<context>
+    <name>NanoScanStudio::ScannerSession</name>
+    <message>
+        <source>The scanner service could not accept the request.</source>
+        <translation>Der Scannerdienst konnte die Anfrage nicht annehmen.</translation>
+    </message>
+    <message>
+        <source>The scanner service could not accept the setting.</source>
+        <translation>Der Scannerdienst konnte die Einstellung nicht annehmen.</translation>
+    </message>
+    <message>
+        <source>Scanner</source>
+        <translation>Scanner</translation>
+    </message>
+    <message>
+        <source>No scanners found.</source>
+        <translation>Keine Scanner gefunden.</translation>
+    </message>
+    <message>
+        <source>Search complete. Select a scanner to add.</source>
+        <translation>Suche abgeschlossen. Wähle einen Scanner zum Hinzufügen.</translation>
+    </message>
+    <message>
+        <source>The scanner adjusted the setting. The accepted value is shown.</source>
+        <translation>Der Scanner hat die Einstellung angepasst. Der übernommene Wert wird angezeigt.</translation>
+    </message>
+    <message>
+        <source>Scanner settings could not be read back. Reconnect to refresh them.</source>
+        <translation>Die Scannereinstellungen konnten nicht zurückgelesen werden. Verbinde den Scanner erneut, um sie zu aktualisieren.</translation>
+    </message>
+    <message>
+        <source>The scanner service could not start the scan.</source>
+        <translation>Der Scannerdienst konnte den Scan nicht starten.</translation>
+    </message>
+    <message>
+        <source>Scan complete.</source>
+        <translation>Scan abgeschlossen.</translation>
+    </message>
+    <message>
+        <source>Disconnecting…</source>
+        <translation>Verbindung wird getrennt…</translation>
+    </message>
+    <message>
+        <source>Searching…</source>
+        <translation>Suche läuft…</translation>
+    </message>
+    <message>
+        <source>Connecting…</source>
+        <translation>Verbindung wird hergestellt…</translation>
+    </message>
+    <message>
+        <source>Reading settings…</source>
+        <translation>Einstellungen werden gelesen…</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>Verbunden</translation>
+    </message>
+    <message>
+        <source>Connection failed</source>
+        <translation>Verbindung fehlgeschlagen</translation>
+    </message>
+    <message>
+        <source>Disconnected</source>
+        <translation>Nicht verbunden</translation>
+    </message>
+    <message>
+        <source>Waiting for the scanner driver to stop.</source>
+        <translation>Warte darauf, dass der Scannertreiber beendet wird.</translation>
+    </message>
+    <message>
+        <source>Closing scanner connection…</source>
+        <translation>Scannerverbindung wird geschlossen…</translation>
+    </message>
+    <message>
+        <source>Preparing scan…</source>
+        <translation>Scan wird vorbereitet…</translation>
+    </message>
+    <message>
+        <source>Scanning…</source>
+        <translation>Scan läuft…</translation>
+    </message>
+    <message>
+        <source>Validating scan…</source>
+        <translation>Scan wird geprüft…</translation>
+    </message>
+    <message>
+        <source>Cancelling scan…</source>
+        <translation>Scan wird abgebrochen…</translation>
+    </message>
+    <message>
+        <source>Searching for scanners…</source>
+        <translation>Scanner werden gesucht…</translation>
+    </message>
+    <message>
+        <source>Reading scanner settings…</source>
+        <translation>Scannereinstellungen werden gelesen…</translation>
+    </message>
+    <message>
+        <source>Disconnecting scanner…</source>
+        <translation>Scannerverbindung wird getrennt…</translation>
+    </message>
+    <message>
+        <source>Opening scanner…</source>
+        <translation>Scanner wird geöffnet…</translation>
+    </message>
+    <message>
+        <source>Applying scanner setting…</source>
+        <translation>Scannereinstellung wird übernommen…</translation>
+    </message>
+    <message>
+        <source>Use Manage scanners to add your first scanner.</source>
+        <translation>Füge über „Scanner verwalten“ deinen ersten Scanner hinzu.</translation>
+    </message>
+    <message>
+        <source>Ready to scan.</source>
+        <translation>Bereit zum Scannen.</translation>
+    </message>
+    <message>
+        <source>Select a scanner or reconnect in Manage scanners.</source>
+        <translation>Wähle einen Scanner oder verbinde ihn über „Scanner verwalten“ erneut.</translation>
+    </message>
+    <message>
+        <source>The scanner worker could not start.</source>
+        <translation>Der Scannerprozess konnte nicht gestartet werden.</translation>
+    </message>
+    <message>
+        <source>The scanner did not respond in time.</source>
+        <translation>Der Scanner hat nicht rechtzeitig geantwortet.</translation>
+    </message>
+    <message>
+        <source>The scanner did not respond while reading or applying settings.</source>
+        <translation>Der Scanner hat beim Lesen oder Übernehmen der Einstellungen nicht geantwortet.</translation>
+    </message>
+    <message>
+        <source>The scan timed out.</source>
+        <translation>Das Zeitlimit für den Scan wurde überschritten.</translation>
+    </message>
+    <message>
+        <source>The scanner worker had to be stopped. Reconnect before scanning.</source>
+        <translation>Der Scannerprozess musste beendet werden. Verbinde den Scanner vor dem nächsten Scan erneut.</translation>
+    </message>
+    <message>
+        <source>The scanner worker uses an incompatible protocol.</source>
+        <translation>Der Scannerprozess verwendet ein inkompatibles Protokoll.</translation>
+    </message>
+    <message>
+        <source>The scanner service exceeded a resource limit.</source>
+        <translation>Der Scannerdienst hat ein Ressourcenlimit überschritten.</translation>
+    </message>
+    <message>
+        <source>Communication with the scanner worker ended. Reconnect to continue.</source>
+        <translation>Die Kommunikation mit dem Scannerprozess ist beendet. Verbinde den Scanner erneut, um fortzufahren.</translation>
+    </message>
+    <message>
+        <source>The scanner backend could not start.</source>
+        <translation>Das Scanner-Backend konnte nicht gestartet werden.</translation>
+    </message>
+    <message>
+        <source>The scanner is unavailable. Check its connection and reconnect.</source>
+        <translation>Der Scanner ist nicht erreichbar. Prüfe die Verbindung und verbinde ihn erneut.</translation>
+    </message>
+    <message>
+        <source>The scanner is busy.</source>
+        <translation>Der Scanner ist beschäftigt.</translation>
+    </message>
+    <message>
+        <source>Access to the scanner was denied.</source>
+        <translation>Der Zugriff auf den Scanner wurde verweigert.</translation>
+    </message>
+    <message>
+        <source>The scanner rejected the requested value.</source>
+        <translation>Der Scanner hat den eingegebenen Wert abgelehnt.</translation>
+    </message>
+    <message>
+        <source>Scanner settings changed. Check the refreshed values.</source>
+        <translation>Die Scannereinstellungen haben sich geändert. Prüfe die aktualisierten Werte.</translation>
+    </message>
+    <message>
+        <source>This operation is unavailable on the scanner.</source>
+        <translation>Diese Funktion ist auf dem Scanner nicht verfügbar.</translation>
+    </message>
+    <message>
+        <source>The scanner settings exceed a resource limit.</source>
+        <translation>Die Scannereinstellungen überschreiten ein Ressourcenlimit.</translation>
+    </message>
+    <message>
+        <source>The scanner could not complete the request.</source>
+        <translation>Der Scanner konnte die Anfrage nicht abschließen.</translation>
+    </message>
+    <message>
+        <source>Scan cancelled.</source>
+        <translation>Scan abgebrochen.</translation>
+    </message>
+    <message>
+        <source>The scan was interrupted.</source>
+        <translation>Der Scan wurde unterbrochen.</translation>
+    </message>
+    <message>
+        <source>The scanner returned incomplete or invalid image data.</source>
+        <translation>Der Scanner hat unvollständige oder ungültige Bilddaten geliefert.</translation>
+    </message>
+    <message>
+        <source>The scanner is disconnected.</source>
+        <translation>Der Scanner ist nicht verbunden.</translation>
+    </message>
+    <message>
+        <source>The scanner could not finish the scan.</source>
+        <translation>Der Scanner konnte den Scan nicht abschließen.</translation>
+    </message>
+    <message>
+        <source>The scan exceeded a resource limit.</source>
+        <translation>Der Scan hat ein Ressourcenlimit überschritten.</translation>
+    </message>
+    <message>
+        <source>There is not enough space for the scan.</source>
+        <translation>Für den Scan ist nicht genügend Speicherplatz verfügbar.</translation>
+    </message>
+    <message>
+        <source>The scan could not be written to the private job store.</source>
+        <translation>Der Scan konnte nicht im privaten Auftragsspeicher gespeichert werden.</translation>
+    </message>
+    <message>
+        <source>The scan could not be completed.</source>
+        <translation>Der Scan konnte nicht abgeschlossen werden.</translation>
     </message>
 </context>
 </TS>

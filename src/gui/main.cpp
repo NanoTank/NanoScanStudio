@@ -2,10 +2,10 @@
 #include "mainwindow.h"
 
 #include <QApplication>
+#include <QDir>
 #include <QIcon>
 #include <QLibraryInfo>
 #include <QLocale>
-#include <QStyle>
 #include <QTranslator>
 
 int main(int argc, char **argv)
@@ -15,7 +15,11 @@ int main(int argc, char **argv)
     app.setApplicationName(QStringLiteral("NanoScanStudio"));
     app.setApplicationDisplayName(QStringLiteral("NanoScan Studio"));
     app.setDesktopFileName(QStringLiteral("io.github.nanotank.NanoScanStudio"));
-    app.setWindowIcon(QIcon::fromTheme(QStringLiteral("scanner"), app.style()->standardIcon(QStyle::SP_ComputerIcon)));
+    QIcon icon;
+    const QDir iconRoot(QStringLiteral(":/app-icons"));
+    for (const QString &size : iconRoot.entryList(QDir::Dirs | QDir::NoDotAndDotDot))
+        icon.addFile(iconRoot.filePath(size + QStringLiteral("/apps/nanoscanstudio.png")));
+    app.setWindowIcon(icon);
 
     const QLocale locale;
     QTranslator qtTranslations;

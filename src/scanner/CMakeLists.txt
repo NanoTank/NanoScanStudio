@@ -13,5 +13,7 @@ target_link_libraries(nanoscan_scanner_controller PUBLIC nanoscan_active_job_sto
 find_path(SANE_INCLUDE_DIR NAMES sane/sane.h REQUIRED)
 find_library(SANE_LIBRARY NAMES sane REQUIRED)
 add_executable(nanoscanstudio-worker scannerworker.cpp sanesession.cpp sanecapture.cpp)
+set_target_properties(nanoscanstudio-worker PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 target_include_directories(nanoscanstudio-worker PRIVATE "${SANE_INCLUDE_DIR}")
 target_link_libraries(nanoscanstudio-worker PRIVATE nanoscan_active_job_store "${SANE_LIBRARY}")
+install(TARGETS nanoscanstudio-worker RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")

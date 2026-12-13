@@ -2,6 +2,8 @@
 #include "mainwindow.h"
 
 #include "scanview.h"
+#include "scannerdialog.h"
+#include "scanneroptions.h"
 
 #include <QApplication>
 #include <QCloseEvent>
@@ -10,12 +12,14 @@
 #include <QFrame>
 #include <QIcon>
 #include <QLabel>
+#include <QMessageBox>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QScreen>
 #include <QScrollArea>
 #include <QSettings>
 #include <QShortcut>
+#include <QSignalBlocker>
 #include <QSplitter>
 #include <QStyleOptionFocusRect>
 #include <QStylePainter>
@@ -193,8 +197,8 @@ QFormLayout *settingsForm(QVBoxLayout *column)
 
 } // namespace
 
-MainWindow::MainWindow(QWidget *parent)
-    : QMainWindow(parent)
+MainWindow::MainWindow(QWidget *parent, ScannerController::Options options)
+    : QMainWindow(parent), m_scanners(std::move(options))
 {
     setWindowTitle(QApplication::applicationDisplayName());
 
@@ -207,12 +211,13 @@ MainWindow::MainWindow(QWidget *parent)
     m_workspace->setObjectName(u"workspace"_s);
     m_workspace->setChildrenCollapsible(false);
     m_workspace->addWidget(createSettingsPanel());
-    auto *views = new QTabWidget(m_workspace);
-    views->setObjectName(u"scanViews"_s);
-    views->setDocumentMode(true);
-    views->addTab(new ScanView(ScanView::Kind::Preview, views), tr("Scan preview"));
-    views->addTab(new ScanView(ScanView::Kind::Result, views), tr("Scan result"));
-    m_workspace->addWidget(views);
+    m_views = new QTabWidget(m_workspace);
+    m_views->setObjectName(u"scanViews"_s);
+    m_views->setDocumentMode(true);
+    m_views->addTab(new ScanView(ScanView::Kind::Preview, m_views), tr("Scan preview"));
+    m_resultView = new ScanView(ScanView::Kind::Result, m_views);
+    m_views->addTab(m_resultView, tr("Scan result"));
+    m_workspace->addWidget(m_views);
     m_workspace->setStretchFactor(0, 0);
     m_workspace->setStretchFactor(1, 1);
     auto *divider = m_workspace->handle(1);
@@ -237,6 +242,23 @@ MainWindow::MainWindow(QWidget *parent)
     if (!m_workspace->restoreState(settings.value(u"splitter"_s).toByteArray()))
         m_workspace->setSizes({settingsWidth, qMax(0, width() - settingsWidth)});
     m_advanced->setChecked(settings.value(u"advancedExpanded"_s, false).toBool());
+
+    connect(&m_scanners, &ScannerSession::devicesChanged, this, &MainWindow::rebuildPicker);
+    connect(&m_scanners, &ScannerSession::changed, this, &MainWindow::updateScannerUi);
+    connect(&m_scanners, &ScannerSession::settled, this, &QWidget::close, Qt::QueuedConnection);
+    connect(&m_scanners, &ScannerSession::pageReady, this, [this](const auto &page) {
+        m_candidate = page;
+        offerResult();
+    });
+    rebuildPicker();
+    updateScannerUi();
+}
+
+void MainWindow::showEvent(QShowEvent *event)
+{
+    QMainWindow::showEvent(event);
+    if (std::exchange(m_firstShow, false))
+        QTimer::singleShot(0, &m_scanners, &ScannerSession::restoreConnection);
 }
 
 QWidget *MainWindow::createDeviceBar()
@@ -246,23 +268,28 @@ QWidget *MainWindow::createDeviceBar()
     row->setContentsMargins(0, 0, 0, 0);
 
     auto *label = new QLabel(tr("&Scanner"), bar);
-    auto *picker = unavailableChoice(tr("No scanner selected"), tr("Scanner selection is unavailable in this version."), bar);
-    picker->setObjectName(u"scannerPicker"_s);
-    picker->setMinimumContentsLength(19);
-    picker->setMaximumWidth(500);
-    picker->setAccessibleName(tr("Scanner"));
-    label->setBuddy(picker);
+    m_picker = unavailableChoice(tr("No scanner selected"), tr("Select a known scanner. Use Manage scanners to add one."), bar);
+    m_picker->setObjectName(u"scannerPicker"_s);
+    m_picker->setMinimumContentsLength(19);
+    m_picker->setMaximumWidth(500);
+    m_picker->setAccessibleName(tr("Scanner"));
+    label->setBuddy(m_picker);
+    connect(m_picker, &QComboBox::activated, this, [this](int index) {
+        m_scanners.select(m_picker->itemData(index).toString());
+    });
 
-    auto *connection = new QLabel(tr("Disconnected"), bar);
-    connection->setObjectName(u"connectionStatus"_s);
-    connection->setToolTip(tr("Scanner connection is unavailable in this version."));
+    m_connection = new QLabel(bar);
+    m_connection->setObjectName(u"connectionStatus"_s);
 
     row->addWidget(label);
-    row->addWidget(picker, 2);
-    row->addWidget(connection);
+    row->addWidget(m_picker, 2);
+    row->addWidget(m_connection);
     row->addStretch(3);
-    row->addWidget(unavailableButton(tr("Manage scanners"), u"scanner"_s,
-                                    tr("Scanner management is unavailable in this version."), bar));
+    auto *manage = new QPushButton(QIcon::fromTheme(u"scanner"_s), tr("Manage scanners"), bar);
+    manage->setObjectName(u"manageScanners"_s);
+    manage->setToolTip(tr("Search for scanners and manage known devices."));
+    connect(manage, &QPushButton::clicked, this, &MainWindow::manageScanners);
+    row->addWidget(manage);
     row->addWidget(unavailableButton(tr("Settings"), u"configure"_s,
                                     tr("Application preferences are unavailable in this version."), bar));
     return bar;
@@ -281,14 +308,10 @@ QWidget *MainWindow::createSettingsPanel()
     layout->setContentsMargins(2, 0, layout->spacing(), 0);
     layout->addWidget(sectionTitle(tr("Scan settings"), panel));
 
-    const auto deviceTooltip = tr("Scanner options are unavailable in this version.");
     const auto placeholder = u"—"_s;
 
     auto *form = settingsForm(layout);
     form->addRow(tr("Scan profile"), unavailableChoice(placeholder, tr("Profile selection is unavailable in this version."), panel));
-    for (const auto &name : {tr("Source"), tr("Resolution"), tr("Color mode"), tr("Bit depth"),
-                             tr("Paper size"), tr("Scan area")})
-        form->addRow(name, unavailableChoice(placeholder, deviceTooltip, panel));
 
     layout->addWidget(separator(panel));
     m_advanced = new QToolButton(panel);
@@ -301,12 +324,14 @@ QWidget *MainWindow::createSettingsPanel()
     m_advanced->setArrowType(Qt::RightArrow);
     layout->addWidget(m_advanced, 0, Qt::AlignLeading);
 
-    auto *details = new QLabel(tr("Advanced options will appear when a scanner can supply them."), panel);
+    auto *details = new QWidget(panel);
     details->setObjectName(u"advancedDetails"_s);
-    details->setWordWrap(true);
     details->hide();
     layout->addWidget(details);
-    connect(m_advanced, &QToolButton::toggled, details, &QWidget::setVisible);
+    auto *options = new ScannerOptions(m_scanners, form, details, this);
+    form->addRow(tr("Paper size"), unavailableChoice(placeholder, tr("Paper size selection is unavailable in this version."), panel));
+    form->addRow(tr("Scan area"), unavailableChoice(placeholder, tr("Interactive scan area selection is unavailable in this version."), panel));
+    connect(m_advanced, &QToolButton::toggled, options, &ScannerOptions::setAdvancedVisible);
     connect(m_advanced, &QToolButton::toggled, this, [this](bool expanded) {
         m_advanced->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
     });
@@ -324,38 +349,159 @@ QWidget *MainWindow::createScanBar()
     auto *capture = new QWidget;
     auto *captureRow = new QHBoxLayout(capture);
     captureRow->setContentsMargins(0, 0, 0, 0);
-    const auto message = tr("Scan actions are unavailable in this version.");
-    captureRow->addWidget(scanButton(tr("Preview"), u"view-preview"_s, message, QStyle::SP_FileDialogContentsView, capture));
-    captureRow->addWidget(scanButton(tr("Scan"), u"document-scan"_s, message, QStyle::SP_DriveHDIcon, capture));
-    captureRow->addWidget(scanButton(tr("Cancel"), u"process-stop"_s, tr("There is no active scan to cancel."),
-                                     QStyle::SP_MediaStop, capture));
+    captureRow->addWidget(scanButton(tr("Preview"), u"view-preview"_s, tr("Preview capture requires the interactive preview."),
+                                     QStyle::SP_FileDialogContentsView, capture));
+    m_scan = scanButton(tr("Scan"), u"document-scan"_s, tr("Acquire a scan with the current settings."), QStyle::SP_DriveHDIcon, capture);
+    m_scan->setObjectName(u"startScan"_s);
+    captureRow->addWidget(m_scan);
+    connect(m_scan, &QPushButton::clicked, &m_scanners, &ScannerSession::scan);
+    m_cancel = scanButton(tr("Cancel"), u"process-stop"_s, tr("Cancel the active scan."), QStyle::SP_MediaStop, capture);
+    m_cancel->setObjectName(u"cancelScan"_s);
+    captureRow->addWidget(m_cancel);
+    connect(m_cancel, &QPushButton::clicked, &m_scanners, &ScannerSession::cancel);
 
     auto *activity = new QWidget;
     auto *activityRow = new QHBoxLayout(activity);
     activityRow->setContentsMargins(0, 0, 0, 0);
-    auto *status = new QLabel(tr("No scan running"), activity);
-    auto *progress = new QProgressBar(activity);
-    progress->setObjectName(u"scanProgress"_s);
-    progress->setAccessibleName(tr("Scan progress"));
-    progress->setValue(0);
-    progress->setTextVisible(false);
-    progress->setEnabled(false);
-    progress->setMinimumWidth(12 * status->fontMetrics().height());
-    progress->setMinimumHeight(qMax(progress->sizeHint().height(), status->fontMetrics().height()));
-    activityRow->addWidget(status);
-    activityRow->addWidget(progress, 1);
+    m_scanStatus = new QLabel(activity);
+    m_scanStatus->setObjectName(u"scanStatus"_s);
+    m_scanStatus->setWordWrap(true);
+    m_scanStatus->setTextFormat(Qt::PlainText);
+    m_scanStatus->setMaximumWidth(25 * m_scanStatus->fontMetrics().height());
+    m_progress = new QProgressBar(activity);
+    m_progress->setObjectName(u"scanProgress"_s);
+    m_progress->setAccessibleName(tr("Scan progress"));
+    m_progress->setMinimumWidth(12 * m_scanStatus->fontMetrics().height());
+    m_progress->setMinimumHeight(qMax(m_progress->sizeHint().height(), m_scanStatus->fontMetrics().height()));
+    activityRow->addWidget(m_scanStatus);
+    activityRow->addWidget(m_progress, 1);
 
     auto *result = new QWidget;
     auto *resultRow = new QHBoxLayout(result);
     resultRow->setContentsMargins(0, 0, 0, 0);
-    const auto noResult = tr("There is no scan result yet.");
-    resultRow->addWidget(scanButton(tr("Discard"), u"user-trash"_s, noResult, QStyle::SP_TrashIcon, result));
-    resultRow->addWidget(scanButton(tr("Save…"), u"document-save"_s, noResult, QStyle::SP_DialogSaveButton, result));
+    m_discard = scanButton(tr("Discard"), u"user-trash"_s, tr("Discard the current scan result."), QStyle::SP_TrashIcon, result);
+    m_discard->setObjectName(u"discardResult"_s);
+    resultRow->addWidget(m_discard);
+    connect(m_discard, &QPushButton::clicked, this, &MainWindow::discardResult);
+    resultRow->addWidget(scanButton(tr("Save…"), u"document-save"_s, tr("Saving requires export support."),
+                                    QStyle::SP_DialogSaveButton, result));
     return new ScanActionBar(capture, activity, result, this);
+}
+
+void MainWindow::rebuildPicker()
+{
+    const QSignalBlocker blocker(m_picker);
+    m_picker->clear();
+    for (const auto &device : m_scanners.known())
+        m_picker->addItem(device.name, device.id);
+    m_picker->setCurrentIndex(m_picker->findData(m_scanners.selected()));
+    updateScannerUi();
+}
+
+void MainWindow::updateScannerUi()
+{
+    m_picker->setEnabled(m_scanners.available() && !m_scanners.known().isEmpty());
+    m_connection->setText(m_scanners.connectionText());
+    m_scan->setEnabled(m_scanners.canScan() && !m_confirmation);
+    m_cancel->setEnabled(m_scanners.canCancel());
+    m_discard->setEnabled(m_resultView->page() && !m_scanners.isCapturing() && !m_confirmation && !m_closeApproved);
+    m_scanStatus->setText(m_scanners.status());
+    m_scanStatus->setToolTip(m_scanners.status());
+
+    const bool running = m_scanners.isCapturing();
+    const auto progress = m_scanners.progress();
+    const bool determinate = running && progress && progress->total;
+    m_progress->setEnabled(running);
+    m_progress->setTextVisible(determinate);
+    m_progress->setRange(0, running && !determinate ? 0 : 1000);
+    m_progress->setValue(determinate ? int(progress->bytes * 1000 / *progress->total) : 0);
+}
+
+void MainWindow::manageScanners()
+{
+    if (m_closeApproved)
+        return;
+    if (!m_scannerDialog) {
+        m_scannerDialog = new ScannerDialog(m_scanners, this);
+        m_scannerDialog->open();
+    } else {
+        m_scannerDialog->raise();
+        m_scannerDialog->activateWindow();
+    }
+}
+
+void MainWindow::confirm(const QString &title, const QString &question, const QString &action,
+                         std::function<void(bool)> done)
+{
+    auto *box = new QMessageBox(QMessageBox::Warning, title, question, QMessageBox::Cancel, this);
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    auto *accept = box->addButton(action, QMessageBox::DestructiveRole);
+    box->setDefaultButton(QMessageBox::Cancel);
+    m_confirmation = box;
+    connect(box, &QMessageBox::finished, this, [this, box, accept, done = std::move(done)] {
+        m_confirmation.clear();
+        done(box->clickedButton() == accept);
+        updateScannerUi();
+    });
+    box->open();
+    updateScannerUi();
+}
+
+void MainWindow::offerResult()
+{
+    if (!m_candidate || m_confirmation || m_closeApproved)
+        return;
+    const auto publish = [this](bool replace) {
+        if (replace) {
+            m_resultView->setPage(std::move(m_candidate));
+            m_views->setCurrentWidget(m_resultView);
+        }
+        m_candidate.reset();
+    };
+    if (m_resultView->page())
+        confirm(tr("Replace scan result?"), tr("The new scan is ready. Replace the unsaved scan result?"),
+                tr("Replace"), publish);
+    else
+        publish(true);
+}
+
+void MainWindow::discardResult()
+{
+    if (!m_resultView->page() || m_scanners.isCapturing() || m_confirmation)
+        return;
+    confirm(tr("Discard scan result?"), tr("Discard the unsaved scan result?"), tr("Discard"), [this](bool discard) {
+        if (discard)
+            m_resultView->setPage({});
+    });
 }
 
 void MainWindow::closeEvent(QCloseEvent *event)
 {
+    if (m_confirmation) {
+        event->ignore();
+        return;
+    }
+    if (!m_closeApproved && m_resultView->page()) {
+        event->ignore();
+        confirm(tr("Close NanoScan Studio?"), tr("Close the application and discard the unsaved scan result?"),
+                tr("Close and discard"), [this](bool closeApproved) {
+            if (closeApproved) {
+                m_closeApproved = true;
+                m_candidate.reset();
+                m_scanners.shutdown();
+                close();
+            } else {
+                offerResult();
+            }
+        });
+        return;
+    }
+    if (!std::exchange(m_closeApproved, true))
+        m_scanners.shutdown();
+    if (!m_scanners.isSettled()) {
+        event->ignore();
+        return;
+    }
     QSettings settings;
     settings.beginGroup(u"MainWindow"_s);
     settings.setValue(u"geometry"_s, saveGeometry());

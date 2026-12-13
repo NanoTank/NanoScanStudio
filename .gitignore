@@ -66,3 +66,5 @@ core.[0-9]*
 *.[jJ][pP][gG]
 *.[jJ][pP][eE][gG]
 *.[pP][dD][fF]
+!/assets/icons/hicolor/*/apps/nanoscanstudio.png
+!/assets/icons/source/nanoscanstudio-original.png

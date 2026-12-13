@@ -58,8 +58,8 @@ five permanent buttons use icons and full labels. Their positions stay
 fixed when switching views. Align the image tools to the left above the
 canvas. Persist window size, layout, scan profiles, and relevant
 preferences. Restore window position within the limits of the active
-display server. Use the existing application icon until a distinct
-NanoScan Studio icon is approved.
+display server. Use the approved NanoScan Studio icon in the window,
+taskbar and desktop entry.
 
 ## Scan workflow
 

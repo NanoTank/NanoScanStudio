@@ -1,14 +1,20 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets LinguistTools)
-include(GNUInstallDirs)
-
-add_library(nanoscan_main_window STATIC mainwindow.cpp mainwindow.h scanview.cpp scanview.h)
+add_library(nanoscan_main_window STATIC
+    mainwindow.cpp mainwindow.h
+    scannerdialog.cpp scannerdialog.h
+    scanneroptions.cpp scanneroptions.h
+    scannersession.cpp scannersession.h
+    scanview.cpp scanview.h
+)
 set_target_properties(nanoscan_main_window PROPERTIES AUTOMOC ON)
 target_include_directories(nanoscan_main_window PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(nanoscan_main_window PUBLIC Qt6::Widgets)
+target_link_libraries(nanoscan_main_window PUBLIC Qt6::Widgets nanoscan_scanner_controller)
 
 add_executable(nanoscanstudio main.cpp)
+set_target_properties(nanoscanstudio PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 target_link_libraries(nanoscanstudio PRIVATE nanoscan_main_window)
+add_dependencies(nanoscanstudio nanoscanstudio-worker)
 
 qt_add_translation(gui_catalog translations/nanoscanstudio_de.ts)
 qt_add_resources(nanoscanstudio "gui_translations"
@@ -17,6 +23,16 @@ qt_add_resources(nanoscanstudio "gui_translations"
     FILES ${gui_catalog}
 )
 
+set(icon_root "${PROJECT_SOURCE_DIR}/assets/icons/hicolor")
+file(GLOB icon_assets CONFIGURE_DEPENDS "${icon_root}/*/apps/nanoscanstudio.png")
+qt_add_resources(nanoscanstudio "application_icons"
+    PREFIX "/app-icons"
+    BASE "${icon_root}"
+    FILES ${icon_assets}
+)
+
 install(TARGETS nanoscanstudio RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 install(FILES io.github.nanotank.NanoScanStudio.desktop
     DESTINATION "${CMAKE_INSTALL_DATADIR}/applications")
+install(DIRECTORY "${icon_root}" DESTINATION "${CMAKE_INSTALL_DATADIR}/icons"
+    FILES_MATCHING PATTERN "nanoscanstudio.png")

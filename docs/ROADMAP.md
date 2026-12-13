@@ -60,3 +60,7 @@ and ADF and duplex delivery to phase 8.
 Interactive preview, physical scan-area selection, and image display
 remain in phase 3. Profiles and raster export are assigned to phase 4,
 image corrections to phases 4 and 5, and PDF export to phase 6.
+
+The [phase 2 acceptance report](PHASE-2-ACCEPTANCE.md) records the
+milestone verification and the build for the project owner's
+functional acceptance.

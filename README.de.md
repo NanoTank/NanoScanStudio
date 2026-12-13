@@ -11,17 +11,19 @@ begradigt bei Bedarf und speichert das Ergebnis.
 **Stand** — Die Scanner-Engine unterstützt direkte SANE-Gerätesitzungen,
 dynamische Optionen, validierte Bilderfassung in nativer Farbtiefe mit
 privaten Auftragsdateien, Scanabbruch und kontrollierte Wiederverbindung.
-Phase 2.1 ergänzt das [Qt-Widgets-Hauptfenster](docs/MAIN-WINDOW.md) mit
-getrennten Reitern für Scanvorschau und Scanergebnis und einer dauerhaft
-sichtbaren Aktionsleiste. Phase 2.2 verbindet es mit der Scanner-Engine.
+Das [Qt-Widgets-Hauptfenster](docs/MAIN-WINDOW.md) verwaltet gespeicherte
+Scanner und deren verfügbare Optionen. Es zeigt validierte Scanmetadaten
+in einem eigenen Ergebnisreiter an. Bilddarstellung und interaktive
+Vorschau folgen in Phase 3. Der [Abnahmebericht für Phase 2](docs/PHASE-2-ACCEPTANCE.md)
+hält die Prüfungen fest.
 
 ## Geplante Funktionen
 
 - Native Qt-6-Widgets-Oberfläche für Linux x86_64. KDE Plasma ist die
   bevorzugte Desktop-Umgebung. Wayland und X11 werden berücksichtigt.
 - Unterstützung geeigneter SANE-kompatibler USB- und Netzwerkscanner. Die
-  Anwendung soll gespeicherte Geräte direkt öffnen, sofern das Backend dies
-  erlaubt, und bei ausgeschaltetem Scanner bedienbar bleiben.
+  Anwendung öffnet gespeicherte Geräte direkt, sofern das Backend dies
+  erlaubt, und bleibt bei ausgeschaltetem Scanner bedienbar.
 - Zoombare Vorschau mit Millimeterkoordinaten, präziser Bereichsauswahl,
   Rundung nach außen und konfigurierbarem Sicherheitsrand.
 - Hochauflösende Scans mit den Farbtiefen des Geräts, optionale Begradigung

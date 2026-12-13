@@ -9,3 +9,20 @@ set_tests_properties(gui.main-window PROPERTIES
     LABELS gui-2.1
     TIMEOUT 20
 )
+
+add_executable(test-scanner-window test-scanner-window.cpp)
+set_target_properties(test-scanner-window PROPERTIES AUTOMOC ON)
+target_link_libraries(test-scanner-window PRIVATE nanoscan_main_window Qt6::Test)
+target_compile_definitions(test-scanner-window PRIVATE
+    PRODUCTION_WORKER="$<TARGET_FILE:nanoscanstudio-worker>"
+    SANE_FIXTURE="$<TARGET_FILE:scanner-sane-fixture>"
+    CAPTURE_FIXTURE="$<TARGET_FILE:scanner-capture-fixture>"
+    GUI_TRANSLATION="${PROJECT_BINARY_DIR}/src/gui/nanoscanstudio_de.qm"
+    VIRTUAL_SANE_CONFIG="${PROJECT_SOURCE_DIR}/probes/sane-ksanecore/virtual")
+add_dependencies(test-scanner-window nanoscanstudio scanner-sane-fixture scanner-capture-fixture)
+add_test(NAME gui.scanner-workflow COMMAND test-scanner-window)
+set_tests_properties(gui.scanner-workflow PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    LABELS gui-2.2
+    TIMEOUT 45
+)
