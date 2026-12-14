@@ -38,12 +38,53 @@ memory increased by 204,800 bytes. The longest observed interval of a 5 ms
 event timer was 11 ms. Export cancellation, a read failure on a later
 page and overwrite protection preserved the destination as expected.
 
+## Selected area correction
+
+The original Brother brscan4 system driver reproduced the rejected scan
+in True Gray, Black & White and 24bit Color[Fast]. The test used the
+flatbed origin, a 121.01 × 81.99 mm selection, a 1 mm safety margin and a
+100 dpi preview. The final scan resolution read back as 300 dpi before
+and after acquisition started. Outward rounding on the driver's
+coordinate grid produced an accepted area of 122.089 × 82.9924 mm.
+
+| Scan mode | Active format and depth | Row bytes | Total bytes |
+| --- | --- | ---: | ---: |
+| True Gray | Gray, 8 bit | 1424 | 1,359,920 |
+| Black & White | Gray, 1 bit | 178 | 169,990 |
+| 24bit Color[Fast] | RGB, 8 bit per channel | 4272 | 4,079,760 |
+
+All three modes estimated 1417 × 955 pixels and delivered a complete
+1424 × 955 frame with EOF and no row padding. The aligned width
+exceeded the estimate while remaining below the reported physical
+width. The coverage check previously rejected that relationship.
+At 300 dpi the actual raster also measured only 120.565 × 80.857 mm
+at the reported pitch, which was genuinely smaller than the selection.
+
+The application now maps that alignment and attempts one larger
+partial-flatbed scan when the measured shortfall can be compensated
+within the scanner's limits. The origin and DPI are preserved. The
+final coverage check still uses the intersection of the reported area
+and the delivered raster. The safety margin is clipped at the top and
+left flatbed limits. A shortfall in the remaining margin is reported
+separately. A fixture with a persistent height shortfall verified that
+the preceding result is retained.
+
+With the same selection, the corrected capture delivered
+1440 × 982 pixels, a nominal extent of 121.92 × 83.143 mm. This covers
+the entire selection. All three modes were displayed. The physical
+1-bit source matched the decoded PNG, TIFF, one-page PDF and first
+page of the two-page PDF pixel for pixel. qpdf validated both PDFs.
+The coverage numbers use the reported origin and pitch. Absolute
+optical coverage requires a measured reference on the platen.
+
 ## Release acceptance build
 
-The local Release installation includes the scanner worker, desktop entry
-and icons. The installed GUI started its matching worker using virtual
-SANE. Personal acceptance of Phase 5 is pending.
+The corrected local Release installation includes the scanner worker,
+desktop entry and icons. The installed GUI started its matching worker
+with virtual SANE. The final Release code also repeated the reported
+True Gray selection successfully using the installed worker. Personal
+acceptance of the correction is pending.
 
 ```bash
-./build-pdf-export-5-acceptance/bin/nanoscanstudio
+./build-pdf-export-5-corrected-acceptance/bin/nanoscanstudio
 ```

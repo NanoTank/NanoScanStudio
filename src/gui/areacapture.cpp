@@ -210,7 +210,9 @@ void ScannerSession::advanceAreaScan()
         return;
     }
     scan.planned = scan.preview || scan.fullFlatbed ? full : expanded(scan.selection, scan.margin);
-    const auto target = wholeSurface ? full : scan.planned;
+    if (full.isValid())
+        scan.planned = scan.planned.intersected(full);
+    const auto target = wholeSurface ? full : scan.retryArea.value_or(scan.planned);
     QSet<QString> blocked;
     for (auto it = scan.attempts.cbegin(); it != scan.attempts.cend(); ++it)
         if (it.value() >= 2)
@@ -231,13 +233,17 @@ void ScannerSession::advanceAreaScan()
         return;
     }
     if (scan.selection.isValid() && !covers(accepted, scan.selection)) {
-        if (!scan.full && covers(full, scan.selection)) {
+        if (!scan.retryArea && !scan.full && covers(full, scan.selection)) {
             scan.full = true;
             scan.attempts.clear();
             advanceAreaScan();
             return;
         }
         fail(tr("The scanner cannot cover the selection. Adjust or clear the area to continue."));
+        return;
+    }
+    if (scan.retryArea && accepted == millimeters(scan.geometry)) {
+        fail(tr("The delivered raster may cut off the selection. The previous image was kept."));
         return;
     }
     scan.geometry = geometry;
@@ -247,6 +253,37 @@ void ScannerSession::advanceAreaScan()
         return;
     }
     acceptCoverage(true);
+}
+
+bool ScannerSession::retryAreaCapture(QRectF coverage)
+{
+    auto &scan = *m_areaScan;
+    const auto full = bounds(scan.current);
+    if (!coverage.isValid() || !full.isValid() || scan.full || scan.retryArea || !flatbed(scan.current))
+        return false;
+
+    const auto accepted = millimeters(scan.geometry);
+    const auto shortX = accepted.right() - coverage.right();
+    const auto shortY = accepted.bottom() - coverage.bottom();
+    constexpr double MmPerInch = 25.4;
+    const auto retry = accepted.adjusted(0, 0,
+        shortX > Epsilon ? shortX + MmPerInch / *scan.geometry.xDpi : 0,
+        shortY > Epsilon ? shortY + MmPerInch / *scan.geometry.yDpi : 0).intersected(full);
+    // Keep the same origin. Allow for the measured loss and one pixel of
+    // rounding, then check whether the reachable extension can cover the area.
+    if (covers(retry, full) || !covers(retry.adjusted(0, 0, -shortX, -shortY), scan.selection)
+        || !nextEdge(scan.current, retry))
+        return false;
+
+    m_request = m_controller.listOptions();
+    if (!m_request)
+        return false;
+    scan.retryArea = retry;
+    scan.stage = AreaScan::Stage::Preparing;
+    scan.attempts.clear();
+    scan.writes = 0;
+    emit changed();
+    return true;
 }
 
 void ScannerSession::acceptCoverage(bool accepted)

@@ -30,9 +30,8 @@ Function next(const char *name)
     return reinterpret_cast<Function>(::dlsym(RTLD_NEXT, name));
 }
 
-// Synthetic transport for the fallback workflow. Options still come from
-// the virtual backend, including its 200 mm bed at 100 and 50 dpi.
-int virtualRasterWidth = 0;
+// Synthetic rasters with options still supplied by the virtual backend.
+SANE_Parameters virtualAreaRaster{};
 std::atomic<bool> acquiringVirtualArea{false};
 std::atomic<bool> pacedCancellation{false};
 thread_local bool pacedDeviceThread = false;
@@ -55,6 +54,23 @@ bool workSize()
 bool pacedAcquisition()
 {
     return scenario() == "virtual-paced" || scenario() == "virtual-area-paced";
+}
+
+bool virtualShortArea()
+{
+    return scenario() == "virtual-area-short" || scenario() == "virtual-area-clipped";
+}
+
+SANE_Status estimateShortArea(SANE_Handle handle, SANE_Parameters *parameters)
+{
+    const auto status = next<decltype(&sane_get_parameters)>("sane_get_parameters")(handle, parameters);
+    if (status != SANE_STATUS_GOOD)
+        return status;
+    const int width = std::max(16, parameters->pixels_per_line - 24);
+    const int height = std::max(1, parameters->lines - 24);
+    *parameters = {SANE_FRAME_RGB, SANE_TRUE, width * 3, width,
+                   scenario() == "virtual-area-clipped" ? std::min(height, 955) : height, 8};
+    return SANE_STATUS_GOOD;
 }
 
 bool virtualAcquisition()
@@ -256,7 +272,18 @@ extern "C" SANE_Status sane_start(SANE_Handle handle)
         }
         if (dpi != SANE_FIX(100) && dpi != SANE_FIX(50))
             return SANE_STATUS_INVAL;
-        virtualRasterWidth = dpi == SANE_FIX(100) ? 787 : 393;
+        const int width = dpi == SANE_FIX(100) ? 787 : 393;
+        virtualAreaRaster = {SANE_FRAME_RGB, SANE_TRUE, width * 3, width, width, 8};
+        acquiringVirtualArea = true;
+        delivered = 0;
+        return SANE_STATUS_GOOD;
+    }
+    if (virtualShortArea()) {
+        const auto status = estimateShortArea(handle, &virtualAreaRaster);
+        if (status != SANE_STATUS_GOOD)
+            return status;
+        virtualAreaRaster.pixels_per_line = (virtualAreaRaster.pixels_per_line + 15) / 16 * 16;
+        virtualAreaRaster.bytes_per_line = virtualAreaRaster.pixels_per_line * 3;
         acquiringVirtualArea = true;
         delivered = 0;
         return SANE_STATUS_GOOD;
@@ -280,10 +307,11 @@ extern "C" SANE_Status sane_start(SANE_Handle handle)
 extern "C" SANE_Status sane_get_parameters(SANE_Handle handle, SANE_Parameters *parameters)
 {
     if (acquiringVirtualArea) {
-        const auto width = virtualRasterWidth;
-        *parameters = {SANE_FRAME_RGB, SANE_TRUE, width * 3, width, width, 8};
+        *parameters = virtualAreaRaster;
         return SANE_STATUS_GOOD;
     }
+    if (virtualShortArea())
+        return estimateShortArea(handle, parameters);
     if (virtualAcquisition())
         return next<decltype(&sane_get_parameters)>("sane_get_parameters")(handle, parameters);
     *parameters = {SANE_FRAME_GRAY, SANE_TRUE, 8, 8, 2, 8};
@@ -325,7 +353,7 @@ extern "C" SANE_Status sane_get_parameters(SANE_Handle handle, SANE_Parameters *
 extern "C" SANE_Status sane_read(SANE_Handle handle, SANE_Byte *buffer, SANE_Int maximum, SANE_Int *length)
 {
     if (acquiringVirtualArea) {
-        *length = std::min(maximum, virtualRasterWidth * virtualRasterWidth * 3 - delivered);
+        *length = std::min(maximum, virtualAreaRaster.bytes_per_line * virtualAreaRaster.lines - delivered);
         if (!*length)
             return SANE_STATUS_EOF;
         std::memset(buffer, 0x7f, *length);
@@ -388,7 +416,7 @@ extern "C" SANE_Status sane_read(SANE_Handle handle, SANE_Byte *buffer, SANE_Int
 
 extern "C" void sane_cancel(SANE_Handle handle)
 {
-    if (scenario() == "virtual-area-unmapped") {
+    if (scenario() == "virtual-area-unmapped" || virtualShortArea()) {
         acquiringVirtualArea = false;
         return;
     }

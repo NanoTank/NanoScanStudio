@@ -85,7 +85,12 @@ a full flatbed capture with an explicit time and data warning.
 A selected final capture checks the intersection of the reported
 area and the raster-derived area against the selection and its
 margin. A possible loss of the selected area keeps the previous
-result. A shortfall restricted to the margin is reported when
+result. When a mappable flatbed raster falls short and the reported
+limits allow a larger partial area, one automatic retry extends the
+far edges by the measured loss and one pixel of rounding allowance.
+The retry uses the same origin and resolution and must pass the same
+coverage check. The safety margin is clipped to the scanner's
+coordinate limits. A shortfall in the reachable margin is reported when
 publishing the result. Coverage checks assume the reported origin and
 DPI and do not measure where the optical scan starts on the platen.
 
@@ -146,6 +151,8 @@ recorded the native driver's declared maximum of approximately
 | Same interior at 1200 dpi | 1281 × 1209 px | 1280 × 1209 px |
 | Second interior at 1200 dpi, near (64.49, 73.19) mm | 1280 × 1209 px | 1280 × 1209 px |
 | Graphical selection with margin at 1200 dpi | 1380 × 1309 px | 1392 × 1309 px |
+| Origin selection with margin at 300 dpi | 1417 × 955 px | 1424 × 955 px |
+| Compensated scan of the same selection at 300 dpi | 1437 × 982 px | 1440 × 982 px |
 
 The two reference rectangles spanned about 27.10 × 25.60 mm. The reported
 edges stayed fixed across resolution changes at the same position.

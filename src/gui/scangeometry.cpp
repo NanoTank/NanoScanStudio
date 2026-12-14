@@ -217,11 +217,11 @@ RasterMapping mapRaster(const Capture::Image &image)
             return estimated <= expected + RoundingPixels && delivered <= expected + RoundingPixels
                 && delivered <= estimated + RoundingPixels;
         };
-        // Some backends align scan-line widths after estimating the unaligned
-        // raster. An extension counts only when the estimate matches the
-        // geometry and the active width is the next small binary block.
+        // A shorter estimate can still be rounded up within the accepted area.
+        // Beyond that area, require the unaligned estimate to match its width.
         const auto alignedWidth = [&] {
-            if (frame.width <= expectedX + RoundingPixels || std::abs(width - expectedX) > RoundingPixels)
+            if (width > expectedX + RoundingPixels
+                || (frame.width > expectedX + RoundingPixels && width < expectedX - RoundingPixels))
                 return false;
             for (int block = 4; block <= 64 && width >= 2 * block; block *= 2)
                 if (frame.width > width && frame.width % block == 0 && frame.width - width < block)

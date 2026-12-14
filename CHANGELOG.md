@@ -57,6 +57,8 @@
   optional JPEG, physical page sizes and per-page ICC profiles.
 - Added an on-demand PDF page list with thumbnails, manual scan
   collection, reordering, orthogonal rotation and removal.
+- Recovered selected flatbed scans lost to a measurable raster shortfall
+  by retrying once with a larger area and checking the delivered coverage.
 
 Phase 0.1 delivers documentation and repository configuration. Application
 development follows the [roadmap](docs/ROADMAP.md).

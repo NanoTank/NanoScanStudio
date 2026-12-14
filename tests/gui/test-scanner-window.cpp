@@ -1420,6 +1420,8 @@ private slots:
         tabs->setCurrentWidget(preview);
         QCOMPARE(preview->page(), originalPreview);
 
+        QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled()
+            && named<QComboBox>(window, "option-source"_L1)->isEnabled(), WaitMs);
         auto *source = named<QComboBox>(window, "option-source"_L1);
         activate(source, choiceFor(source, u"Automatic Document Feeder"_s));
         QTRY_VERIFY_WITH_TIMEOUT(!preview->selectionCurrent(), WaitMs);
@@ -1478,6 +1480,67 @@ private slots:
         QVERIFY(!window.close());
         QTRY_VERIFY(confirmation(window));
         decide(confirmation(window), true);
+        QTRY_VERIFY_WITH_TIMEOUT(!window.isVisible(), WaitMs);
+    }
+
+    void selectedAreaRasterShortfall_data()
+    {
+        QTest::addColumn<bool>("recoverable");
+        QTest::newRow("recoverable") << true;
+        QTest::newRow("still-clipped") << false;
+    }
+
+    void selectedAreaRasterShortfall()
+    {
+        QFETCH(bool, recoverable);
+        const Env preload("LD_PRELOAD", CAPTURE_FIXTURE);
+        const Env scenario("NANOSCAN_CAPTURE_FIXTURE", recoverable ? "virtual-area-short" : "virtual-area-clipped");
+        remember(u"test:0"_s);
+        MainWindow window(nullptr, options());
+        window.show();
+        auto *scan = button(window, "startScan"_L1);
+        auto *previewButton = button(window, "startPreview"_L1);
+        auto *preview = qobject_cast<ScanView *>(named<QTabWidget>(window, "scanViews"_L1)->widget(0));
+        const auto *status = named<QLabel>(window, "scanStatus"_L1);
+        QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled(), WaitMs);
+        named<QToolButton>(window, "advancedSettings"_L1)->click();
+        enter(named<QLineEdit>(window, "option-resolution"_L1), u"300"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled(), WaitMs);
+        scan->click();
+        QTRY_VERIFY_WITH_TIMEOUT(resultView(window)->page() && scan->isEnabled(), WaitMs);
+        const auto previousPage = resultView(window)->page();
+        QTRY_VERIFY_WITH_TIMEOUT(previewButton->isEnabled(), WaitMs);
+        previewButton->click();
+        QTRY_VERIFY_WITH_TIMEOUT(preview->page() && scan->isEnabled(), WaitMs);
+        const QRectF target(0, 0, 121.01, 81.99);
+        QVERIFY(preview->restoreProfileArea(target));
+
+        scan->click();
+        QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled() || confirmation(window), WaitMs);
+        if (recoverable && confirmation(window))
+            decide(confirmation(window), true);
+        QVERIFY(!confirmation(window));
+        QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled(), WaitMs);
+        QCOMPARE(preview->selection(), target);
+        QCOMPARE(named<QLineEdit>(window, "option-resolution"_L1)->text(), u"300"_s);
+        QCOMPARE(named<QLineEdit>(window, "option-br-x"_L1)->text(), u"30"_s);
+        QCOMPARE(named<QLineEdit>(window, "option-br-y"_L1)->text(), u"30"_s);
+        const auto &page = resultView(window)->page();
+        if (recoverable) {
+            QVERIFY2(page && page != previousPage, qPrintable(status->text()));
+            const auto &image = page->image();
+            QCOMPARE(image.geometry.xDpi, std::optional(300.0));
+            const auto accepted = ScanGeometry::millimeters(image.geometry);
+            QVERIFY(accepted.width() > 123);
+            QVERIFY(accepted.height() > 83);
+            QVERIFY(ScanGeometry::covers(accepted.intersected(ScanGeometry::mapRaster(image).area), target));
+        } else {
+            QCOMPARE(page, previousPage);
+            QCOMPARE(status->text(), u"The delivered raster may cut off the selection. The previous image was kept."_s);
+        }
+        window.close();
+        if (confirmation(window))
+            decide(confirmation(window), true);
         QTRY_VERIFY_WITH_TIMEOUT(!window.isVisible(), WaitMs);
     }
 

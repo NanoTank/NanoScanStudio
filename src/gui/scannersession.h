@@ -93,6 +93,7 @@ private:
                        bool fullFlatbed = false);
     void advanceAreaScan();
     void receiveAreaOptions(const Device::Reply &reply);
+    bool retryAreaCapture(QRectF coverage);
     bool writeAreaOption(const QJsonObject &option, const QJsonValue &value);
     void restoreAreaOptions();
     void restoreNextOption();
@@ -133,6 +134,7 @@ private:
         bool fullFlatbed = false;
         QRectF selection;
         QRectF planned;
+        std::optional<QRectF> retryArea;
         double margin = 0;
         QHash<QString, double> resolutions;
         Capture::Geometry geometry;

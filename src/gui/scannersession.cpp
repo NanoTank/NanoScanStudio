@@ -562,6 +562,8 @@ void ScannerSession::receiveCapture(quint64 request, const Capture::Result &resu
             if (wrongDpi) {
                 scan.notice = tr("The scanner reported a different resolution during capture. The previous image was kept.");
             } else if (scan.selection.isValid() && !ScanGeometry::covers(coverage, scan.selection)) {
+                if (raster.approximate && scan.geometry == image.geometry && retryAreaCapture(coverage))
+                    return;
                 scan.notice = tr("The delivered raster may cut off the selection. The previous image was kept.");
             } else {
                 scan.page = result.page;
