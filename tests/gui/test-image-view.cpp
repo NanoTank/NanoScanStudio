@@ -147,6 +147,31 @@ private slots:
         QThreadPool::globalInstance()->waitForDone();
     }
 
+    void rotatedTiles()
+    {
+        std::array<quint16, 18> source;
+        for (size_t i = 0; i < source.size(); ++i)
+            source[i] = quint16(257 * (i * 13 + 1));
+        const auto page = rgb16Page(3, 2, source);
+        QVERIFY(page);
+        const std::atomic_bool cancelled{false};
+        const auto original = ImageDisplay::renderTile(*page, {0, 0, 1, 1}, cancelled);
+        QCOMPARE(original.size(), QSize(3, 2));
+        const auto right = ImageDisplay::renderTile(*page, {0, 0, 1, 1}, cancelled, 1);
+        const auto upsideDown = ImageDisplay::renderTile(*page, {0, 0, 1, 1}, cancelled, 2);
+        const auto left = ImageDisplay::renderTile(*page, {0, 0, 1, 1}, cancelled, 3);
+        QCOMPARE(right.size(), QSize(2, 3));
+        QCOMPARE(upsideDown.size(), QSize(3, 2));
+        QCOMPARE(left.size(), QSize(2, 3));
+        for (int y = 0; y < 2; ++y) {
+            for (int x = 0; x < 3; ++x) {
+                QCOMPARE(right.pixel(1 - y, x), original.pixel(x, y));
+                QCOMPARE(upsideDown.pixel(2 - x, 1 - y), original.pixel(x, y));
+                QCOMPARE(left.pixel(y, 2 - x), original.pixel(x, y));
+            }
+        }
+    }
+
     void sourceLayouts_data()
     {
         QTest::addColumn<int>("depth");

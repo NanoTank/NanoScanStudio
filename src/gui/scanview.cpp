@@ -324,7 +324,9 @@ ScanView::ScanView(Kind kind, QWidget *parent)
     contents->addWidget(m_metadata);
 
     stage->addWidget(canvas, 1, 1);
-    layout->addWidget(frame, 1);
+    m_imageRow = new QHBoxLayout;
+    m_imageRow->addWidget(frame, 1);
+    layout->addLayout(m_imageRow, 1);
     if (m_diagnostics)
         layout->addWidget(m_diagnostics);
 }
@@ -334,7 +336,7 @@ const Capture::PageRef &ScanView::page() const
     return m_profiledPage ? m_profiledPage : m_image->page();
 }
 
-void ScanView::setPage(Capture::PageRef page, bool keepStaleSelection)
+void ScanView::setPage(Capture::PageRef page, bool keepStaleSelection, int clockwiseTurns)
 {
     m_profiledPage.reset();
     const bool ready = bool(page);
@@ -352,7 +354,7 @@ void ScanView::setPage(Capture::PageRef page, bool keepStaleSelection)
         m_diagnosticsAction->setEnabled(ready);
         m_diagnostics->setVisible(ready && m_diagnosticsAction->isChecked());
     }
-    m_image->setPage(std::move(page));
+    m_image->setPage(std::move(page), clockwiseTurns);
     m_content->setCurrentIndex(ready ? 1 : 0);
     if (m_areaNotice)
         updateArea();
@@ -367,11 +369,15 @@ void ScanView::setPage(Capture::PageRef page, bool keepStaleSelection)
     const auto &image = m_image->page()->image();
     const auto &frame = image.frames.front();
     const auto color = frame.format == Capture::Format::Gray ? tr("Grayscale") : tr("RGB");
+    const bool swapped = clockwiseTurns % 2;
     QStringList details{tr("Validated scan"),
-        tr("%L1 × %L2 px · %3 · %L4 bit per channel").arg(frame.width).arg(frame.height()).arg(color).arg(frame.depth),
+        tr("%L1 × %L2 px · %3 · %L4 bit per channel").arg(swapped ? frame.height() : frame.width)
+            .arg(swapped ? frame.width : frame.height()).arg(color).arg(frame.depth),
         tr("%L1 bytes").arg(image.bytes)};
-    const auto xDpi = image.startedGeometry && image.startedGeometry->xDpi ? image.startedGeometry->xDpi : image.geometry.xDpi;
-    const auto yDpi = image.startedGeometry && image.startedGeometry->yDpi ? image.startedGeometry->yDpi : image.geometry.yDpi;
+    auto xDpi = image.startedGeometry && image.startedGeometry->xDpi ? image.startedGeometry->xDpi : image.geometry.xDpi;
+    auto yDpi = image.startedGeometry && image.startedGeometry->yDpi ? image.startedGeometry->yDpi : image.geometry.yDpi;
+    if (swapped)
+        std::swap(xDpi, yDpi);
     if (xDpi && yDpi)
         details.append(tr("%L1 × %L2 dpi").arg(*xDpi).arg(*yDpi));
     else if (xDpi)
@@ -388,6 +394,22 @@ void ScanView::setPage(Capture::PageRef page, bool keepStaleSelection)
         details.append(tr("Nominal raster extent %L1 × %L2 mm")
                         .arg(mapping.area.width(), 0, 'f', 2).arg(mapping.area.height(), 0, 'f', 2));
     m_metadata->setText(details.join(u"  ·  "_s));
+}
+
+void ScanView::addDocumentPanel(QWidget *panel)
+{
+    m_imageRow->addWidget(panel);
+}
+
+void ScanView::setDocumentPanelChecked(bool checked)
+{
+    const QSignalBlocker blocker(m_documentPanel);
+    m_documentPanel->setChecked(checked);
+}
+
+void ScanView::setDocumentPanelEnabled(bool enabled)
+{
+    m_documentPanel->setEnabled(enabled);
 }
 
 void ScanView::setProfileEditable(bool editable)
@@ -658,6 +680,14 @@ QWidget *ScanView::createToolbar(Kind kind)
         addViewTool(tools, tr("Automatic and manual deskew"), "deskew"_L1, tr("Deskew"), resultUnavailable);
         addViewTool(tools, tr("Crop result"), "crop"_L1, tr("Crop"), resultUnavailable);
         addViewTool(tools, tr("Compare original and corrected result"), "compare"_L1, tr("Compare"), resultUnavailable);
+        m_documentPanel = tools->addAction(tr("PDF pages"));
+        m_documentPanel->setObjectName(u"togglePdfPages"_s);
+        m_documentPanel->setToolTip(tr("Show or hide the PDF page list. Start a document with the current scan, if available."));
+        m_documentPanel->setCheckable(true);
+        ToolbarIcons::set(m_documentPanel, tools, "pdf-pages"_L1);
+        if (auto *button = qobject_cast<QToolButton *>(tools->widgetForAction(m_documentPanel)))
+            button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        connect(m_documentPanel, &QAction::toggled, this, &ScanView::documentPanelToggled);
     }
     return bar;
 }

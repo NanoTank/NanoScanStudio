@@ -6,6 +6,7 @@ add_library(nanoscan_main_window STATIC
     areacapture.cpp
     applicationsettings.cpp applicationsettings.h
     areaoverlay.cpp
+    documentpages.cpp documentpages.h
     externalapps.cpp externalapps.h
     scangeometry.cpp scangeometry.h
     imagecanvas.cpp imagecanvas.h

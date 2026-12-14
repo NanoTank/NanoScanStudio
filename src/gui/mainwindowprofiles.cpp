@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "mainwindow.h"
+#include "documentpages.h"
+#include "documentpages.h"
 
 #include "scangeometry.h"
 #include "scanview.h"
@@ -325,7 +327,10 @@ void MainWindow::manageScannerProfile()
             tr("Choose a valid scanner input profile that matches the scan's RGB or grayscale samples."));
         return;
     }
-    setResultSaved(false);
+    if (m_documentActive)
+        m_document->replaceSource(m_resultView->page());
+    else
+        setResultSaved(false);
     m_actionNotice = assigned ? tr("Scanner ICC profile assigned.") : tr("Scanner ICC profile removed.");
     updateScannerUi();
 }

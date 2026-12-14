@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "imageexport.h"
+#include "pdfexport.h"
 
 #include <QColorSpace>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QImage>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QProcess>
 #include <QRandomGenerator>
 #include <QScopeGuard>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QThreadPool>
 #include <QTimer>
@@ -118,6 +124,28 @@ bool put(const QString &path, QByteArrayView data)
 Error exportTo(const Capture::PageRef &page, Options options, const ImageExport::Destination &target)
 {
     return ImageExport::start(page, options, target).result.result();
+}
+
+std::optional<QByteArray> qpdf(const QString &command, const QString &path, const QStringList &arguments)
+{
+    QProcess process;
+    process.start(command, QStringList{path} + arguments);
+    if (!process.waitForFinished(10000) || process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0)
+        return {};
+    return process.readAllStandardOutput();
+}
+
+QJsonObject pdfObject(const QJsonObject &objects, const QJsonValue &reference)
+{
+    return objects.value("obj:"_L1 + reference.toString()).toObject();
+}
+
+std::optional<QByteArray> pdfStream(const QString &command, const QString &file,
+                                   const QJsonValue &reference, bool raw = false)
+{
+    const auto id = reference.toString().section(u' ', 0, 0);
+    return qpdf(command, file, {u"--show-object="_s + id,
+                              raw ? u"--raw-stream-data"_s : u"--filtered-stream-data"_s});
 }
 
 void compareRow(QByteArrayView row, int y, int channels, int sourceDepth, int outputDepth, bool bigEndian)
@@ -426,6 +454,198 @@ private slots:
         QVERIFY(put(output, "previous contents"));
         QCOMPARE(exportTo(page, {}, *ImageExport::inspectDestination(output)), Error::SourceRead);
         QCOMPARE(contents(output), "previous contents");
+        QVERIFY(QDir(directory.path()).entryList({u".nanoscan-*"_s}, QDir::Hidden | QDir::Files).isEmpty());
+    }
+
+    void pdfLossless()
+    {
+        const auto command = QStandardPaths::findExecutable(u"qpdf"_s);
+        if (command.isEmpty())
+            QSKIP("Independent PDF stream checks require qpdf.");
+        const auto profile = QColorSpace(QColorSpace::SRgb).iccProfile();
+        const QList<PdfExport::Page> pages{{referencePage(16, Layout::Red, profile), 1},
+                                          {referencePage(1, Layout::Gray), 0},
+                                          {referencePage(8, Layout::Red), 2},
+                                          {referencePage(1, Layout::Rgb), 3}};
+        for (const auto &page : pages)
+            QVERIFY(page.source);
+        QTemporaryDir directory(m_cache.path() + u"/pdf-lossless-XXXXXX"_s);
+        QVERIFY(directory.isValid());
+        const auto path = directory.filePath(u"lossless.pdf"_s);
+        QCOMPARE(PdfExport::start(pages, {}, {path, {}}).result.result(), Error::None);
+        QVERIFY(qpdf(command, path, {u"--check"_s}));
+        const auto json = qpdf(command, path, {u"--json"_s, u"--json-key=qpdf"_s, u"--json-key=pages"_s});
+        QVERIFY(json);
+        const auto root = QJsonDocument::fromJson(*json).object();
+        const auto objects = root.value("qpdf"_L1).toArray().at(1).toObject();
+        const auto entries = root.value("pages"_L1).toArray();
+        QCOMPARE(entries.size(), pages.size());
+        const double w = ReferenceWidth * 72.0 / 300.25;
+        const double h = ReferenceHeight * 72.0 / 599.75;
+        for (qsizetype i = 0; i < entries.size(); ++i) {
+            const auto entry = entries.at(i).toObject();
+            const auto pageObject = pdfObject(objects, entry.value("object"_L1)).value("value"_L1).toObject();
+            const auto box = pageObject.value("/MediaBox"_L1).toArray();
+            QCOMPARE(box.size(), 4);
+            const int turns = pages.at(i).clockwiseTurns;
+            QVERIFY(qAbs(box.at(2).toDouble() - (turns % 2 ? h : w)) < 1e-8);
+            QVERIFY(qAbs(box.at(3).toDouble() - (turns % 2 ? w : h)) < 1e-8);
+            const auto content = pdfStream(command, path, pageObject.value("/Contents"_L1));
+            QVERIFY(content);
+            const auto matrix = content->split('\n').value(1).split(' ');
+            QCOMPARE(matrix.size(), 7);
+            const std::array<std::array<double, 6>, 4> expected{{
+                {w, 0, 0, h, 0, 0}, {0, -w, h, 0, 0, w}, {-w, 0, 0, -h, w, h}, {0, w, -h, 0, h, 0},
+            }};
+            for (int j = 0; j < 6; ++j)
+                QVERIFY(qAbs(matrix.at(j).toDouble() - expected[turns][j]) < 1e-8);
+            const auto imageRef = entry.value("images"_L1).toArray().first().toObject().value("object"_L1);
+            const auto fields = pdfObject(objects, imageRef).value("stream"_L1).toObject().value("dict"_L1).toObject();
+            const auto &frame = pages.at(i).source->image().frames.front();
+            const int channels = frame.format == Layout::Gray ? 1 : 3;
+            QCOMPARE(fields.value("/Filter"_L1).toString(), u"/FlateDecode"_s);
+            QCOMPARE(fields.value("/BitsPerComponent"_L1).toInt(), frame.depth);
+            QCOMPARE(fields.value("/Interpolate"_L1).toBool(true), false);
+            QCOMPARE(fields.value("/Width"_L1).toInt(), ReferenceWidth);
+            QCOMPARE(fields.value("/Height"_L1).toInt(), ReferenceHeight);
+            if (i == 0) {
+                const auto color = fields.value("/ColorSpace"_L1).toArray();
+                QCOMPARE(color.at(0).toString(), u"/ICCBased"_s);
+                const auto icc = pdfStream(command, path, color.at(1));
+                QVERIFY(icc);
+                QCOMPARE(*icc, profile);
+            }
+            const auto raw = pdfStream(command, path, imageRef);
+            QVERIFY(raw);
+            const int stride = (ReferenceWidth * channels * frame.depth + 7) / 8;
+            QCOMPARE(raw->size(), stride * ReferenceHeight);
+            for (int y = 0; y < ReferenceHeight; ++y)
+                compareRow(QByteArrayView(*raw).sliced(y * stride, stride), y, channels, frame.depth, frame.depth, true);
+        }
+    }
+
+    void pdfJpegAndMissingResolution()
+    {
+        const auto command = QStandardPaths::findExecutable(u"qpdf"_s);
+        if (command.isEmpty())
+            QSKIP("Independent PDF stream checks require qpdf.");
+        constexpr int Width = 32;
+        constexpr int Height = 24;
+        constexpr int Stride = Width * 6;
+        const Image image{Capture::byteOrder(16), {300.0, {}, {}},
+            {{Layout::Rgb, Width, 16, Stride, Height, true, Stride * Height}}, Stride * Height,
+            {}, Capture::Geometry{450.0, {}, {}}};
+        const QList<PdfExport::Page> pages{{writePage(image, QByteArray(Stride * Height, char(180))), 0}};
+        QVERIFY(pages.front().source);
+        QTemporaryDir directory(m_cache.path() + u"/pdf-jpeg-XXXXXX"_s);
+        QVERIFY(directory.isValid());
+        auto output = directory.filePath(u"jpeg.pdf"_s);
+        PdfExport::Options options{true, 20, true, {}};
+        const auto plan = PdfExport::plan(pages, options);
+        QCOMPARE(plan.missingDpiPages, 1);
+        QCOMPARE(plan.reducedPages, 1);
+        QCOMPARE(PdfExport::start(pages, options, {output, {}}).result.result(), Error::InvalidOptions);
+        QVERIFY(!QFileInfo::exists(output));
+        options.missingDpi = 225.0;
+        QByteArray previous;
+        for (const int quality : {20, 95}) {
+            options.jpegQuality = quality;
+            output = directory.filePath(QString::number(quality) + ".pdf"_L1);
+            QCOMPARE(PdfExport::start(pages, options, {output, {}}).result.result(), Error::None);
+            const auto json = qpdf(command, output, {u"--json"_s, u"--json-key=qpdf"_s, u"--json-key=pages"_s});
+            QVERIFY(json);
+            const auto root = QJsonDocument::fromJson(*json).object();
+            const auto objects = root.value("qpdf"_L1).toArray().at(1).toObject();
+            const auto entry = root.value("pages"_L1).toArray().first().toObject();
+            const auto box = pdfObject(objects, entry.value("object"_L1)).value("value"_L1).toObject().value("/MediaBox"_L1).toArray();
+            QVERIFY(qAbs(box.at(2).toDouble() - Width * 72.0 / 450.0) < 1e-8);
+            QVERIFY(qAbs(box.at(3).toDouble() - Height * 72.0 / 225.0) < 1e-8);
+            const auto imageRef = entry.value("images"_L1).toArray().first().toObject().value("object"_L1);
+            const auto fields = pdfObject(objects, imageRef).value("stream"_L1).toObject().value("dict"_L1).toObject();
+            QCOMPARE(fields.value("/Filter"_L1).toString(), u"/DCTDecode"_s);
+            QCOMPARE(fields.value("/BitsPerComponent"_L1).toInt(), 8);
+            const auto encoded = pdfStream(command, output, imageRef, true);
+            QVERIFY(encoded);
+            const auto jpeg = QImage::fromData(*encoded, "JPEG");
+            QCOMPARE(jpeg.size(), QSize(Width, Height));
+            QVERIFY(qAbs(jpeg.pixelColor(0, 0).red() - 180) <= 3);
+            QVERIFY(*encoded != previous);
+            previous = *encoded;
+        }
+    }
+
+    void pdfLargeAndInterrupted()
+    {
+        constexpr int Width = 5000;
+        constexpr int Height = 3500;
+        constexpr qint64 Bytes = qint64(Width) * Height * 6;
+        QByteArray block(Capture::BlockBytes, Qt::Uninitialized);
+        QRandomGenerator generator(501);
+        for (qsizetype offset = 0; offset < block.size(); offset += 4)
+            qToUnaligned(generator.generate(), block.data() + offset);
+        const auto layout = Image{Capture::byteOrder(16), {600.0, 600.0, {}},
+                                  {{Layout::Rgb, Width, 16, Width * 6, Height, true, Bytes}}, Bytes};
+        const auto first = writePage(layout, block);
+        block[0] = char(15);
+        const auto second = writePage(layout, block);
+        QVERIFY(first && second);
+        const QList<PdfExport::Page> pages{{first, 0}, {second, 1}};
+        QTemporaryDir directory(m_cache.path() + u"/pdf-large-XXXXXX"_s);
+        QVERIFY(directory.isValid());
+        const auto output = directory.filePath(u"large.pdf"_s);
+        QVERIFY(put(output, "previous contents"));
+        QCOMPARE(PdfExport::start(pages, {}, {output, {}}).result.result(), Error::DestinationChanged);
+        const auto cancelled = PdfExport::start(pages, {}, *ImageExport::inspectDestination(output));
+        QTRY_VERIFY_WITH_TIMEOUT(cancelled.status->progress.load() > 0, 5000);
+        cancelled.status->cancelled.store(true);
+        QCOMPARE(cancelled.result.result(), Error::Cancelled);
+        QCOMPARE(contents(output), "previous contents");
+        QVERIFY(QDir(directory.path()).entryList({u".nanoscan-*"_s}, QDir::Hidden | QDir::Files).isEmpty());
+
+        const auto baseline = residentAnonymous();
+        QVERIFY(baseline > 0);
+        auto peak = baseline;
+        QElapsedTimer elapsed;
+        elapsed.start();
+        qint64 last = 0, gap = 0;
+        QTimer timer;
+        timer.setTimerType(Qt::PreciseTimer);
+        timer.setInterval(5);
+        connect(&timer, &QTimer::timeout, &timer, [&] {
+            const auto now = elapsed.elapsed();
+            gap = qMax(gap, now - last);
+            last = now;
+            peak = qMax(peak, residentAnonymous());
+        });
+        timer.start();
+        const auto task = PdfExport::start(pages, {}, *ImageExport::inspectDestination(output));
+        QTRY_VERIFY_WITH_TIMEOUT(task.result.isFinished(), 30000);
+        timer.stop();
+        QCOMPARE(task.result.result(), Error::None);
+        QCOMPARE(task.status->progress.load(), 1000);
+        QVERIFY(gap > 0 && gap < 250);
+        QVERIFY(peak - baseline < 32 * 1024 * 1024);
+        qInfo() << "PDF profile" << 2 * Bytes << "source bytes," << QFileInfo(output).size() << "output bytes,"
+                << elapsed.elapsed() << "ms," << (peak - baseline) << "extra anonymous RSS bytes,"
+                << gap << "ms longest interval on the 5 ms event timer";
+        const auto command = QStandardPaths::findExecutable(u"qpdf"_s);
+        if (!command.isEmpty()) {
+            const auto count = qpdf(command, output, {u"--show-npages"_s});
+            QVERIFY(count);
+            QCOMPARE(count->trimmed(), "2");
+        }
+        // A later page stops being readable after validation. The first page may
+        // already be staged, but publication must leave the prior PDF intact.
+        const auto source = m_cache.filePath(u"io.github.nanotank.NanoScanStudio-active-jobs-v1/instance-"_s
+            + second->target().instance + u"/job-"_s + second->target().job + u"/source.raw"_s);
+        QVERIFY(QFile::setPermissions(source, QFileDevice::ReadOwner | QFileDevice::WriteOwner));
+        QVERIFY(put(source, "short source"));
+        QVERIFY(QFile::setPermissions(source, QFileDevice::ReadOwner));
+        const auto previousSize = QFileInfo(output).size();
+        const QList<PdfExport::Page> broken{{referencePage(8, Layout::Gray), 0}, pages.at(1)};
+        QVERIFY(broken.front().source);
+        QCOMPARE(PdfExport::start(broken, {}, *ImageExport::inspectDestination(output)).result.result(), Error::SourceRead);
+        QCOMPARE(QFileInfo(output).size(), previousSize);
         QVERIFY(QDir(directory.path()).entryList({u".nanoscan-*"_s}, QDir::Hidden | QDir::Files).isEmpty());
     }
 

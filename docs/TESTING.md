@@ -95,6 +95,11 @@ ICC assignment path through Save and Open in. The phase 4 milestone uses
 one full production CTest run. A separate opt-in check uses the desktop
 document portal for Flatpak GIMP. [Phase 4 acceptance](PHASE-4-ACCEPTANCE.md)
 
+For phase 5, use qpdf for independent PDF image stream and structure
+checks. The production suite includes document editing, rotation, raster
+precision, fallback DPI and multi-page resource tests. Run the full suite
+once at the phase 5 milestone. [Phase 5 acceptance](PHASE-5-ACCEPTANCE.md)
+
 ## Planned test coverage
 
 As implementation progresses, consider Qt Test and CTest for fast,

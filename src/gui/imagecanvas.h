@@ -23,7 +23,7 @@ public:
     explicit ImageCanvas(QWidget *parent = nullptr);
     ~ImageCanvas() override;
     const Capture::PageRef &page() const { return m_page; }
-    void setPage(Capture::PageRef page);
+    void setPage(Capture::PageRef page, int clockwiseTurns = 0);
 
     qreal zoomPercent() const { return m_zoom * 100; }
     QRectF imageRect() const;
@@ -97,6 +97,7 @@ private:
     QList<ImageDisplay::Tile> m_visible;
     QCache<ImageDisplay::Tile, QImage> m_cache{CacheTiles};
     QSet<ImageDisplay::Tile> m_failed;
+    int m_clockwiseTurns = 0;
     QFutureWatcher<QImage> *m_render = nullptr;
     ImageDisplay::Tile m_rendering{};
     std::shared_ptr<std::atomic_bool> m_cancelled;

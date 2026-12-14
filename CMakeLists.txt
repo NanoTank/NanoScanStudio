@@ -10,6 +10,7 @@ find_package(Qt6 6.4 REQUIRED COMPONENTS Core)
 find_package(PNG REQUIRED)
 find_package(TIFF 4.5 REQUIRED)
 find_package(JPEG REQUIRED)
+find_package(ZLIB REQUIRED)
 include(GNUInstallDirs)
 
 add_subdirectory(src/scanner)

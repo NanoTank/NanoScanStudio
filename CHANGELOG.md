@@ -53,6 +53,10 @@
   on the result. PNG, TIFF, JPEG and external TIFF handoff can carry it.
 - Added one optional default scan profile per scanner, applied after the
   scanner connects at application startup.
+- Added single-page and multipage PDF export with lossless compression,
+  optional JPEG, physical page sizes and per-page ICC profiles.
+- Added an on-demand PDF page list with thumbnails, manual scan
+  collection, reordering, orthogonal rotation and removal.
 
 Phase 0.1 delivers documentation and repository configuration. Application
 development follows the [roadmap](docs/ROADMAP.md).

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "imageexport.h"
 
-#include "pagesamples.h"
+#include "exportio.h"
 
 #include <QFileInfo>
 #include <QPromise>
@@ -20,6 +20,7 @@
 #include <unistd.h>
 
 #include <jpeglib.h>
+#include <jerror.h>
 #include <png.h>
 #include <tiffio.h>
 
@@ -29,15 +30,10 @@ namespace {
 using Capture::ByteOrder;
 using namespace Qt::StringLiterals;
 
-constexpr int ChunkPixels = 4096; // Aligned to the source's 1-bit groups.
-constexpr int MaxRowBytes = 16 * 1024 * 1024;
+using namespace Detail;
+
 constexpr int StripBytes = 1024 * 1024;
 constexpr qint64 MaxStrips = 1024 * 1024;
-
-qint64 rowBytes(int width, int channels, int depth)
-{
-    return (qint64(width) * channels * depth + 7) / 8;
-}
 
 int rowsPerStrip(qint64 bytes)
 {
@@ -61,97 +57,6 @@ bool pairedResolution(const Capture::Geometry &geometry, Format format)
         ? hasPairedResolution(geometry, PixelsPerMetrePerDpi, PNG_UINT_31_MAX)
         : hasPairedResolution(geometry, 1, std::numeric_limits<UINT16>::max());
 }
-
-class Rows
-{
-public:
-    Rows(const Capture::Page &page, int depth, Status &status)
-        : m_page(page), m_status(status), m_depth(depth),
-          m_row(rowBytes(width(), channels(), depth), Qt::Uninitialized)
-    {
-        qint64 offset = 0;
-        for (const auto &frame : page.image().frames) {
-            const int c = frame.format >= Capture::Format::Red ? int(frame.format) - int(Capture::Format::Red) : 0;
-            m_frames[c] = &frame;
-            m_offsets[c] = offset;
-            offset += frame.bytes;
-        }
-    }
-
-    int width() const { return m_page.image().frames.front().width; }
-    int height() const { return int(m_page.image().frames.front().height()); }
-    int channels() const { return m_page.image().frames.front().format == Capture::Format::Gray ? 1 : 3; }
-    uchar *data() { return reinterpret_cast<uchar *>(m_row.data()); }
-    qint64 size() const { return m_row.size(); }
-
-    Error read(int y, ByteOrder outputOrder)
-    {
-        const auto &image = m_page.image();
-        const int inputDepth = image.frames.front().depth;
-        const int planes = int(image.frames.size());
-        const int samplesPerPlane = channels() / planes;
-        if (m_depth == 1)
-            m_row.fill(0);
-        for (qint64 x = 0; x < width(); x += ChunkPixels) {
-            if (m_status.cancelled.load(std::memory_order_relaxed))
-                return Error::Cancelled;
-            const auto count = int(qMin(qint64(ChunkPixels), width() - x));
-            for (int plane = 0; plane < planes; ++plane) {
-                const auto &frame = *m_frames[plane];
-                const auto offset = m_offsets[plane] + qint64(y) * frame.stride + PageSamples::byteOffset(frame, x);
-                const int sourceBytes = samplesPerPlane
-                    * (inputDepth == 1 ? (count + 7) / 8 : count * (inputDepth / 8));
-                if (planes == 1 && m_depth == inputDepth && (m_depth == 8 || (m_depth == 16 && outputOrder == image.byteOrder))) {
-                    if (!PageSamples::readExactly(m_page, offset, std::span(m_row.data() + x * samplesPerPlane * (m_depth / 8),
-                                                                            size_t(sourceBytes))))
-                        return Error::SourceRead;
-                    continue;
-                }
-                if (!PageSamples::readExactly(m_page, offset, std::span(m_buffer.data(), size_t(sourceBytes))))
-                    return Error::SourceRead;
-                for (int i = 0; i < count; ++i) {
-                    const auto *source = reinterpret_cast<const uchar *>(m_buffer.data()) + PageSamples::byteOffset(frame, i);
-                    for (int c = 0; c < samplesPerPlane; ++c) {
-                        auto value = PageSamples::nativeSample(source, frame, image.byteOrder, i, c);
-                        const auto index = (x + i) * channels() + plane + c;
-                        if (m_depth == 1) {
-                            data()[index / 8] |= value << (7 - index % 8);
-                        } else if (m_depth == 16) {
-                            auto *sample = data() + 2 * index;
-                            if (outputOrder == ByteOrder::BigEndian)
-                                qToBigEndian<quint16>(value, sample);
-                            else
-                                qToLittleEndian<quint16>(value, sample);
-                        } else {
-                            if (inputDepth == 16)
-                                value = (value + 128) / 257;
-                            else if (inputDepth == 1)
-                                value *= 255;
-                            data()[index] = uchar(value);
-                        }
-                    }
-                }
-            }
-        }
-        return Error::None;
-    }
-
-    void written(int y)
-    {
-        const auto progress = int((qint64(y) + 1) * 999 / height());
-        if (progress != m_status.progress.load(std::memory_order_relaxed))
-            m_status.progress.store(progress, std::memory_order_relaxed);
-    }
-
-private:
-    const Capture::Page &m_page;
-    Status &m_status;
-    int m_depth;
-    QByteArray m_row;
-    std::array<const Capture::Frame *, 3> m_frames{};
-    std::array<qint64, 3> m_offsets{};
-    std::array<char, ChunkPixels * 6> m_buffer;
-};
 
 struct PngWriter
 {
@@ -255,6 +160,11 @@ Error writeTiff(QFile &file, Rows &rows, int depth, const Options &options,
     return failed ? Error::Encode : Error::None;
 }
 
+} // namespace
+
+namespace Detail {
+namespace {
+
 struct JpegWriter
 {
     struct ErrorManager
@@ -263,21 +173,33 @@ struct JpegWriter
         jmp_buf jump;
     } errors;
     jpeg_compress_struct jpeg{};
+    jpeg_destination_mgr destination{};
+    std::array<JOCTET, 32 * 1024> buffer;
+    QFile *output = nullptr;
+    bool writeFailed = false;
+
+    void flush(size_t size)
+    {
+        if (output->write(reinterpret_cast<const char *>(buffer.data()), qint64(size)) != qint64(size)) {
+            writeFailed = true;
+            ERREXIT(&jpeg, JERR_FILE_WRITE);
+        }
+        destination.next_output_byte = buffer.data();
+        destination.free_in_buffer = buffer.size();
+    }
     ~JpegWriter() { jpeg_destroy_compress(&jpeg); }
 };
 
-Error writeJpeg(QFile &file, Rows &rows, const Options &options, const Capture::Geometry &geometry,
+} // namespace
+
+bool jpegDimensionsFit(int width, qint64 height)
+{
+    return qMax(qint64(width), height) <= JPEG_MAX_DIMENSION;
+}
+
+Error writeJpeg(QFile &file, Rows &rows, int quality, const Capture::Geometry &geometry,
                 const QByteArray &profile)
 {
-    const int fd = ::dup(file.handle());
-    if (fd < 0)
-        return Error::Destination;
-    const auto closeFile = [](FILE *stream) { std::fclose(stream); };
-    std::unique_ptr<FILE, decltype(closeFile)> output(::fdopen(fd, "wb"), closeFile);
-    if (!output) {
-        ::close(fd);
-        return Error::Destination;
-    }
     // Keep codec state off the stack whose automatic variables are subject to longjmp.
     const auto writer = std::make_unique<JpegWriter>();
     auto *jpeg = &writer->jpeg;
@@ -286,9 +208,23 @@ Error writeJpeg(QFile &file, Rows &rows, const Options &options, const Capture::
         longjmp(reinterpret_cast<JpegWriter::ErrorManager *>(codec->err)->jump, 1);
     };
     if (setjmp(writer->errors.jump))
-        return Error::Encode;
+        return writer->writeFailed ? Error::Destination : Error::Encode;
     jpeg_create_compress(jpeg);
-    jpeg_stdio_dest(jpeg, output.get());
+    jpeg->client_data = writer.get();
+    writer->output = &file;
+    writer->destination.init_destination = [](j_compress_ptr c) {
+        static_cast<JpegWriter *>(c->client_data)->flush(0);
+    };
+    writer->destination.empty_output_buffer = [](j_compress_ptr c) -> boolean {
+        auto &writer = *static_cast<JpegWriter *>(c->client_data);
+        writer.flush(writer.buffer.size());
+        return TRUE;
+    };
+    writer->destination.term_destination = [](j_compress_ptr c) {
+        auto &writer = *static_cast<JpegWriter *>(c->client_data);
+        writer.flush(writer.buffer.size() - writer.destination.free_in_buffer);
+    };
+    jpeg->dest = &writer->destination;
     jpeg->image_width = rows.width();
     jpeg->image_height = rows.height();
     jpeg->input_components = rows.channels();
@@ -298,7 +234,7 @@ Error writeJpeg(QFile &file, Rows &rows, const Options &options, const Capture::
         jpeg->comp_info[c].h_samp_factor = 1;
         jpeg->comp_info[c].v_samp_factor = 1;
     }
-    jpeg_set_quality(jpeg, options.jpegQuality, TRUE);
+    jpeg_set_quality(jpeg, quality, TRUE);
     if (pairedResolution(geometry, Format::Jpeg)) {
         jpeg->density_unit = 1;
         jpeg->X_density = std::lround(*geometry.xDpi);
@@ -316,14 +252,13 @@ Error writeJpeg(QFile &file, Rows &rows, const Options &options, const Capture::
         rows.written(y);
     }
     jpeg_finish_compress(jpeg);
-    return std::fclose(output.release()) == 0 ? Error::None : Error::Destination;
+    return Error::None;
 }
 
-Error write(const Capture::Page &page, const Options &options, const Destination &destination, Status &status)
+namespace {
+
+Error writeAtomic(const Destination &destination, Status &status, const Encoder &encode)
 {
-    const auto settings = plan(page, options);
-    if (settings.error != Error::None)
-        return settings.error;
     if (status.cancelled.load(std::memory_order_relaxed))
         return Error::Cancelled;
     const auto current = inspectDestination(destination.path);
@@ -336,15 +271,7 @@ Error write(const Capture::Page &page, const Options &options, const Destination
     QTemporaryFile output(folder + "/.nanoscan-XXXXXX"_L1);
     if (!output.open())
         return Error::Destination;
-    Rows rows(page, settings.outputDepth, status);
-    const auto &geometry = page.image().geometry;
-    const QByteArray profile = options.keepProfile ? page.iccProfile() : QByteArray();
-    Error result = Error::Encode;
-    switch (options.format) {
-    case Format::Png: result = writePng(output, rows, settings.outputDepth, options, geometry, profile); break;
-    case Format::Tiff: result = writeTiff(output, rows, settings.outputDepth, options, geometry, profile); break;
-    case Format::Jpeg: result = writeJpeg(output, rows, options, geometry, profile); break;
-    }
+    const auto result = encode(output, status);
     if (result != Error::None)
         return result;
     if (status.cancelled.load(std::memory_order_relaxed))
@@ -372,6 +299,29 @@ Error write(const Capture::Page &page, const Options &options, const Destination
 
 } // namespace
 
+Task startAtomic(Destination destination, Error preflight, Encoder encode)
+{
+    auto status = std::make_shared<Status>();
+    auto promise = std::make_shared<QPromise<Error>>();
+    promise->start();
+    auto result = promise->future();
+    QThreadPool::globalInstance()->start([destination = std::move(destination), preflight, encode = std::move(encode),
+                                        status, promise] {
+        auto error = preflight;
+        try {
+            if (error == Error::None)
+                error = writeAtomic(destination, *status, encode);
+        } catch (const std::bad_alloc &) {
+            error = Error::SizeLimit;
+        }
+        promise->addResult(error);
+        promise->finish();
+    });
+    return {std::move(result), std::move(status)};
+}
+
+} // namespace Detail
+
 Plan plan(const Capture::Page &page, const Options &options)
 {
     const auto &frame = page.image().frames.front();
@@ -389,7 +339,7 @@ Plan plan(const Capture::Page &page, const Options &options)
         result.outputDepth = 8;
     const auto bytes = rowBytes(frame.width, gray ? 1 : 3, result.outputDepth);
     if (bytes > MaxRowBytes
-        || (options.format == Format::Jpeg && qMax(qint64(frame.width), frame.height()) > JPEG_MAX_DIMENSION)
+        || (options.format == Format::Jpeg && !Detail::jpegDimensionsFit(frame.width, frame.height()))
         || (options.format == Format::Tiff && frame.height() > MaxStrips * rowsPerStrip(bytes)))
         result.error = Error::SizeLimit;
     const auto &geometry = page.image().geometry;
@@ -415,23 +365,19 @@ std::optional<Destination> inspectDestination(const QString &absolutePath)
 
 Task start(Capture::PageRef page, Options options, Destination destination)
 {
-    auto status = std::make_shared<Status>();
-    auto promise = std::make_shared<QPromise<Error>>();
-    promise->start();
-    auto result = promise->future();
-    QThreadPool::globalInstance()->start([page = std::move(page), options, destination = std::move(destination),
-                                        status, promise] {
-        auto error = Error::InvalidOptions;
-        try {
-            if (page)
-                error = write(*page, options, destination, *status);
-        } catch (const std::bad_alloc &) {
-            error = Error::SizeLimit;
-        }
-        promise->addResult(error);
-        promise->finish();
-    });
-    return {std::move(result), std::move(status)};
+    const auto settings = page ? plan(*page, options) : Plan{Error::InvalidOptions};
+    return Detail::startAtomic(std::move(destination), settings.error,
+        [page = std::move(page), options, settings](QFile &output, Status &status) {
+            Detail::Rows rows(*page, settings.outputDepth, status);
+            const auto &geometry = page->image().geometry;
+            const auto profile = options.keepProfile ? page->iccProfile() : QByteArray();
+            switch (options.format) {
+            case Format::Png: return writePng(output, rows, settings.outputDepth, options, geometry, profile);
+            case Format::Tiff: return writeTiff(output, rows, settings.outputDepth, options, geometry, profile);
+            case Format::Jpeg: return Detail::writeJpeg(output, rows, options.jpegQuality, geometry, profile);
+            }
+            return Error::InvalidOptions;
+        });
 }
 
 } // namespace NanoScanStudio::ImageExport

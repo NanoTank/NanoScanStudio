@@ -122,15 +122,16 @@ ImageCanvas::~ImageCanvas()
     cancelTile();
 }
 
-void ImageCanvas::setPage(Capture::PageRef page)
+void ImageCanvas::setPage(Capture::PageRef page, int clockwiseTurns)
 {
-    if (m_page == page)
+    if (m_page == page && m_clockwiseTurns == clockwiseTurns)
         return;
     cancelTile();
     m_visible.clear();
     m_cache.clear();
     m_failed.clear();
     m_page = std::move(page);
+    m_clockwiseTurns = clockwiseTurns;
     if (!m_page) {
         m_pixels = {};
         viewport()->update();
@@ -146,6 +147,10 @@ void ImageCanvas::setPage(Capture::PageRef page)
         // SANE fixed-point and integer resolution values cannot exceed this ratio.
         if (std::max(aspect.x(), aspect.y()) <= 1e15)
             m_aspect = aspect;
+    }
+    if (m_clockwiseTurns % 2) {
+        m_pixels.transpose();
+        m_aspect = {m_aspect.y(), m_aspect.x()};
     }
     fitToView();
 }
@@ -296,8 +301,9 @@ void ImageCanvas::startNextTile()
     m_render = new QFutureWatcher<QImage>(this);
     connect(m_render, &QFutureWatcher<QImage>::finished, this, &ImageCanvas::finishTile);
     m_render->setFuture(promise->future());
-    QThreadPool::globalInstance()->start([promise, page = m_page, request = *tile, cancelled = m_cancelled] {
-        auto image = ImageDisplay::renderTile(*page, request, *cancelled);
+    QThreadPool::globalInstance()->start([promise, page = m_page, request = *tile, cancelled = m_cancelled,
+                                         turns = m_clockwiseTurns] {
+        auto image = ImageDisplay::renderTile(*page, request, *cancelled, turns);
         promise->addResult(std::move(image));
         promise->finish();
     });

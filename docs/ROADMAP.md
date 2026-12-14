@@ -74,8 +74,8 @@ problem justifies the work.
 | --- | --- | --- |
 | 4.1 | Implemented [image export and the Save dialog](IMAGE-EXPORT.md) for PNG, TIFF and JPEG. | Accepted by the project owner. The external check found identical PNG and TIFF RGB samples and minor JPEG deviations. |
 | 4.2 | Implemented [external application handoff](EXTERNAL-APPLICATIONS.md) and scan source preferences. | Personally accepted by the project owner. |
-| 4.3 | Implemented [scan profiles and scanner ICC assignment](SCAN-PROFILES.md). | The [phase 4 milestone report](PHASE-4-ACCEPTANCE.md) records verification and provides the Release acceptance build. |
-| 5 | Single-page and multipage PDF export. | Verify page order, physical size, image fidelity and temporary file cleanup after success or failure. |
+| 4.3 | Implemented [scan profiles and scanner ICC assignment](SCAN-PROFILES.md). | Personally accepted, including the per-scanner default profile. [Phase 4 acceptance](PHASE-4-ACCEPTANCE.md) |
+| 5 | Implemented [single-page and multipage PDF export](PDF-EXPORT.md). | The [phase 5 milestone report](PHASE-5-ACCEPTANCE.md) records verification and provides the Release acceptance build. |
 | 6 | AppImage, desktop integration and final acceptance for version 1.0. | Verify startup and scanner access on supported environments, desktop integration, packaging and licensing, and the complete scan-to-export workflow. Bundle Qt SVG and verify the embedded toolbar icons on the packaged app. |
 
 ### Open acceptance checks

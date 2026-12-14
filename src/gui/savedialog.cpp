@@ -5,6 +5,7 @@
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDir>
+#include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFormLayout>
@@ -17,6 +18,8 @@
 #include <QSpinBox>
 #include <QStandardPaths>
 
+#include <algorithm>
+
 namespace NanoScanStudio {
 namespace {
 
@@ -24,23 +27,28 @@ using namespace Qt::StringLiterals;
 using ImageExport::Depth;
 using ImageExport::Format;
 
-Format formatForSuffix(const QString &suffix)
+constexpr int PdfFormat = int(Format::Jpeg) + 1;
+
+int formatForSuffix(const QString &suffix)
 {
     if (suffix == "png"_L1)
-        return Format::Png;
+        return int(Format::Png);
     if (suffix == "tif"_L1 || suffix == "tiff"_L1)
-        return Format::Tiff;
+        return int(Format::Tiff);
     if (suffix == "jpg"_L1 || suffix == "jpeg"_L1)
-        return Format::Jpeg;
-    return static_cast<Format>(-1);
+        return int(Format::Jpeg);
+    if (suffix == "pdf"_L1)
+        return PdfFormat;
+    return -1;
 }
 
-QLatin1String extension(Format format)
+QLatin1String extension(int format)
 {
     switch (format) {
-    case Format::Png: return ".png"_L1;
-    case Format::Tiff: return ".tiff"_L1;
-    case Format::Jpeg: return ".jpg"_L1;
+    case int(Format::Png): return ".png"_L1;
+    case int(Format::Tiff): return ".tiff"_L1;
+    case int(Format::Jpeg): return ".jpg"_L1;
+    case PdfFormat: return ".pdf"_L1;
     }
     return {};
 }
@@ -65,6 +73,8 @@ SavePreferences savePreferences()
     options.tiffCompressed = settings.value(u"tiffCompressed"_s, options.tiffCompressed).toBool();
     options.jpegQuality = qBound(1, settings.value(u"jpegQuality"_s, options.jpegQuality).toInt(), 100);
     options.keepProfile = settings.value(u"keepProfile"_s, options.keepProfile).toBool();
+    result.pdf = settings.value(u"pdf"_s, false).toBool();
+    result.pdfJpeg = settings.value(u"pdfJpeg"_s, false).toBool();
     return result;
 }
 
@@ -80,13 +90,26 @@ void setSavePreferences(const SavePreferences &preferences)
     settings.setValue(u"tiffCompressed"_s, options.tiffCompressed);
     settings.setValue(u"jpegQuality"_s, options.jpegQuality);
     settings.setValue(u"keepProfile"_s, options.keepProfile);
+    settings.setValue(u"pdf"_s, preferences.pdf);
+    settings.setValue(u"pdfJpeg"_s, preferences.pdfJpeg);
 }
 
 SaveDialog::SaveDialog(Capture::PageRef page, QWidget *parent)
-    : QDialog(parent), m_page(std::move(page))
+    : SaveDialog(QList<PdfExport::Page>{{std::move(page), 0}}, false, parent)
+{
+}
+
+SaveDialog::SaveDialog(QList<PdfExport::Page> pages, QWidget *parent)
+    : SaveDialog(std::move(pages), true, parent)
+{
+}
+
+SaveDialog::SaveDialog(QList<PdfExport::Page> pages, bool document, QWidget *parent)
+    : QDialog(parent), m_pages(std::move(pages)), m_document(document),
+      m_hasProfile(std::ranges::any_of(m_pages, [](const auto &page) { return !page.source->iccProfile().isEmpty(); }))
 {
     setObjectName(u"saveScanDialog"_s);
-    setWindowTitle(tr("Save scan"));
+    setWindowTitle(document ? tr("Save PDF document") : tr("Save scan"));
     auto *form = new QFormLayout(this);
     auto *folderRow = new QWidget(this);
     auto *folderLayout = new QHBoxLayout(folderRow);
@@ -107,16 +130,21 @@ SaveDialog::SaveDialog(Capture::PageRef page, QWidget *parent)
             m_folder->setText(folder);
     });
 
-    m_name = new QLineEdit(tr("Scan"), this);
+    m_name = new QLineEdit(document ? tr("Document") : tr("Scan"), this);
     m_name->setObjectName(u"exportName"_s);
     form->addRow(tr("File name"), m_name);
     m_format = new QComboBox(this);
     m_format->setObjectName(u"exportFormat"_s);
-    m_format->addItem(u"PNG"_s, int(Format::Png));
-    m_format->addItem(u"TIFF"_s, int(Format::Tiff));
-    m_format->addItem(u"JPEG"_s, int(Format::Jpeg));
-    m_format->setCurrentIndex(m_format->findData(int(defaults.format)));
-    m_name->setText(m_name->text() + extension(static_cast<Format>(m_format->currentData().toInt())));
+    m_preferredImageFormat = defaults.format;
+    if (!document) {
+        m_format->addItem(u"PNG"_s, int(Format::Png));
+        m_format->addItem(u"TIFF"_s, int(Format::Tiff));
+        m_format->addItem(u"JPEG"_s, int(Format::Jpeg));
+    }
+    m_format->addItem(u"PDF"_s, PdfFormat);
+    m_format->setCurrentIndex(m_format->findData(document || preferences.pdf ? PdfFormat : int(defaults.format)));
+    m_format->setEnabled(!document);
+    m_name->setText(m_name->text() + extension(m_format->currentData().toInt()));
     form->addRow(tr("Format"), m_format);
 
     m_pngCompression = new QSpinBox(this);
@@ -132,6 +160,21 @@ SaveDialog::SaveDialog(Capture::PageRef page, QWidget *parent)
     m_tiffCompression->setCurrentIndex(defaults.tiffCompressed ? 1 : 0);
     form->addRow(tr("TIFF compression"), m_tiffCompression);
 
+    m_pdfCompression = new QComboBox(this);
+    m_pdfCompression->setObjectName(u"pdfCompression"_s);
+    m_pdfCompression->addItem(tr("Lossless (Deflate)"), false);
+    m_pdfCompression->addItem(tr("JPEG (lossy)"), true);
+    m_pdfCompression->setCurrentIndex(preferences.pdfJpeg ? 1 : 0);
+    form->addRow(tr("PDF compression"), m_pdfCompression);
+
+    m_missingDpi = new QDoubleSpinBox(this);
+    m_missingDpi->setObjectName(u"pdfMissingDpi"_s);
+    m_missingDpi->setDecimals(3);
+    m_missingDpi->setRange(0, 1000000);
+    m_missingDpi->setSpecialValueText(tr("Enter DPI"));
+    m_missingDpi->setSuffix(tr(" dpi"));
+    form->addRow(tr("DPI for unknown axes"), m_missingDpi);
+
     m_jpegQuality = new QSpinBox(this);
     m_jpegQuality->setObjectName(u"jpegQuality"_s);
     m_jpegQuality->setRange(1, 100);
@@ -145,8 +188,8 @@ SaveDialog::SaveDialog(Capture::PageRef page, QWidget *parent)
 
     m_keepProfile = new QCheckBox(tr("Keep the embedded ICC profile"), this);
     m_keepProfile->setObjectName(u"keepProfile"_s);
-    m_keepProfile->setChecked(!m_page->iccProfile().isEmpty() && defaults.keepProfile);
-    m_keepProfile->setVisible(!m_page->iccProfile().isEmpty());
+    m_keepProfile->setChecked(m_hasProfile && defaults.keepProfile);
+    m_keepProfile->setVisible(m_hasProfile);
     form->addRow(m_keepProfile);
 
     m_notice = new QLabel(this);
@@ -164,7 +207,9 @@ SaveDialog::SaveDialog(Capture::PageRef page, QWidget *parent)
     form->addRow(buttons);
 
     connect(m_format, &QComboBox::currentIndexChanged, this, [this] {
-        if (int(formatForSuffix(QFileInfo(m_name->text()).suffix().toLower())) >= 0)
+        if (!pdfSelected())
+            m_preferredImageFormat = static_cast<Format>(m_format->currentData().toInt());
+        if (formatForSuffix(QFileInfo(m_name->text()).suffix().toLower()) >= 0)
             m_name->setText(fileName());
         updateOptions();
     });
@@ -172,6 +217,8 @@ SaveDialog::SaveDialog(Capture::PageRef page, QWidget *parent)
         m_preferredDepth = static_cast<Depth>(m_depth->currentData().toInt());
         updateOptions();
     });
+    connect(m_pdfCompression, &QComboBox::currentIndexChanged, this, &SaveDialog::updateOptions);
+    connect(m_missingDpi, &QDoubleSpinBox::valueChanged, this, &SaveDialog::updateOptions);
     updateOptions();
     m_name->setFocus();
     m_name->setSelection(0, m_name->text().lastIndexOf(u'.'));
@@ -179,23 +226,59 @@ SaveDialog::SaveDialog(Capture::PageRef page, QWidget *parent)
 
 ImageExport::Options SaveDialog::options() const
 {
-    return {static_cast<Format>(m_format->currentData().toInt()),
+    return {m_preferredImageFormat,
             static_cast<Depth>(m_depth->currentData().toInt()),
             m_pngCompression->value(), m_tiffCompression->currentData().toBool(),
             m_jpegQuality->value(), m_keepProfile->isChecked()};
+}
+
+bool SaveDialog::pdfSelected() const
+{
+    return m_format->currentData().toInt() == PdfFormat;
+}
+
+PdfExport::Options SaveDialog::pdfOptions() const
+{
+    const auto dpi = m_missingDpi->value();
+    return {m_pdfCompression->currentData().toBool(), m_jpegQuality->value(), m_keepProfile->isChecked(),
+            dpi > 0 ? std::optional(dpi) : std::nullopt};
 }
 
 void SaveDialog::updateOptions()
 {
     auto selected = options();
     const auto format = selected.format;
+    const bool pdf = pdfSelected();
     auto *form = static_cast<QFormLayout *>(layout());
-    form->setRowVisible(m_pngCompression, format == Format::Png);
-    form->setRowVisible(m_tiffCompression, format == Format::Tiff);
-    form->setRowVisible(m_jpegQuality, format == Format::Jpeg);
+    form->setRowVisible(m_pngCompression, !pdf && format == Format::Png);
+    form->setRowVisible(m_tiffCompression, !pdf && format == Format::Tiff);
+    form->setRowVisible(m_jpegQuality, pdf ? pdfOptions().jpeg : format == Format::Jpeg);
+    form->setRowVisible(m_pdfCompression, pdf);
+    form->setRowVisible(m_depth, !pdf);
+    if (pdf) {
+        const auto plan = PdfExport::plan(m_pages, pdfOptions());
+        form->setRowVisible(m_missingDpi, plan.missingDpiPages > 0);
+        QStringList notices;
+        if (plan.missingDpiPages)
+            notices.append(tr("Enter a resolution for the PDF page dimensions wherever scan DPI is missing."));
+        if (pdfOptions().jpeg)
+            notices.append(tr("JPEG compression is lossy."));
+        if (plan.reducedPages)
+            notices.append(tr("JPEG will reduce 16-bit samples to 8 bits per channel."));
+        if (plan.expandedPages)
+            notices.append(tr("JPEG will store 1-bit samples as 8-bit values."));
+        if (plan.error == ImageExport::Error::SizeLimit)
+            notices.append(tr("A page exceeds the size limit for these PDF settings."));
+        m_notice->setText(notices.join(u'\n'));
+        m_notice->setVisible(!notices.isEmpty());
+        m_save->setEnabled(plan.error == ImageExport::Error::None);
+        return;
+    }
+    form->setRowVisible(m_missingDpi, false);
 
     selected.depth = Depth::Native;
-    const auto native = ImageExport::plan(*m_page, selected);
+    const auto &page = *m_pages.front().source;
+    const auto native = ImageExport::plan(page, selected);
     const bool depthChoice = native.sourceDepth != 8 && native.outputDepth == native.sourceDepth;
     const QSignalBlocker block(m_depth);
     m_depth->clear();
@@ -208,7 +291,7 @@ void SaveDialog::updateOptions()
     }
     m_depth->setEnabled(depthChoice);
 
-    const auto plan = ImageExport::plan(*m_page, options());
+    const auto plan = ImageExport::plan(page, options());
     QStringList notices;
     if (format == Format::Jpeg)
         notices.append(tr("JPEG compression is lossy."));
@@ -231,10 +314,10 @@ QString SaveDialog::fileName() const
     const auto name = m_name->text().trimmed();
     const auto suffix = QFileInfo(name).suffix();
     const auto namedFormat = formatForSuffix(suffix.toLower());
-    const auto outputFormat = options().format;
+    const auto outputFormat = m_format->currentData().toInt();
     if (namedFormat == outputFormat)
         return name;
-    return (int(namedFormat) >= 0 ? name.chopped(suffix.size() + 1) : name) + extension(outputFormat);
+    return (namedFormat >= 0 ? name.chopped(suffix.size() + 1) : name) + extension(outputFormat);
 }
 
 void SaveDialog::accept()
@@ -247,7 +330,9 @@ void SaveDialog::accept()
         return;
     }
     auto selected = options();
-    if (ImageExport::plan(*m_page, selected).error != ImageExport::Error::None)
+    const auto error = pdfSelected() ? PdfExport::plan(m_pages, pdfOptions()).error
+                                     : ImageExport::plan(*m_pages.front().source, selected).error;
+    if (error != ImageExport::Error::None)
         return;
     const auto destination = ImageExport::inspectDestination(QDir(folder).absoluteFilePath(fileName()));
     if (!destination) {
@@ -265,9 +350,10 @@ void SaveDialog::accept()
     }
     m_destination = *destination;
     selected.depth = m_preferredDepth;
-    if (m_page->iccProfile().isEmpty())
-        selected.keepProfile = savePreferences().options.keepProfile;
-    setSavePreferences({folder, selected});
+    const auto old = savePreferences();
+    if (!m_hasProfile)
+        selected.keepProfile = old.options.keepProfile;
+    setSavePreferences({folder, selected, m_document ? old.pdf : pdfSelected(), pdfOptions().jpeg});
     QDialog::accept();
 }
 
