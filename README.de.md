@@ -29,6 +29,9 @@ Scanquelle.
 Exporteinstellungen auf Anfrage wieder her. In der Ergebnisansicht lässt
 sich ein passendes Scanner-ICC-Profil zuweisen. Die Bildwerte bleiben dabei
 erhalten.
+Der [PDF-Export](docs/PDF-EXPORT.md) speichert einen einzelnen Scan oder
+eine geordnete Seitenfolge in der aus der Scanauflösung berechneten
+physischen Größe.
 
 ## Geplante Funktionen
 

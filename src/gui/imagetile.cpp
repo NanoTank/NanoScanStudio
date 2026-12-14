@@ -3,6 +3,7 @@
 
 #include "pagesamples.h"
 
+#include <QTransform>
 #include <array>
 #include <span>
 
@@ -16,12 +17,27 @@ using Capture::Frame;
 constexpr int ReadBytes = 32 * 1024;
 constexpr int MaxSampleGap = 256;
 
-qint64 tap(qint64 start, qint64 step, int limit, int index, int count)
+qint64 tap(qint64 start, qint64 span, int index, int count)
 {
-    const qint64 span = qMin(step, limit - start);
     // Midpoints of one or two subintervals, including partial cells at the edge.
     return start + ((2 * index + 1) * span) / (2 * count);
 }
+
+struct SampleAxis
+{
+    qint64 origin;
+    qint64 step;
+    int limit;
+    int count;
+    bool reverse;
+
+    std::pair<qint64, int> cell(int index) const
+    {
+        const auto start = origin + (reverse ? count - 1 - index : index) * step;
+        const int span = int(qMin(step, limit - start));
+        return {reverse ? limit - start - span : start, span};
+    }
+};
 
 using Color = std::array<int, 3>;
 using Line = std::array<Color, TilePixels>;
@@ -69,11 +85,14 @@ bool accumulate(const Capture::Page &page, const Frame &frame, qint64 rowOffset,
 
 } // namespace
 
-QImage renderTile(const Capture::Page &page, const Tile &tile, const std::atomic_bool &cancelled)
+QImage renderTile(const Capture::Page &page, const Tile &tile, const std::atomic_bool &cancelled, int clockwiseTurns)
 {
     const auto &frames = page.image().frames;
-    const int width = frames.front().width;
-    const int height = int(frames.front().height());
+    const bool swapped = clockwiseTurns % 2;
+    const int rawWidth = frames.front().width;
+    const int rawHeight = int(frames.front().height());
+    const int width = swapped ? rawHeight : rawWidth;
+    const int height = swapped ? rawWidth : rawHeight;
     if (tile.column < 0 || tile.row < 0 || tile.stepX <= 0 || tile.stepY <= 0
         || tile.stepX > width || tile.stepY > height
         || tile.column > (width - 1) / tile.stepX / TilePixels
@@ -84,7 +103,13 @@ QImage renderTile(const Capture::Page &page, const Tile &tile, const std::atomic
     const qint64 y0 = tile.row * tile.stepY * TilePixels;
     const int columns = int(qMin(qint64(TilePixels), (width - 1 - x0) / tile.stepX + 1));
     const int rows = int(qMin(qint64(TilePixels), (height - 1 - y0) / tile.stepY + 1));
-    QImage output(columns, rows, QImage::Format_RGB32);
+    // Sample in original file order, then rotate the bounded tile orthogonally.
+    // The reversed axes account for a partial cell at the far raster edge.
+    const SampleAxis xAxis{swapped ? y0 : x0, swapped ? tile.stepY : tile.stepX,
+                           rawWidth, swapped ? rows : columns, clockwiseTurns == 2 || clockwiseTurns == 3};
+    const SampleAxis yAxis{swapped ? x0 : y0, swapped ? tile.stepX : tile.stepY,
+                           rawHeight, swapped ? columns : rows, clockwiseTurns == 1 || clockwiseTurns == 2};
+    QImage output(xAxis.count, yAxis.count, QImage::Format_RGB32);
     if (output.isNull())
         return {};
 
@@ -96,22 +121,22 @@ QImage renderTile(const Capture::Page &page, const Tile &tile, const std::atomic
     };
     const bool gray = frames.front().format == Format::Gray;
     Columns xs;
-    for (int x = 0; x < columns; ++x) {
-        const auto start = x0 + x * tile.stepX;
-        xs.counts[x] = taps(tile.stepX, int(qMin(tile.stepX, width - start)));
+    for (int x = 0; x < xAxis.count; ++x) {
+        const auto [start, span] = xAxis.cell(x);
+        xs.counts[x] = taps(xAxis.step, span);
         for (int n = 0; n < xs.counts[x]; ++n) {
-            xs.positions[xs.size] = tap(start, tile.stepX, width, n, xs.counts[x]);
+            xs.positions[xs.size] = tap(start, span, n, xs.counts[x]);
             xs.cells[xs.size++] = x;
         }
     }
 
     std::array<char, ReadBytes> buffer;
-    for (int y = 0; y < rows; ++y) {
+    for (int y = 0; y < yAxis.count; ++y) {
         Line line{};
-        const auto start = y0 + y * tile.stepY;
-        const int tapsY = taps(tile.stepY, int(qMin(tile.stepY, height - start)));
+        const auto [start, span] = yAxis.cell(y);
+        const int tapsY = taps(yAxis.step, span);
         for (int n = 0; n < tapsY; ++n) {
-            const qint64 row = tap(start, tile.stepY, height, n, tapsY);
+            const qint64 row = tap(start, span, n, tapsY);
             qint64 offset = 0;
             for (const auto &frame : frames) {
                 if (!accumulate(page, frame, offset + row * frame.stride, xs, line, buffer, cancelled))
@@ -120,14 +145,14 @@ QImage renderTile(const Capture::Page &page, const Tile &tile, const std::atomic
             }
         }
         auto *pixels = reinterpret_cast<QRgb *>(output.scanLine(y));
-        for (int x = 0; x < columns; ++x) {
+        for (int x = 0; x < xAxis.count; ++x) {
             const int count = xs.counts[x] * tapsY;
             const auto toDisplay = [count](int sum) { return (sum + (257 * count) / 2) / (257 * count); };
             const int red = toDisplay(line[x][0]);
             pixels[x] = gray ? qRgb(red, red, red) : qRgb(red, toDisplay(line[x][1]), toDisplay(line[x][2]));
         }
     }
-    return output;
+    return clockwiseTurns ? output.transformed(QTransform().rotate(clockwiseTurns * 90)) : output;
 }
 
 } // namespace NanoScanStudio::ImageDisplay

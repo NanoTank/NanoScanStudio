@@ -26,6 +26,6 @@ inline size_t qHash(const Tile &tile, size_t seed = 0)
     return qHashMulti(seed, tile.column, tile.row, tile.stepX, tile.stepY);
 }
 
-QImage renderTile(const Capture::Page &page, const Tile &tile, const std::atomic_bool &cancelled);
+QImage renderTile(const Capture::Page &page, const Tile &tile, const std::atomic_bool &cancelled, int clockwiseTurns = 0);
 
 } // namespace NanoScanStudio::ImageDisplay

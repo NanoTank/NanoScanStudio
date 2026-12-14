@@ -599,6 +599,54 @@
         <source>Default profile for this scanner</source>
         <translation>Standardprofil für diesen Scanner</translation>
     </message>
+    <message>
+        <source>Scan and add a page to the PDF document.</source>
+        <translation>Scannen und dem PDF-Dokument eine Seite hinzufügen.</translation>
+    </message>
+    <message>
+        <source>Save the document as PDF to open it in another application.</source>
+        <translation>Speichere das Dokument als PDF, um es in einer anderen Anwendung zu öffnen.</translation>
+    </message>
+    <message>
+        <source>Close the current PDF document.</source>
+        <translation>Aktuelles PDF-Dokument schließen.</translation>
+    </message>
+    <message>
+        <source>Discard PDF document?</source>
+        <translation>PDF-Dokument verwerfen?</translation>
+    </message>
+    <message>
+        <source>Discard the unsaved PDF document and its pages?</source>
+        <translation>Ungespeichertes PDF-Dokument und seine Seiten verwerfen?</translation>
+    </message>
+    <message>
+        <source>Remove the last page?</source>
+        <translation>Letzte Seite entfernen?</translation>
+    </message>
+    <message>
+        <source>Remove the only page from this unsaved PDF document?</source>
+        <translation>Die einzige Seite aus diesem ungespeicherten PDF-Dokument entfernen?</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Entfernen</translation>
+    </message>
+    <message>
+        <source>PDF document</source>
+        <translation>PDF-Dokument</translation>
+    </message>
+    <message>
+        <source>PDF document (saved)</source>
+        <translation>PDF-Dokument (gespeichert)</translation>
+    </message>
+    <message>
+        <source>PDF document saved.</source>
+        <translation>PDF-Dokument gespeichert.</translation>
+    </message>
+    <message>
+        <source>Close the application and discard the unsaved PDF document?</source>
+        <translation>Anwendung schließen und das ungespeicherte PDF-Dokument verwerfen?</translation>
+    </message>
 </context>
 <context>
     <name>NanoScanStudio::ScanView</name>
@@ -893,6 +941,14 @@
     <message>
         <source>ICC profile…</source>
         <translation>ICC-Profil…</translation>
+    </message>
+    <message>
+        <source>PDF pages</source>
+        <translation>PDF-Seiten</translation>
+    </message>
+    <message>
+        <source>Show or hide the PDF page list. Start a document with the current scan, if available.</source>
+        <translation>PDF-Seitenliste ein- oder ausblenden. Ein vorhandener Scan wird zur ersten Seite des Dokuments.</translation>
     </message>
 </context>
 <context>
@@ -1634,6 +1690,14 @@
         <translation>Scan läuft…</translation>
     </message>
     <message>
+        <source>Correcting the scan area and scanning again…</source>
+        <translation>Scanbereich wird korrigiert – erneuter Scan…</translation>
+    </message>
+    <message>
+        <source>The scanner changed the mode while setting the scan area.</source>
+        <translation>Der Scanner hat beim Einstellen des Scanbereichs den Modus geändert.</translation>
+    </message>
+    <message>
         <location filename="../scannersession.cpp" line="414"/>
         <source>Validating scan…</source>
         <translation>Scan wird geprüft…</translation>
@@ -2058,6 +2122,50 @@
         <source>Replace</source>
         <translation>Ersetzen</translation>
     </message>
+    <message>
+        <source>Save PDF document</source>
+        <translation>PDF-Dokument speichern</translation>
+    </message>
+    <message>
+        <source>Document</source>
+        <translation>Dokument</translation>
+    </message>
+    <message>
+        <source>JPEG (lossy)</source>
+        <translation>JPEG (verlustbehaftet)</translation>
+    </message>
+    <message>
+        <source>PDF compression</source>
+        <translation>PDF-Kompression</translation>
+    </message>
+    <message>
+        <source>Enter DPI</source>
+        <translation>DPI eingeben</translation>
+    </message>
+    <message>
+        <source> dpi</source>
+        <translation> dpi</translation>
+    </message>
+    <message>
+        <source>DPI for unknown axes</source>
+        <translation>DPI für unbekannte Achsen</translation>
+    </message>
+    <message>
+        <source>Enter a resolution for the PDF page dimensions wherever scan DPI is missing.</source>
+        <translation>Gib für die PDF-Seitengröße eine Auflösung für alle Achsen ohne Scan-DPI an.</translation>
+    </message>
+    <message>
+        <source>JPEG will reduce 16-bit samples to 8 bits per channel.</source>
+        <translation>JPEG reduziert 16-Bit-Werte auf 8 Bit pro Kanal.</translation>
+    </message>
+    <message>
+        <source>JPEG will store 1-bit samples as 8-bit values.</source>
+        <translation>JPEG speichert 1-Bit-Werte als 8-Bit-Werte.</translation>
+    </message>
+    <message>
+        <source>A page exceeds the size limit for these PDF settings.</source>
+        <translation>Eine Seite überschreitet die Größengrenze für diese PDF-Einstellungen.</translation>
+    </message>
 </context>
 <context>
     <name>NanoScanStudio::ApplicationSettings</name>
@@ -2104,6 +2212,33 @@
     <message>
         <source>Target application unavailable</source>
         <translation>Zielanwendung nicht verfügbar</translation>
+    </message>
+</context>
+<context>
+    <name>NanoScanStudio::DocumentPages</name>
+    <message>
+        <source>PDF pages</source>
+        <translation>PDF-Seiten</translation>
+    </message>
+    <message>
+        <source>Move page up</source>
+        <translation>Seite nach oben verschieben</translation>
+    </message>
+    <message>
+        <source>Move page down</source>
+        <translation>Seite nach unten verschieben</translation>
+    </message>
+    <message>
+        <source>Rotate page clockwise by 90 degrees</source>
+        <translation>Seite um 90 Grad im Uhrzeigersinn drehen</translation>
+    </message>
+    <message>
+        <source>Remove page</source>
+        <translation>Seite entfernen</translation>
+    </message>
+    <message>
+        <source>Page %1</source>
+        <translation>Seite %1</translation>
     </message>
 </context>
 </TS>

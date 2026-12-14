@@ -56,7 +56,7 @@ QVariantMap exportValues(const SavePreferences &exportSettings)
     return {{u"folder"_s, exportSettings.folder}, {u"format"_s, int(options.format)},
             {u"depth"_s, int(options.depth)}, {u"pngCompression"_s, options.pngCompression},
             {u"tiffCompressed"_s, options.tiffCompressed}, {u"jpegQuality"_s, options.jpegQuality},
-            {u"keepProfile"_s, options.keepProfile}};
+            {u"keepProfile"_s, options.keepProfile}, {u"pdf"_s, exportSettings.pdf}, {u"pdfJpeg"_s, exportSettings.pdfJpeg}};
 }
 
 SavePreferences exportFrom(const QVariantMap &values)
@@ -73,6 +73,8 @@ SavePreferences exportFrom(const QVariantMap &values)
     options.tiffCompressed = values.value(u"tiffCompressed"_s, options.tiffCompressed).toBool();
     options.jpegQuality = qBound(1, values.value(u"jpegQuality"_s, options.jpegQuality).toInt(), 100);
     options.keepProfile = values.value(u"keepProfile"_s, options.keepProfile).toBool();
+    result.pdf = values.value(u"pdf"_s).toBool();
+    result.pdfJpeg = values.value(u"pdfJpeg"_s).toBool();
     return result;
 }
 

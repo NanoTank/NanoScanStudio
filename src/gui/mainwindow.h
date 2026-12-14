@@ -30,6 +30,7 @@ class ScannerDialog;
 class ScanView;
 class SaveDialog;
 class ApplicationSettings;
+class DocumentPages;
 
 class MainWindow final : public QMainWindow
 {
@@ -57,11 +58,15 @@ private:
     void manageScanners();
     void offerResult();
     void discardResult();
+    void toggleDocument(bool visible);
+    void showDocumentPage();
+    void removeDocumentPage();
+    void clearDocument();
     void openApplicationSettings();
     void refreshExternalTarget();
     void openResult();
     void saveResult();
-    void startExport(const ImageExport::Options &options, const ImageExport::Destination &destination);
+    void startExport(const ImageExport::Task &task);
     void finishExport();
     void finishHandoff();
     enum class ProfileAction { Create, Update, Rename, Duplicate, Remove };
@@ -103,6 +108,8 @@ private:
     QCheckBox *m_marginEnabled = nullptr;
     QDoubleSpinBox *m_margin = nullptr;
     ScanView *m_resultView = nullptr;
+    DocumentPages *m_document = nullptr;
+    bool m_documentActive = false;
     QPointer<ScannerDialog> m_scannerDialog;
     QPointer<QMessageBox> m_confirmation;
     QPointer<SaveDialog> m_saveDialog;

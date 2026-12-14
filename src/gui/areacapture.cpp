@@ -35,6 +35,12 @@ QHash<QString, QJsonObject> indexedOptions(const QJsonObject &snapshot)
 
 constexpr int MaxWrites = 96;
 
+bool sameScanMode(const QJsonObject &before, const QJsonObject &after)
+{
+    return option(before, "mode"_L1).value("value"_L1) == option(after, "mode"_L1).value("value"_L1)
+        && option(before, "depth"_L1).value("value"_L1) == option(after, "depth"_L1).value("value"_L1);
+}
+
 } // namespace
 
 void ScannerSession::beginAreaScan(bool preview, QRectF selection, double margin,
@@ -119,6 +125,15 @@ void ScannerSession::receiveAreaOptions(const Device::Reply &reply)
             scan.notice = tr("Scanner geometry or resolution changed. Check the refreshed settings before scanning.");
             finishAreaScan(true);
             return;
+        }
+        if (const auto &saved = m_areaCorrection;
+            !scan.preview && scan.selection.isValid() && saved
+            && saved->device == m_connected && saved->selection == scan.selection && saved->margin == scan.margin
+            && sameCoordinateContext(saved->options, scan.original) && sameScanMode(saved->options, scan.original)) {
+            const auto prior = reported(saved->options);
+            const auto current = reported(scan.original);
+            if (prior.xDpi == current.xDpi && prior.yDpi == current.yDpi)
+                scan.reusedArea = saved->area;
         }
     }
     if (scan.cancelled) {
@@ -210,7 +225,15 @@ void ScannerSession::advanceAreaScan()
         return;
     }
     scan.planned = scan.preview || scan.fullFlatbed ? full : expanded(scan.selection, scan.margin);
-    const auto target = wholeSurface ? full : scan.planned;
+    if (full.isValid())
+        scan.planned = scan.planned.intersected(full);
+    if (scan.reusedArea && !scan.retryArea
+        && (!covers(full, *scan.reusedArea) || covers(*scan.reusedArea, full))) {
+        scan.reusedArea.reset();
+        m_areaCorrection.reset();
+        scan.attempts.clear();
+    }
+    const auto target = wholeSurface ? full : scan.retryArea.value_or(scan.reusedArea.value_or(scan.planned));
     QSet<QString> blocked;
     for (auto it = scan.attempts.cbegin(); it != scan.attempts.cend(); ++it)
         if (it.value() >= 2)
@@ -230,14 +253,26 @@ void ScannerSession::advanceAreaScan()
         fail(tr("The scan area changed the main resolution. Check the settings before scanning."));
         return;
     }
+    if ((scan.reusedArea || scan.retryArea) && !sameScanMode(scan.original, scan.current)) {
+        fail(tr("The scanner changed the mode while setting the scan area."));
+        return;
+    }
     if (scan.selection.isValid() && !covers(accepted, scan.selection)) {
-        if (!scan.full && covers(full, scan.selection)) {
+        if (!scan.retryArea && !scan.full && covers(full, scan.selection)) {
+            if (scan.reusedArea) {
+                scan.reusedArea.reset();
+                m_areaCorrection.reset();
+            }
             scan.full = true;
             scan.attempts.clear();
             advanceAreaScan();
             return;
         }
         fail(tr("The scanner cannot cover the selection. Adjust or clear the area to continue."));
+        return;
+    }
+    if (scan.retryArea && accepted == millimeters(scan.geometry)) {
+        fail(tr("The delivered raster may cut off the selection. The previous image was kept."));
         return;
     }
     scan.geometry = geometry;
@@ -247,6 +282,37 @@ void ScannerSession::advanceAreaScan()
         return;
     }
     acceptCoverage(true);
+}
+
+bool ScannerSession::retryAreaCapture(QRectF coverage)
+{
+    auto &scan = *m_areaScan;
+    const auto full = bounds(scan.current);
+    if (!coverage.isValid() || !full.isValid() || scan.full || scan.retryArea || !flatbed(scan.current))
+        return false;
+
+    const auto accepted = millimeters(scan.geometry);
+    const auto shortX = accepted.right() - coverage.right();
+    const auto shortY = accepted.bottom() - coverage.bottom();
+    constexpr double MmPerInch = 25.4;
+    const auto retry = accepted.adjusted(0, 0,
+        shortX > Epsilon ? shortX + MmPerInch / *scan.geometry.xDpi : 0,
+        shortY > Epsilon ? shortY + MmPerInch / *scan.geometry.yDpi : 0).intersected(full);
+    // Keep the same origin. Allow for the measured loss and one pixel of
+    // rounding, then check whether the reachable extension can cover the area.
+    if (covers(retry, full) || !covers(retry.adjusted(0, 0, -shortX, -shortY), scan.selection)
+        || !nextEdge(scan.current, retry))
+        return false;
+
+    m_request = m_controller.listOptions();
+    if (!m_request)
+        return false;
+    scan.retryArea = retry;
+    scan.stage = AreaScan::Stage::Preparing;
+    scan.attempts.clear();
+    scan.writes = 0;
+    emit changed();
+    return true;
 }
 
 void ScannerSession::acceptCoverage(bool accepted)
@@ -349,10 +415,17 @@ void ScannerSession::restoreNextOption()
 void ScannerSession::finishAreaScan(bool restored)
 {
     auto scan = std::exchange(m_areaScan, std::nullopt);
-    if (!restored)
+    if (!restored) {
         m_areaOptionsUncertain = true;
-    else if (scan->preview && scan->page)
+        m_areaCorrection.reset();
+    } else if (scan->preview && scan->page) {
         m_areaOptionsUncertain = false;
+    } else if (!m_closeRequested && !scan->cancelled && scan->page && scan->retryArea && !scan->reusedArea
+               && !m_connected.isEmpty() && scan->geometry == scan->page->image().geometry
+               && sameScanMode(scan->original, scan->current)) {
+        m_areaCorrection = AreaCorrection{m_connected, scan->current, scan->selection, scan->margin,
+                                         millimeters(scan->geometry)};
+    }
     if (!scan->current.isEmpty() || !restored)
         setSnapshot(scan->current);
     m_notice = scan->notice;

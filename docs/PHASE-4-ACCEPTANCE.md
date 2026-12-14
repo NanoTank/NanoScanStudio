@@ -4,7 +4,7 @@
 | --- | --- |
 | 4.1 Image export | Personally accepted by the project owner. The external comparison found identical PNG and TIFF RGB samples and minor JPEG deviations. [Image export](IMAGE-EXPORT.md#personal-acceptance-in-gimp) |
 | 4.2 External application handoff | Personally accepted by the project owner. The checks covered handoff to a running application, Flatpak GIMP and the per-scanner source preference. [External applications](EXTERNAL-APPLICATIONS.md) |
-| 4.3 Scan profiles and scanner ICC assignment | Personally accepted by the project owner. The requested follow-up adds one default profile per scanner, automatically applied after the startup connection. [Scan profiles](SCAN-PROFILES.md) |
+| 4.3 Scan profiles and scanner ICC assignment | Personally accepted by the project owner, including the follow-up that applies the per-scanner default profile after the startup connection. [Scan profiles](SCAN-PROFILES.md) |
 
 ## Production verification
 

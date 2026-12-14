@@ -123,9 +123,9 @@ private slots:
             const auto *page = views->widget(i);
             const auto *tools = page->findChild<QToolBar *>();
             QVERIFY(page->findChild<QWidget *>(u"imageCanvas"_s));
-            QVERIFY(tools && tools->actions().size() == (i == 0 ? 2 : 5));
+            QVERIFY(tools && tools->actions().size() == (i == 0 ? 2 : 6));
             for (const auto *action : tools->actions())
-                QVERIFY(!action->isEnabled());
+                QCOMPARE(action->isEnabled(), action->objectName() == "togglePdfPages"_L1);
         }
 
         const auto buttons = bar->findChildren<QPushButton *>();

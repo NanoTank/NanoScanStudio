@@ -264,7 +264,7 @@ on their own. Files associated with stale requests are never published.
 | ICC assignment and transforms | Phase 4.3 attaches a user-selected input profile to an immutable result backed by the same validated samples. Configured ICC transforms are deferred. Evaluate Little CMS 2 for bounded 16-bit or floating-point transforms when that work is approved. [Scan profiles and ICC assignment](SCAN-PROFILES.md) |
 | Raster export | Feed bounded scanlines from the shared sample decoder to libpng, LibTIFF and libjpeg. Qt displays tiles, and the encoders consume validated pages directly. [Image export](IMAGE-EXPORT.md) |
 | External applications | Reuse TIFF export. Use GIO for desktop entry discovery and launch, and the Flatpak document portal for access by sandboxed targets. [External applications](EXTERNAL-APPLICATIONS.md) |
-| PDF | Evaluate Qt's PDF facilities in phase 5 for page size, multi-page output, compression, metadata and precision. Add a separate library only if the existing facilities miss a required capability. |
+| PDF | Write raster-only PDF 1.7 with the shared scanline encoder, zlib and libjpeg. This preserves 16-bit samples and per-image profiles in bounded memory. Qt's painter-based PDF interface does not expose a native scanline stream for these guarantees. [PDF export](PDF-EXPORT.md) |
 | Tests and distribution | Use CTest and focused Qt Test coverage as implementation grows. Choose supported library versions with reproducible builds. Verify host SANE backend compatibility, Qt plugins and redistribution obligations for the phase 6 AppImage. |
 
 The application has no Python runtime dependency. The Python and shell

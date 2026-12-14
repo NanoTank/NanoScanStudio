@@ -93,6 +93,7 @@ private:
                        bool fullFlatbed = false);
     void advanceAreaScan();
     void receiveAreaOptions(const Device::Reply &reply);
+    bool retryAreaCapture(QRectF coverage);
     bool writeAreaOption(const QJsonObject &option, const QJsonValue &value);
     void restoreAreaOptions();
     void restoreNextOption();
@@ -124,6 +125,15 @@ private:
     Task m_task = Task::None;
     std::optional<quint32> m_request;
     std::optional<quint64> m_capture;
+    struct AreaCorrection
+    {
+        QString device;
+        QJsonObject options;
+        QRectF selection;
+        double margin;
+        QRectF area;
+    };
+    std::optional<AreaCorrection> m_areaCorrection;
     struct AreaScan
     {
         enum class Stage { Reading, Preparing, Confirming, Capturing, RestoreRead, Restoring };
@@ -133,6 +143,8 @@ private:
         bool fullFlatbed = false;
         QRectF selection;
         QRectF planned;
+        std::optional<QRectF> reusedArea;
+        std::optional<QRectF> retryArea;
         double margin = 0;
         QHash<QString, double> resolutions;
         Capture::Geometry geometry;

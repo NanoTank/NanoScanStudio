@@ -9,6 +9,7 @@
 
 class QAction;
 class QDoubleSpinBox;
+class QHBoxLayout;
 class QLabel;
 class QStackedWidget;
 class QToolButton;
@@ -27,7 +28,10 @@ public:
 
     explicit ScanView(Kind kind, QWidget *parent = nullptr);
     const Capture::PageRef &page() const;
-    void setPage(Capture::PageRef page, bool keepStaleSelection = false);
+    void setPage(Capture::PageRef page, bool keepStaleSelection = false, int clockwiseTurns = 0);
+    void addDocumentPanel(QWidget *panel);
+    void setDocumentPanelChecked(bool checked);
+    void setDocumentPanelEnabled(bool enabled);
     void setProfileEditable(bool editable);
     bool assignScannerProfile(QByteArray profile);
     void setAreaContext(QRectF bounds, bool changed);
@@ -41,6 +45,7 @@ public:
 signals:
     void areaChanged();
     void scannerProfileRequested();
+    void documentPanelToggled(bool visible);
 
 private slots:
     void clearSelection();
@@ -56,6 +61,8 @@ private:
     ImageDiagnostics *m_diagnostics = nullptr;
     QAction *m_diagnosticsAction = nullptr;
     QAction *m_scannerProfile = nullptr;
+    QAction *m_documentPanel = nullptr;
+    QHBoxLayout *m_imageRow = nullptr;
     Capture::PageRef m_profiledPage;
     QStackedWidget *m_content = nullptr;
     QList<QToolButton *> m_zoomButtons;

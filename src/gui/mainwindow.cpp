@@ -2,6 +2,7 @@
 #include "mainwindow.h"
 
 #include "applicationsettings.h"
+#include "documentpages.h"
 #include "scanview.h"
 #include "savedialog.h"
 #include "toolbaricons.h"
@@ -248,6 +249,16 @@ MainWindow::MainWindow(QWidget *parent, ScannerController::Options options)
     m_views->addTab(m_previewView, tr("Scan preview"));
     m_resultView = new ScanView(ScanView::Kind::Result, m_views);
     connect(m_resultView, &ScanView::scannerProfileRequested, this, &MainWindow::manageScannerProfile);
+    m_document = new DocumentPages(m_resultView);
+    m_resultView->addDocumentPanel(m_document);
+    m_document->hide();
+    connect(m_resultView, &ScanView::documentPanelToggled, this, &MainWindow::toggleDocument);
+    connect(m_document, &DocumentPages::selectionChanged, this, &MainWindow::showDocumentPage);
+    connect(m_document, &DocumentPages::documentChanged, this, [this] {
+        setResultSaved(false);
+        updateScannerUi();
+    });
+    connect(m_document, &DocumentPages::removeRequested, this, &MainWindow::removeDocumentPage);
     m_views->addTab(m_resultView, tr("Scan result"));
     m_workspace->addWidget(m_views);
     m_workspace->setStretchFactor(0, 0);
@@ -556,7 +567,7 @@ void MainWindow::updateScannerUi()
                                                : m_previewView->selectionCurrent() && !physicalBlocked));
     m_scan->setToolTip(wholeFlatbed ? tr("Scan the whole flatbed at the main resolution.")
         : physicalBlocked ? tr("Reconnect or make a new preview before scanning the selection.")
-        : tr("Acquire a scan with the current settings."));
+        : m_documentActive ? tr("Scan and add a page to the PDF document.") : tr("Acquire a scan with the current settings."));
     m_preview->setEnabled(m_scanners.canPreview() && canStart);
     m_preview->setToolTip(m_scanners.canScan() && !m_scanners.canPreview()
         ? tr("Preview requires a flatbed source with a readable full scan area.")
@@ -571,10 +582,15 @@ void MainWindow::updateScannerUi()
     const bool cancelling = exporting && m_exportStatus->cancelled.load(std::memory_order_relaxed);
     m_cancel->setEnabled(exporting ? !cancelling : m_scanners.canCancel());
     m_cancel->setToolTip(exporting ? tr("Cancel the active export.") : tr("Cancel the active scan."));
-    const bool canUseResult = m_resultView->page() && !m_scanners.isCapturing() && canStart;
+    const bool canEditResult = !m_scanners.isCapturing() && canStart;
+    const bool canUseResult = m_resultView->page() && canEditResult;
+    m_document->setEnabled(canEditResult);
+    m_resultView->setDocumentPanelEnabled(canEditResult);
     m_resultView->setProfileEditable(canUseResult);
-    m_open->setEnabled(canUseResult && m_externalApp.has_value());
-    if (m_handoff)
+    m_open->setEnabled(canUseResult && !m_documentActive && m_externalApp.has_value());
+    if (m_documentActive)
+        m_open->setToolTip(tr("Save the document as PDF to open it in another application."));
+    else if (m_handoff)
         m_open->setToolTip(tr("Opening the scan in the target application…"));
     else if (m_externalTarget.kind == ExternalApps::Kind::None)
         m_open->setToolTip(tr("Set a target application in Settings."));
@@ -585,7 +601,8 @@ void MainWindow::updateScannerUi()
     else
         m_open->setToolTip(tr("Open the scan result in %1.").arg(m_externalApp->name));
     m_save->setEnabled(canUseResult);
-    m_discard->setEnabled(canUseResult);
+    m_discard->setEnabled(canEditResult && (m_documentActive || m_resultView->page()));
+    m_discard->setToolTip(m_documentActive ? tr("Close the current PDF document.") : tr("Discard the current scan result."));
     m_progress->setAccessibleName(exporting || m_launch ? tr("Export progress") : tr("Scan progress"));
     const bool running = m_scanners.isCapturing();
     const auto scanProgress = m_scanners.progress();
@@ -727,6 +744,11 @@ void MainWindow::offerResult()
 {
     if (!m_candidate || m_confirmation || m_closeApproved || m_saveDialog || m_export || m_launch)
         return;
+    if (m_documentActive) {
+        m_document->append(std::move(m_candidate));
+        m_views->setCurrentWidget(m_resultView);
+        return;
+    }
     const auto publish = [this](bool replace) {
         if (replace) {
             m_resultView->setPage(std::move(m_candidate));
@@ -747,6 +769,14 @@ void MainWindow::discardResult()
 {
     if (!m_discard->isEnabled())
         return;
+    if (m_documentActive) {
+        if (m_document->count() && !m_resultSaved)
+            confirm(tr("Discard PDF document?"), tr("Discard the unsaved PDF document and its pages?"),
+                    tr("Discard"), [this](bool discard) { if (discard) clearDocument(); });
+        else
+            clearDocument();
+        return;
+    }
     const auto finish = [this](bool discard) {
         if (discard) {
             m_resultView->setPage({});
@@ -760,10 +790,53 @@ void MainWindow::discardResult()
         confirm(tr("Discard scan result?"), tr("Discard the unsaved scan result?"), tr("Discard"), finish);
 }
 
+void MainWindow::toggleDocument(bool visible)
+{
+    if (visible && !m_documentActive) {
+        m_documentActive = true;
+        const auto first = m_resultView->page();
+        if (first)
+            m_document->append(first);
+        else
+            setResultSaved(false);
+    }
+    m_document->setVisible(visible);
+    updateScannerUi();
+}
+
+void MainWindow::showDocumentPage()
+{
+    const auto page = m_document->current();
+    m_resultView->setPage(page.source, false, page.clockwiseTurns);
+    updateScannerUi();
+}
+
+void MainWindow::removeDocumentPage()
+{
+    if (m_document->count() == 1 && !m_resultSaved)
+        confirm(tr("Remove the last page?"), tr("Remove the only page from this unsaved PDF document?"),
+                tr("Remove"), [this](bool remove) { if (remove) m_document->removeCurrent(); });
+    else
+        m_document->removeCurrent();
+}
+
+void MainWindow::clearDocument()
+{
+    m_document->clear();
+    m_document->hide();
+    m_resultView->setDocumentPanelChecked(false);
+    m_resultView->setPage({});
+    m_documentActive = false;
+    setResultSaved(false);
+    updateScannerUi();
+}
+
 void MainWindow::setResultSaved(bool saved)
 {
     m_resultSaved = saved;
-    m_views->setTabText(m_views->indexOf(m_resultView), saved ? tr("Scan result (saved)") : tr("Scan result"));
+    const auto title = m_documentActive ? (saved ? tr("PDF document (saved)") : tr("PDF document"))
+                                        : (saved ? tr("Scan result (saved)") : tr("Scan result"));
+    m_views->setTabText(m_views->indexOf(m_resultView), title);
     m_actionNotice.clear();
 }
 
@@ -805,7 +878,7 @@ void MainWindow::openResult()
     m_handoff = Handoff{*m_externalApp, directory};
     ImageExport::Options options;
     options.format = ImageExport::Format::Tiff;
-    startExport(options, {ExternalApps::handoffPath(*directory), {}});
+    startExport(ImageExport::start(m_resultView->page(), options, {ExternalApps::handoffPath(*directory), {}}));
     updateScannerUi();
 }
 
@@ -813,22 +886,28 @@ void MainWindow::saveResult()
 {
     if (!m_save->isEnabled())
         return;
-    auto *dialog = new SaveDialog(m_resultView->page(), this);
+    auto *dialog = m_documentActive ? new SaveDialog(m_document->pages(), this)
+                                    : new SaveDialog(m_resultView->page(), this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     m_saveDialog = dialog;
     connect(dialog, &QDialog::finished, this, [this, dialog](int result) {
         m_saveDialog.clear();
-        if (result == QDialog::Accepted)
-            startExport(dialog->options(), dialog->destination());
+        if (result == QDialog::Accepted) {
+            if (dialog->pdfSelected()) {
+                auto pages = m_documentActive ? m_document->pages() : QList<PdfExport::Page>{{m_resultView->page(), 0}};
+                startExport(PdfExport::start(std::move(pages), dialog->pdfOptions(), dialog->destination()));
+            } else {
+                startExport(ImageExport::start(m_resultView->page(), dialog->options(), dialog->destination()));
+            }
+        }
         updateScannerUi();
     });
     dialog->open();
     updateScannerUi();
 }
 
-void MainWindow::startExport(const ImageExport::Options &options, const ImageExport::Destination &destination)
+void MainWindow::startExport(const ImageExport::Task &task)
 {
-    const auto task = ImageExport::start(m_resultView->page(), options, destination);
     m_exportStatus = task.status;
     m_export = new QFutureWatcher<ImageExport::Error>(this);
     connect(m_export, &QFutureWatcher<ImageExport::Error>::finished, this, &MainWindow::finishExport);
@@ -857,7 +936,7 @@ void MainWindow::finishExport()
     switch (result) {
     case Error::None:
         setResultSaved(true);
-        m_actionNotice = tr("Scan saved.");
+        m_actionNotice = m_documentActive ? tr("PDF document saved.") : tr("Scan saved.");
         break;
     case Error::Cancelled: m_actionNotice = tr("Export cancelled."); break;
     case Error::DestinationChanged: m_actionNotice = tr("The destination changed. Choose the file again."); break;
@@ -909,7 +988,9 @@ void MainWindow::closeEvent(QCloseEvent *event)
     }
     if (!m_closeApproved && m_resultView->page() && !m_resultSaved) {
         event->ignore();
-        confirm(tr("Close NanoScan Studio?"), tr("Close the application and discard the unsaved scan result?"),
+        const auto question = m_documentActive ? tr("Close the application and discard the unsaved PDF document?")
+                                               : tr("Close the application and discard the unsaved scan result?");
+        confirm(tr("Close NanoScan Studio?"), question,
                 tr("Close and discard"), [this](bool closeApproved) {
             if (closeApproved) {
                 m_closeApproved = true;
@@ -933,6 +1014,8 @@ void MainWindow::closeEvent(QCloseEvent *event)
     settings.setValue(u"geometry"_s, saveGeometry());
     settings.setValue(u"splitter"_s, m_workspace->saveState());
     settings.setValue(u"advancedExpanded"_s, m_advanced->isChecked());
+    if (m_documentActive)
+        clearDocument();
     QMainWindow::closeEvent(event);
 }
 

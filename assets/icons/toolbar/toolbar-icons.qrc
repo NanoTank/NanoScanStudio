@@ -40,5 +40,13 @@
     <file>dark/pan.svg</file>
     <file>dark/clear-area.svg</file>
     <file>dark/compare.svg</file>
+    <file>light/pdf-pages.svg</file>
+    <file>light/page-up.svg</file>
+    <file>light/page-down.svg</file>
+    <file>light/rotate-page.svg</file>
+    <file>dark/pdf-pages.svg</file>
+    <file>dark/page-up.svg</file>
+    <file>dark/page-down.svg</file>
+    <file>dark/rotate-page.svg</file>
   </qresource>
 </RCC>
