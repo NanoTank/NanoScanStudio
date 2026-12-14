@@ -11,15 +11,18 @@ set_tests_properties(gui.main-window PROPERTIES
 )
 
 add_executable(test-scanner-window test-scanner-window.cpp)
+add_executable(external-app-test-peer external-app-test-peer.cpp)
+target_link_libraries(external-app-test-peer PRIVATE PkgConfig::GIO)
 set_target_properties(test-scanner-window PROPERTIES AUTOMOC ON)
-target_link_libraries(test-scanner-window PRIVATE nanoscan_main_window Qt6::Test)
+target_link_libraries(test-scanner-window PRIVATE nanoscan_main_window Qt6::Test TIFF::TIFF)
 target_compile_definitions(test-scanner-window PRIVATE
     PRODUCTION_WORKER="$<TARGET_FILE:nanoscanstudio-worker>"
     SANE_FIXTURE="$<TARGET_FILE:scanner-sane-fixture>"
     CAPTURE_FIXTURE="$<TARGET_FILE:scanner-capture-fixture>"
+    HANDOFF_PEER="$<TARGET_FILE:external-app-test-peer>"
     GUI_TRANSLATION="${PROJECT_BINARY_DIR}/src/gui/nanoscanstudio_de.qm"
     VIRTUAL_SANE_CONFIG="${PROJECT_SOURCE_DIR}/probes/sane-ksanecore/virtual")
-add_dependencies(test-scanner-window nanoscanstudio scanner-sane-fixture scanner-capture-fixture)
+add_dependencies(test-scanner-window nanoscanstudio scanner-sane-fixture scanner-capture-fixture external-app-test-peer)
 add_test(NAME gui.scanner-workflow COMMAND test-scanner-window)
 set_tests_properties(gui.scanner-workflow PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"

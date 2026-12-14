@@ -19,6 +19,9 @@ configurable safety margin. The result view also offers
 [source-based histograms and clipping indicators](docs/IMAGE-DIAGNOSTICS.md).
 [Image export](docs/IMAGE-EXPORT.md) adds background saving to PNG, TIFF and
 JPEG with native sample depth where supported and a warning before conversion.
+[Open in](docs/EXTERNAL-APPLICATIONS.md) hands the result to one configured
+application, including Flatpak targets. The app remembers the last
+user-selected scan source accepted by each scanner.
 
 ## Planned capabilities
 

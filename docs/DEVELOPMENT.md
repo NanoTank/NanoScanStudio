@@ -12,7 +12,8 @@ implementation. The headless scanner engine uses Qt Core and direct
 libsane. The user interface uses Qt Widgets and links Qt SVG for the
 toolbar icons. For image export, install the development packages for
 libpng, LibTIFF 4.5 or later, and libjpeg with the ICC writing API
-(such as libjpeg-turbo). The [architecture document](ARCHITECTURE.md) assigns later dependencies
+(such as libjpeg-turbo). The Linux desktop launcher uses GIO Unix 2.60
+or later, discovered with pkg-config. The [architecture document](ARCHITECTURE.md) assigns later dependencies
 to the phases that need them. The
 [scanner-engine guide](SCANNER-ENGINE.md#build-and-test) and the
 [main window guide](MAIN-WINDOW.md#build-and-run) give the targeted build

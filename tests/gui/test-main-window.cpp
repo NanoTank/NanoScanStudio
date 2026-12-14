@@ -8,6 +8,7 @@
 #include <QLineEdit>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QToolTip>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSettings>
@@ -84,9 +85,10 @@ private slots:
         QCOMPARE(histogramChannel->count(), 0);
         QVERIFY(scroll->findChild<QDoubleSpinBox *>(u"safetyMargin"_s));
         const auto commands = window.findChildren<QPushButton *>();
-        QCOMPARE(commands.size(), 7);
+        QCOMPARE(commands.size(), 8);
         for (auto *command : commands) {
-            QCOMPARE(command->isEnabled(), command->objectName() == "manageScanners"_L1);
+            QCOMPARE(command->isEnabled(), command->objectName() == "manageScanners"_L1
+                         || command->objectName() == "applicationSettings"_L1);
             QVERIFY(!command->toolTip().isEmpty());
         }
         const auto *progress = window.findChild<QProgressBar *>(u"scanProgress"_s);
@@ -129,11 +131,20 @@ private slots:
             labels.append(button->text());
             positions.append(button->mapTo(&window, QPoint()));
         }
-        QCOMPARE(labels, QStringList({u"Preview"_s, u"Scan"_s, u"Cancel"_s, u"Discard"_s, u"Save…"_s}));
+        QCOMPARE(labels, QStringList({u"Preview"_s, u"Scan"_s, u"Cancel"_s, u"Discard"_s, u"Open in"_s, u"Save…"_s}));
+        auto *open = window.findChild<QPushButton *>(u"openExternal"_s);
+        QVERIFY(open && !open->isEnabled());
+        QCOMPARE(open->layoutDirection(), Qt::RightToLeft);
+        const auto openCenter = open->rect().center();
+        QHelpEvent tooltip(QEvent::ToolTip, openCenter, open->mapToGlobal(openCenter));
+        QApplication::sendEvent(open, &tooltip);
+        QVERIFY(QToolTip::isVisible());
+        QCOMPARE(QToolTip::text(), u"Set a target application in Settings."_s);
+        QToolTip::hideText();
         const int progressX = progress->mapTo(&window, QPoint()).x();
         const int progressEnd = progressX + progress->width();
         QVERIFY(positions[0].x() < positions[1].x() && positions[1].x() < positions[2].x());
-        QVERIFY(positions[3].x() < positions[4].x());
+        QVERIFY(positions[3].x() < positions[4].x() && positions[4].x() < positions[5].x());
         QVERIFY(positions[2].x() + buttons[2]->width() <= progressX);
         QVERIFY(progressEnd <= positions[3].x());
         const int largeProgress = progress->width();
@@ -159,7 +170,7 @@ private slots:
         window.resize(window.minimumSizeHint().width(), 480);
         QTRY_VERIFY(progress->width() < largeProgress);
         const int capturesY = buttons[0]->mapTo(&window, QPoint()).y();
-        QCOMPARE(buttons[4]->mapTo(&window, QPoint()).y(), capturesY);
+        QCOMPARE(buttons[5]->mapTo(&window, QPoint()).y(), capturesY);
         QVERIFY(progress->mapTo(&window, QPoint()).y() > capturesY);
         const auto compactProgress = progress->geometry();
         views->setCurrentIndex(1);

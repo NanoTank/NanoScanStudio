@@ -85,6 +85,10 @@ on a supported local filesystem. They round-trip synthetic samples and
 metadata, force read and destination failures, and exercise cancellation,
 overwrite protection and saving in the virtual scanner workflow.
 
+For phase 4.2, run the focused [handoff and scan-source checks](EXTERNAL-APPLICATIONS.md#verification).
+Use an isolated D-Bus for the already-running fixture and the local
+document portal for the opt-in Flatpak GIMP check.
+
 ## Planned test coverage
 
 As implementation progresses, consider Qt Test and CTest for fast,

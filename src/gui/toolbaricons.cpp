@@ -103,4 +103,9 @@ void set(QAction *action, QWidget *toolbar, QLatin1StringView name)
     new PaletteIcon(action, toolbar, QPalette::Window, name, [action](const QIcon &icon) { action->setIcon(icon); });
 }
 
+QIcon forButton(const QWidget &button, QLatin1StringView name)
+{
+    return loadIcon(QString(name), button.palette().color(QPalette::Active, QPalette::Button).lightness() < 128);
+}
+
 } // namespace NanoScanStudio::ToolbarIcons

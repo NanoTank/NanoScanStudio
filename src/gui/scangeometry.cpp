@@ -272,8 +272,13 @@ bool flatbed(const QJsonObject &snapshot)
                 return false;
         return true;
     }
-    const auto value = source.value("value"_L1).toString();
-    return value.contains("flatbed"_L1, Qt::CaseInsensitive) || value.contains("platen"_L1, Qt::CaseInsensitive)
+    return isFlatbedSource(source.value("value"_L1).toString());
+}
+
+bool isFlatbedSource(QStringView value)
+{
+    return value.contains("flatbed"_L1, Qt::CaseInsensitive) || value.contains("flat bed"_L1, Qt::CaseInsensitive)
+        || value.contains("flat-bed"_L1, Qt::CaseInsensitive) || value.contains("platen"_L1, Qt::CaseInsensitive)
         || value.contains("document table"_L1, Qt::CaseInsensitive);
 }
 

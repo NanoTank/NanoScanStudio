@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "mainwindow.h"
 
+#include "applicationsettings.h"
 #include "scanview.h"
 #include "savedialog.h"
 #include "toolbaricons.h"
@@ -30,6 +31,7 @@
 #include <QStyleOptionFocusRect>
 #include <QStylePainter>
 #include <QTabWidget>
+#include <QThreadPool>
 #include <QTimer>
 #include <QToolButton>
 
@@ -197,7 +199,8 @@ QComboBox *unavailableChoice(const QString &placeholder, const QString &tooltip,
 QPushButton *unavailableButton(const QString &name, QLatin1StringView icon, const QString &tooltip, QWidget *parent)
 {
     auto *button = new QPushButton(name, parent);
-    ToolbarIcons::set(button, icon);
+    if (!icon.isEmpty())
+        ToolbarIcons::set(button, icon);
     button->setToolTip(tooltip);
     button->setEnabled(false);
     return button;
@@ -315,6 +318,8 @@ MainWindow::MainWindow(QWidget *parent, ScannerController::Options options)
     connect(m_exportProgress, &QTimer::timeout, this, [this] {
         m_progress->setValue(m_exportStatus->progress.load(std::memory_order_relaxed));
     });
+    refreshExternalTarget();
+    QThreadPool::globalInstance()->start(ExternalApps::cleanOldHandoffs);
     rebuildPicker();
     updateScannerUi();
 }
@@ -330,6 +335,16 @@ void MainWindow::showEvent(QShowEvent *event)
     QMainWindow::showEvent(event);
     if (std::exchange(m_firstShow, false))
         QTimer::singleShot(0, &m_scanners, &ScannerSession::restoreConnection);
+}
+
+void MainWindow::changeEvent(QEvent *event)
+{
+    QMainWindow::changeEvent(event);
+    if (m_exportProgress && (event->type() == QEvent::PaletteChange || event->type() == QEvent::ThemeChange
+                            || event->type() == QEvent::ActivationChange)) {
+        refreshExternalTarget();
+        updateScannerUi();
+    }
 }
 
 QWidget *MainWindow::createDeviceBar()
@@ -362,8 +377,12 @@ QWidget *MainWindow::createDeviceBar()
     manage->setToolTip(tr("Search for scanners and manage known devices."));
     connect(manage, &QPushButton::clicked, this, &MainWindow::manageScanners);
     row->addWidget(manage);
-    row->addWidget(unavailableButton(tr("Settings"), "settings"_L1,
-                                    tr("Application preferences are unavailable in this version."), bar));
+    auto *settings = new QPushButton(tr("Settings"), bar);
+    ToolbarIcons::set(settings, "settings"_L1);
+    settings->setObjectName(u"applicationSettings"_s);
+    settings->setToolTip(tr("Configure application preferences."));
+    connect(settings, &QPushButton::clicked, this, &MainWindow::openApplicationSettings);
+    row->addWidget(settings);
     return bar;
 }
 
@@ -490,6 +509,11 @@ QWidget *MainWindow::createScanBar()
     m_discard->setObjectName(u"discardResult"_s);
     resultRow->addWidget(m_discard);
     connect(m_discard, &QPushButton::clicked, this, &MainWindow::discardResult);
+    m_open = scanButton(tr("Open in"), {}, {}, result);
+    m_open->setObjectName(u"openExternal"_s);
+    m_open->setLayoutDirection(Qt::RightToLeft);
+    resultRow->addWidget(m_open);
+    connect(m_open, &QPushButton::clicked, this, &MainWindow::openResult);
     m_save = scanButton(tr("Save…"), "save"_L1, tr("Save the current scan result."), result);
     m_save->setObjectName(u"saveResult"_s);
     resultRow->addWidget(m_save);
@@ -511,7 +535,7 @@ void MainWindow::updateScannerUi()
 {
     m_picker->setEnabled(m_scanners.available() && !m_scanners.known().isEmpty());
     m_connection->setText(m_scanners.connectionText());
-    const bool canStart = !m_confirmation && !m_saveDialog && !m_export && !m_closeApproved;
+    const bool canStart = !m_confirmation && !m_saveDialog && !m_export && !m_launch && !m_closeApproved;
     const bool canScan = m_scanners.canScan() && canStart;
     const bool selectedArea = m_previewView->selection().isValid();
     const bool physicalBlocked = selectedArea && m_scanners.areaOptionsUncertain();
@@ -536,19 +560,33 @@ void MainWindow::updateScannerUi()
     m_cancel->setEnabled(exporting ? !cancelling : m_scanners.canCancel());
     m_cancel->setToolTip(exporting ? tr("Cancel the active export.") : tr("Cancel the active scan."));
     const bool canUseResult = m_resultView->page() && !m_scanners.isCapturing() && canStart;
+    m_open->setEnabled(canUseResult && m_externalApp.has_value());
+    if (m_handoff)
+        m_open->setToolTip(tr("Opening the scan in the target application…"));
+    else if (m_externalTarget.kind == ExternalApps::Kind::None)
+        m_open->setToolTip(tr("Set a target application in Settings."));
+    else if (!m_externalApp)
+        m_open->setToolTip(tr("The target application is unavailable. Check the selection in Settings."));
+    else if (!m_resultView->page())
+        m_open->setToolTip(tr("There is no scan result yet."));
+    else
+        m_open->setToolTip(tr("Open the scan result in %1.").arg(m_externalApp->name));
     m_save->setEnabled(canUseResult);
     m_discard->setEnabled(canUseResult);
-    m_progress->setAccessibleName(exporting ? tr("Export progress") : tr("Scan progress"));
+    m_progress->setAccessibleName(exporting || m_launch ? tr("Export progress") : tr("Scan progress"));
     const bool running = m_scanners.isCapturing();
     const auto scanProgress = m_scanners.progress();
     const bool determinate = running && scanProgress && scanProgress->total;
-    const auto status = exporting ? (cancelling ? tr("Cancelling export…") : tr("Saving scan…"))
-        : running || m_exportNotice.isEmpty() ? m_scanners.status() : m_exportNotice;
+    auto status = running || m_exportNotice.isEmpty() ? m_scanners.status() : m_exportNotice;
+    if (exporting)
+        status = cancelling ? tr("Cancelling export…") : m_handoff ? tr("Preparing scan for external application…") : tr("Saving scan…");
+    else if (m_launch)
+        status = tr("Opening scan in %1…").arg(m_handoff->app.name);
     m_scanStatus->setText(status);
     m_scanStatus->setToolTip(status);
-    m_progress->setEnabled(running || exporting);
+    m_progress->setEnabled(running || exporting || m_launch);
     m_progress->setTextVisible(determinate || exporting);
-    m_progress->setRange(0, running && !determinate && !exporting ? 0 : 1000);
+    m_progress->setRange(0, m_launch || (running && !determinate && !exporting) ? 0 : 1000);
     m_progress->setValue(exporting ? m_exportStatus->progress.load(std::memory_order_relaxed)
         : determinate ? int(scanProgress->bytes * 1000 / *scanProgress->total) : 0);
 }
@@ -674,7 +712,7 @@ void MainWindow::confirm(const QString &title, const QString &question, const QS
 
 void MainWindow::offerResult()
 {
-    if (!m_candidate || m_confirmation || m_closeApproved || m_saveDialog || m_export)
+    if (!m_candidate || m_confirmation || m_closeApproved || m_saveDialog || m_export || m_launch)
         return;
     const auto publish = [this](bool replace) {
         if (replace) {
@@ -716,6 +754,48 @@ void MainWindow::setResultSaved(bool saved)
     m_exportNotice.clear();
 }
 
+void MainWindow::openApplicationSettings()
+{
+    if (m_applicationSettings)
+        return;
+    auto *dialog = new ApplicationSettings(this);
+    m_applicationSettings = dialog;
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    connect(dialog, &QDialog::finished, this, [this] { m_applicationSettings.clear(); });
+    connect(dialog, &ApplicationSettings::targetChanged, this, [this] {
+        refreshExternalTarget();
+        updateScannerUi();
+    });
+    dialog->open();
+}
+
+void MainWindow::refreshExternalTarget()
+{
+    m_externalTarget = ExternalApps::configuredTarget();
+    m_externalApp = ExternalApps::application(m_externalTarget);
+    m_open->setIcon(m_externalApp && !m_externalApp->icon.isNull() ? m_externalApp->icon
+        : ToolbarIcons::forButton(*m_open, "open-external"_L1));
+}
+
+void MainWindow::openResult()
+{
+    refreshExternalTarget();
+    updateScannerUi();
+    if (!m_open->isEnabled())
+        return;
+    const auto directory = ExternalApps::createHandoff();
+    if (!directory) {
+        m_exportNotice = tr("A private folder for the external application could not be created.");
+        updateScannerUi();
+        return;
+    }
+    m_handoff = Handoff{*m_externalApp, directory};
+    ImageExport::Options options;
+    options.format = ImageExport::Format::Tiff;
+    startExport(options, {ExternalApps::handoffPath(*directory), {}});
+    updateScannerUi();
+}
+
 void MainWindow::saveResult()
 {
     if (!m_save->isEnabled())
@@ -725,28 +805,42 @@ void MainWindow::saveResult()
     m_saveDialog = dialog;
     connect(dialog, &QDialog::finished, this, [this, dialog](int result) {
         m_saveDialog.clear();
-        if (result == QDialog::Accepted) {
-            const auto task = ImageExport::start(m_resultView->page(), dialog->options(), dialog->destination());
-            m_exportStatus = task.status;
-            m_export = new QFutureWatcher<ImageExport::Error>(this);
-            connect(m_export, &QFutureWatcher<ImageExport::Error>::finished, this, &MainWindow::finishExport);
-            m_export->setFuture(task.result);
-            m_exportProgress->start();
-        }
+        if (result == QDialog::Accepted)
+            startExport(dialog->options(), dialog->destination());
         updateScannerUi();
     });
     dialog->open();
     updateScannerUi();
 }
 
+void MainWindow::startExport(const ImageExport::Options &options, const ImageExport::Destination &destination)
+{
+    const auto task = ImageExport::start(m_resultView->page(), options, destination);
+    m_exportStatus = task.status;
+    m_export = new QFutureWatcher<ImageExport::Error>(this);
+    connect(m_export, &QFutureWatcher<ImageExport::Error>::finished, this, &MainWindow::finishExport);
+    m_export->setFuture(task.result);
+    m_exportProgress->start();
+}
+
 void MainWindow::finishExport()
 {
     m_exportProgress->stop();
-    const auto result = m_export->result();
+    using ImageExport::Error;
+    auto result = m_export->result();
+    if (m_handoff && result == Error::None && m_exportStatus->cancelled.load(std::memory_order_relaxed))
+        result = Error::Cancelled;
     m_export->deleteLater();
     m_export = nullptr;
     m_exportStatus.reset();
-    using ImageExport::Error;
+    if (m_handoff && result == Error::None) {
+        m_launch = new QFutureWatcher<ExternalApps::LaunchError>(this);
+        connect(m_launch, &QFutureWatcher<ExternalApps::LaunchError>::finished, this, &MainWindow::finishHandoff);
+        m_launch->setFuture(ExternalApps::launch(m_handoff->app.target, std::move(m_handoff->directory)));
+        updateScannerUi();
+        return;
+    }
+    m_handoff.reset();
     switch (result) {
     case Error::None:
         setResultSaved(true);
@@ -767,15 +861,35 @@ void MainWindow::finishExport()
         close();
 }
 
+void MainWindow::finishHandoff()
+{
+    using ExternalApps::LaunchError;
+    const auto result = m_launch->result();
+    m_launch->deleteLater();
+    m_launch = nullptr;
+    switch (result) {
+    case LaunchError::None: m_exportNotice = tr("Scan sent to %1.").arg(m_handoff->app.name); break;
+    case LaunchError::Unavailable: m_exportNotice = tr("The target application is no longer available."); break;
+    case LaunchError::Portal: m_exportNotice = tr("Flatpak could not share the scan with the target application."); break;
+    case LaunchError::Launch: m_exportNotice = tr("The target application could not be opened."); break;
+    }
+    m_handoff.reset();
+    refreshExternalTarget();
+    updateScannerUi();
+    if (std::exchange(m_closeAfterExport, false))
+        close();
+}
+
 void MainWindow::closeEvent(QCloseEvent *event)
 {
-    if (m_confirmation || m_saveDialog) {
+    if (m_confirmation || m_saveDialog || m_applicationSettings) {
         event->ignore();
         return;
     }
-    if (m_export) {
+    if (m_export || m_launch) {
         m_closeAfterExport = true;
-        m_exportStatus->cancelled.store(true, std::memory_order_relaxed);
+        if (m_exportStatus)
+            m_exportStatus->cancelled.store(true, std::memory_order_relaxed);
         updateScannerUi();
         event->ignore();
         return;

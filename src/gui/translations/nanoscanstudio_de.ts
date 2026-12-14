@@ -117,11 +117,6 @@
         <translation>Einstellungen</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="313"/>
-        <source>Application preferences are unavailable in this version.</source>
-        <translation>Die Anwendungseinstellungen sind in dieser Version noch nicht verfügbar.</translation>
-    </message>
-    <message>
         <location filename="../mainwindow.cpp" line="328"/>
         <source>Scan settings</source>
         <translation>Scaneinstellungen</translation>
@@ -398,6 +393,62 @@
     <message>
         <source>The selected format could not write the scan.</source>
         <translation>Der Scan konnte im gewählten Format nicht gespeichert werden.</translation>
+    </message>
+    <message>
+        <source>Configure application preferences.</source>
+        <translation>Anwendungseinstellungen ändern.</translation>
+    </message>
+    <message>
+        <source>Open in</source>
+        <translation>Öffnen in</translation>
+    </message>
+    <message>
+        <source>Opening the scan in the target application…</source>
+        <translation>Scan wird in der Zielanwendung geöffnet…</translation>
+    </message>
+    <message>
+        <source>Set a target application in Settings.</source>
+        <translation>Setze eine Zielanwendung in den Einstellungen.</translation>
+    </message>
+    <message>
+        <source>The target application is unavailable. Check the selection in Settings.</source>
+        <translation>Die Zielanwendung ist nicht verfügbar. Prüfe die Auswahl in den Einstellungen.</translation>
+    </message>
+    <message>
+        <source>There is no scan result yet.</source>
+        <translation>Es liegt noch kein Scanergebnis vor.</translation>
+    </message>
+    <message>
+        <source>Open the scan result in %1.</source>
+        <translation>Scanergebnis in %1 öffnen.</translation>
+    </message>
+    <message>
+        <source>Preparing scan for external application…</source>
+        <translation>Scan wird für die externe Anwendung vorbereitet…</translation>
+    </message>
+    <message>
+        <source>Opening scan in %1…</source>
+        <translation>Scan wird in %1 geöffnet…</translation>
+    </message>
+    <message>
+        <source>A private folder for the external application could not be created.</source>
+        <translation>Für die externe Anwendung konnte kein privater Ordner angelegt werden.</translation>
+    </message>
+    <message>
+        <source>Scan sent to %1.</source>
+        <translation>Scan an %1 übergeben.</translation>
+    </message>
+    <message>
+        <source>The target application is no longer available.</source>
+        <translation>Die Zielanwendung ist nicht mehr verfügbar.</translation>
+    </message>
+    <message>
+        <source>Flatpak could not share the scan with the target application.</source>
+        <translation>Flatpak konnte den Scan nicht für die Zielanwendung freigeben.</translation>
+    </message>
+    <message>
+        <source>The target application could not be opened.</source>
+        <translation>Die Zielanwendung konnte nicht geöffnet werden.</translation>
     </message>
 </context>
 <context>
@@ -1720,6 +1771,10 @@
         <source>scan geometry or resolution changed</source>
         <translation>Scanbereich oder Auflösung hat sich geändert</translation>
     </message>
+    <message>
+        <source>Restoring scan source…</source>
+        <translation>Scanquelle wird wiederhergestellt…</translation>
+    </message>
 </context>
 <context>
     <name>NanoScanStudio::SaveDialog</name>
@@ -1842,6 +1897,53 @@
     <message>
         <source>Replace</source>
         <translation>Ersetzen</translation>
+    </message>
+</context>
+<context>
+    <name>NanoScanStudio::ApplicationSettings</name>
+    <message>
+        <source>Settings</source>
+        <translation>Einstellungen</translation>
+    </message>
+    <message>
+        <source>External applications</source>
+        <translation>Externe Anwendungen</translation>
+    </message>
+    <message>
+        <source>Target application</source>
+        <translation>Zielanwendung</translation>
+    </message>
+    <message>
+        <source>Choose program…</source>
+        <translation>Programm auswählen…</translation>
+    </message>
+    <message>
+        <source>Remove target</source>
+        <translation>Zielanwendung entfernen</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Schließen</translation>
+    </message>
+    <message>
+        <source>Choose a program</source>
+        <translation>Programm auswählen</translation>
+    </message>
+    <message>
+        <source>Program unavailable</source>
+        <translation>Programm nicht verfügbar</translation>
+    </message>
+    <message>
+        <source>Choose an executable program file.</source>
+        <translation>Wähle eine ausführbare Programmdatei.</translation>
+    </message>
+    <message>
+        <source>No target application</source>
+        <translation>Keine Zielanwendung</translation>
+    </message>
+    <message>
+        <source>Target application unavailable</source>
+        <translation>Zielanwendung nicht verfügbar</translation>
     </message>
 </context>
 </TS>

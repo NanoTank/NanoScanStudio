@@ -86,4 +86,6 @@ result visible in NanoScan Studio and manually open the exported file in
 GIMP. Compare the same area at 100% in both applications, where one
 image pixel is shown at native scale. For a sharpness comparison use
 the same display and pay attention to any profile handling in GIMP.
-This personal comparison is pending.
+The project owner accepted phase 4.1. PNG, TIFF and JPEG worked in the
+personal check. The external comparison found identical RGB sample
+values in PNG and TIFF and small deviations in JPEG.

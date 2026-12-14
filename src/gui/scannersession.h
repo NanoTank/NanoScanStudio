@@ -14,6 +14,7 @@ struct ScannerDevice
 {
     QString id;
     QString name;
+    QString source;
     bool operator==(const ScannerDevice &) const = default;
 };
 
@@ -71,12 +72,13 @@ signals:
     void settled();
 
 private:
-    enum class Task { None, Discover, Connect, ReadOptions, WriteOption };
+    enum class Task { None, Discover, Connect, RestoreSource, ReadOptions, WriteOption };
     void loadDevices();
     void saveDevices() const;
     void begin(Task task);
     void advance();
     void receiveDevice(quint32 request, const Device::Reply &reply);
+    bool restoreSource(const QJsonObject &snapshot);
     void receiveCapture(quint64 request, const Capture::Result &result);
     void beginAreaScan(bool preview, QRectF selection, double margin, const QHash<QString, double> &resolutions,
                        bool fullFlatbed = false);
@@ -102,6 +104,7 @@ private:
     QString m_connected;
     QString m_notice;
     QJsonObject m_snapshot;
+    QSet<QString> m_attemptedSources;
     Task m_task = Task::None;
     std::optional<quint32> m_request;
     std::optional<quint64> m_capture;

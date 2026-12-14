@@ -21,6 +21,10 @@ und konfigurierbarem Sicherheitsrand. Die Ergebnisansicht bietet außerdem
 Der [Bildexport](docs/IMAGE-EXPORT.md) speichert PNG, TIFF und JPEG im
 Hintergrund, erhält die native Farbtiefe in geeigneten Formaten und zeigt
 Konvertierungen vor dem Speichern an.
+[Öffnen in](docs/EXTERNAL-APPLICATIONS.md) übergibt das Ergebnis an eine
+konfigurierte Anwendung, auch an Flatpaks. NanoScan Studio merkt sich
+pro Scanner die zuletzt vom Benutzer gewählte und vom Treiber bestätigte
+Scanquelle.
 
 ## Geplante Funktionen
 

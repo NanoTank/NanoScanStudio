@@ -72,17 +72,14 @@ problem justifies the work.
 
 | Phase | Scope | Acceptance |
 | --- | --- | --- |
-| 4.1 | Implemented [image export and the Save dialog](IMAGE-EXPORT.md) for PNG, TIFF and JPEG. | Synthetic verification covers sample depth, pixels, metadata and result retention. Personal comparison in GIMP is open. |
-| 4.2 | External application handoff via [Open in](REQUIREMENTS.md#open-in-an-external-application). | Verify lossless handoff through the export pipeline, target setup and removal, button states and tooltips, Flatpak compatibility and secure temporary files for running applications. |
+| 4.1 | Implemented [image export and the Save dialog](IMAGE-EXPORT.md) for PNG, TIFF and JPEG. | Accepted by the project owner. The external check found identical PNG and TIFF RGB samples and minor JPEG deviations. |
+| 4.2 | Implemented [external application handoff](EXTERNAL-APPLICATIONS.md) and scan source preferences. | Target selection, lossless handoff, an already running application, Flatpak GIMP and scanner restart behavior verified. Release build available for personal acceptance. |
 | 4.3 | Scan profiles and basic color management. | Verify profile handling and scanner compatibility. Preserve native bit depth, DPI and existing ICC profiles in compatible exports and handoffs. |
 | 5 | Single-page and multipage PDF export. | Verify page order, physical size, image fidelity and temporary file cleanup after success or failure. |
 | 6 | AppImage, desktop integration and final acceptance for version 1.0. | Verify startup and scanner access on supported environments, desktop integration, packaging and licensing, and the complete scan-to-export workflow. Bundle Qt SVG and verify the embedded toolbar icons on the packaged app. |
 
 ### Open acceptance checks
 
-- **4.1** Compare identical losslessly exported scan data in NanoScan
-  Studio and an external application to investigate the perceived
-  sharpness difference seen in phase 3.1.
 - **6** Compare startup under equivalent conditions. The owner
   reported that phase 3.2 felt slightly slower than earlier builds
   and still found startup satisfactory.

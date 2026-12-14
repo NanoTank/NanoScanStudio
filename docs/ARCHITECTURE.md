@@ -263,6 +263,7 @@ on their own. Files associated with stale requests are never published.
 | Image operations | Use Qt image types for bounded display data and C++ for the working pipeline. Adopt a dedicated processing library only if later measured precision or performance requires one. |
 | ICC transforms | Use Little CMS 2 when implementing configured ICC transforms. Keep transforms in the image layer with bounded 16-bit or floating-point buffers. Its device-profile and transform functionality justifies a focused dependency. [Little CMS API](https://www.littlecms.com/LittleCMS2.16%20API.pdf) |
 | Raster export | Feed bounded scanlines from the shared sample decoder to libpng, LibTIFF and libjpeg. Qt displays tiles, and the encoders consume validated pages directly. [Image export](IMAGE-EXPORT.md) |
+| External applications | Reuse TIFF export. Use GIO for desktop entry discovery and launch, and the Flatpak document portal for access by sandboxed targets. [External applications](EXTERNAL-APPLICATIONS.md) |
 | PDF | Evaluate Qt's PDF facilities in phase 5 for page size, multi-page output, compression, metadata and precision. Add a separate library only if the existing facilities miss a required capability. |
 | Tests and distribution | Use CTest and focused Qt Test coverage as implementation grows. Choose supported library versions with reproducible builds. Verify host SANE backend compatibility, Qt plugins and redistribution obligations for the phase 6 AppImage. |
 

@@ -43,6 +43,10 @@
 - Added asynchronous PNG, TIFF and JPEG export with a bilingual Save
   dialog, configurable compression and depth, DPI and ICC preservation,
   overwrite confirmation and a saved state in the result view.
+- Added lossless TIFF handoff to a configured desktop application or
+  executable, including Flatpak file sharing and delayed cleanup.
+- Prefer the flatbed on first connection and restore each scanner's
+  last driver-confirmed source selected by the user.
 
 Phase 0.1 delivers documentation and repository configuration. Application
 development follows the [roadmap](docs/ROADMAP.md).

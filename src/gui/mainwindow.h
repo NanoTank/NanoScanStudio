@@ -3,6 +3,7 @@
 
 #include "scannersession.h"
 #include "imageexport.h"
+#include "externalapps.h"
 
 #include <QMainWindow>
 #include <QPointer>
@@ -27,6 +28,7 @@ namespace NanoScanStudio {
 class ScannerDialog;
 class ScanView;
 class SaveDialog;
+class ApplicationSettings;
 
 class MainWindow final : public QMainWindow
 {
@@ -39,6 +41,7 @@ public:
 protected:
     void showEvent(QShowEvent *event) override;
     void closeEvent(QCloseEvent *event) override;
+    void changeEvent(QEvent *event) override;
 
 private:
     QWidget *createDeviceBar();
@@ -52,8 +55,13 @@ private:
     void manageScanners();
     void offerResult();
     void discardResult();
+    void openApplicationSettings();
+    void refreshExternalTarget();
+    void openResult();
     void saveResult();
+    void startExport(const ImageExport::Options &options, const ImageExport::Destination &destination);
     void finishExport();
+    void finishHandoff();
     void setResultSaved(bool saved);
     void confirm(const QString &title, const QString &question, const QString &action,
                  std::function<void(bool)> done);
@@ -69,6 +77,7 @@ private:
     QPushButton *m_scan = nullptr;
     QPushButton *m_cancel = nullptr;
     QPushButton *m_discard = nullptr;
+    QPushButton *m_open = nullptr;
     QPushButton *m_save = nullptr;
     QTabWidget *m_views = nullptr;
     ScanView *m_previewView = nullptr;
@@ -84,6 +93,16 @@ private:
     QPointer<ScannerDialog> m_scannerDialog;
     QPointer<QMessageBox> m_confirmation;
     QPointer<SaveDialog> m_saveDialog;
+    QPointer<ApplicationSettings> m_applicationSettings;
+    ExternalApps::Target m_externalTarget;
+    std::optional<ExternalApps::Application> m_externalApp;
+    struct Handoff
+    {
+        ExternalApps::Application app;
+        std::shared_ptr<QTemporaryDir> directory;
+    };
+    std::optional<Handoff> m_handoff;
+    QFutureWatcher<ExternalApps::LaunchError> *m_launch = nullptr;
     QFutureWatcher<ImageExport::Error> *m_export = nullptr;
     std::shared_ptr<ImageExport::Status> m_exportStatus;
     QTimer *m_exportProgress = nullptr;
