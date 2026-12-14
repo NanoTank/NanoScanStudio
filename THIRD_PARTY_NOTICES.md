@@ -39,3 +39,21 @@ ships its own SVG artwork. The project has made no changes to Qt SVG.
 The future AppImage must include the applicable library notices and
 redistribution materials. [Qt SVG licensing](https://doc.qt.io/qt-6/qtsvg-index.html#licenses-and-attributions)
 [Upstream source](https://code.qt.io/cgit/qt/qtsvg.git/)
+
+## Raster codecs
+
+The local phase 4.1 Release build dynamically links the distribution's
+libpng 1.6.57 (PNG Reference Library License version 2), LibTIFF 4.7.0
+(libtiff license), and libjpeg-turbo 2.1.5 (the IJG, BSD 3-Clause and
+zlib licenses cover different parts of the upstream project). NanoScan
+Studio uses the host libraries without local modifications.
+[libpng source and license](https://github.com/pnggroup/libpng/blob/libpng16/LICENSE)
+[LibTIFF license](https://libtiff.gitlab.io/libtiff/license.html)
+[libjpeg-turbo license](https://github.com/libjpeg-turbo/libjpeg-turbo/blob/2.1.5/LICENSE.md)
+
+## GIO
+
+The phase 4.2 Release build dynamically links the host's GIO library
+from GLib 2.88.0 for desktop application discovery and launch. GLib is
+available under LGPL 2.1 or later and is used without local modifications.
+[GLib source and license](https://gitlab.gnome.org/GNOME/glib/-/blob/main/COPYING)

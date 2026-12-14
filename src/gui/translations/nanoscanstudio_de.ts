@@ -117,11 +117,6 @@
         <translation>Einstellungen</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="313"/>
-        <source>Application preferences are unavailable in this version.</source>
-        <translation>Die Anwendungseinstellungen sind in dieser Version noch nicht verfügbar.</translation>
-    </message>
-    <message>
         <location filename="../mainwindow.cpp" line="328"/>
         <source>Scan settings</source>
         <translation>Scaneinstellungen</translation>
@@ -146,11 +141,6 @@
         <location filename="../mainwindow.cpp" line="333"/>
         <source>Scan profile</source>
         <translation>Scanprofil</translation>
-    </message>
-    <message>
-        <location filename="../mainwindow.cpp" line="333"/>
-        <source>Profile selection is unavailable in this version.</source>
-        <translation>Die Profilauswahl ist in dieser Version noch nicht verfügbar.</translation>
     </message>
     <message>
         <location filename="../mainwindow.cpp" line="351"/>
@@ -226,11 +216,6 @@
         <location filename="../mainwindow.cpp" line="377"/>
         <source>Cancel the active scan.</source>
         <translation>Den laufenden Scan abbrechen.</translation>
-    </message>
-    <message>
-        <location filename="../mainwindow.cpp" line="404"/>
-        <source>Saving requires export support.</source>
-        <translation>Speichern wird mit dem Export verfügbar.</translation>
     </message>
     <message>
         <location filename="../mainwindow.cpp" line="480"/>
@@ -351,6 +336,268 @@
     <message>
         <source>Reconnect or make a new preview before scanning the selection.</source>
         <translation>Verbinde den Scanner erneut oder erstelle vor dem Bereichsscan eine neue Vorschau.</translation>
+    </message>
+    <message>
+        <source>Save the current scan result.</source>
+        <translation>Aktuelles Scanergebnis speichern.</translation>
+    </message>
+    <message>
+        <source>Cancel the active export.</source>
+        <translation>Laufenden Export abbrechen.</translation>
+    </message>
+    <message>
+        <source>Export progress</source>
+        <translation>Exportfortschritt</translation>
+    </message>
+    <message>
+        <source>Cancelling export…</source>
+        <translation>Export wird abgebrochen…</translation>
+    </message>
+    <message>
+        <source>Saving scan…</source>
+        <translation>Scan wird gespeichert…</translation>
+    </message>
+    <message>
+        <source>Scan result (saved)</source>
+        <translation>Scanergebnis (gespeichert)</translation>
+    </message>
+    <message>
+        <source>Scan saved.</source>
+        <translation>Scan gespeichert.</translation>
+    </message>
+    <message>
+        <source>Export cancelled.</source>
+        <translation>Export abgebrochen.</translation>
+    </message>
+    <message>
+        <source>The destination changed. Choose the file again.</source>
+        <translation>Die Zieldatei wurde geändert. Bitte erneut auswählen.</translation>
+    </message>
+    <message>
+        <source>The destination could not be written. Check the folder and free space.</source>
+        <translation>Die Zieldatei konnte nicht geschrieben werden. Bitte Zielordner und freien Speicherplatz prüfen.</translation>
+    </message>
+    <message>
+        <source>The export exceeds a size or memory limit.</source>
+        <translation>Der Export überschreitet eine Größen- oder Speichergrenze.</translation>
+    </message>
+    <message>
+        <source>The scan data could not be read.</source>
+        <translation>Die Scandaten konnten nicht gelesen werden.</translation>
+    </message>
+    <message>
+        <source>The selected format could not write the scan.</source>
+        <translation>Der Scan konnte im gewählten Format nicht gespeichert werden.</translation>
+    </message>
+    <message>
+        <source>Configure application preferences.</source>
+        <translation>Anwendungseinstellungen ändern.</translation>
+    </message>
+    <message>
+        <source>Open in</source>
+        <translation>Öffnen in</translation>
+    </message>
+    <message>
+        <source>Opening the scan in the target application…</source>
+        <translation>Scan wird in der Zielanwendung geöffnet…</translation>
+    </message>
+    <message>
+        <source>Set a target application in Settings.</source>
+        <translation>Setze eine Zielanwendung in den Einstellungen.</translation>
+    </message>
+    <message>
+        <source>The target application is unavailable. Check the selection in Settings.</source>
+        <translation>Die Zielanwendung ist nicht verfügbar. Prüfe die Auswahl in den Einstellungen.</translation>
+    </message>
+    <message>
+        <source>There is no scan result yet.</source>
+        <translation>Es liegt noch kein Scanergebnis vor.</translation>
+    </message>
+    <message>
+        <source>Open the scan result in %1.</source>
+        <translation>Scanergebnis in %1 öffnen.</translation>
+    </message>
+    <message>
+        <source>Preparing scan for external application…</source>
+        <translation>Scan wird für die externe Anwendung vorbereitet…</translation>
+    </message>
+    <message>
+        <source>Opening scan in %1…</source>
+        <translation>Scan wird in %1 geöffnet…</translation>
+    </message>
+    <message>
+        <source>A private folder for the external application could not be created.</source>
+        <translation>Für die externe Anwendung konnte kein privater Ordner angelegt werden.</translation>
+    </message>
+    <message>
+        <source>Scan sent to %1.</source>
+        <translation>Scan an %1 übergeben.</translation>
+    </message>
+    <message>
+        <source>The target application is no longer available.</source>
+        <translation>Die Zielanwendung ist nicht mehr verfügbar.</translation>
+    </message>
+    <message>
+        <source>Flatpak could not share the scan with the target application.</source>
+        <translation>Flatpak konnte den Scan nicht für die Zielanwendung freigeben.</translation>
+    </message>
+    <message>
+        <source>The target application could not be opened.</source>
+        <translation>Die Zielanwendung konnte nicht geöffnet werden.</translation>
+    </message>
+    <message>
+        <source>Apply saved settings to the connected scanner.</source>
+        <translation>Gespeicherte Einstellungen am verbundenen Scanner anwenden.</translation>
+    </message>
+    <message>
+        <source>Manage scan profiles</source>
+        <translation>Scanprofile verwalten</translation>
+    </message>
+    <message>
+        <source>Create from current settings…</source>
+        <translation>Aus aktuellen Einstellungen erstellen…</translation>
+    </message>
+    <message>
+        <source>Update from current settings</source>
+        <translation>Aktuelle Einstellungen übernehmen</translation>
+    </message>
+    <message>
+        <source>Rename…</source>
+        <translation>Umbenennen…</translation>
+    </message>
+    <message>
+        <source>Duplicate…</source>
+        <translation>Duplizieren…</translation>
+    </message>
+    <message>
+        <source>Delete…</source>
+        <translation>Löschen…</translation>
+    </message>
+    <message>
+        <source>Current settings</source>
+        <translation>Aktuelle Einstellungen</translation>
+    </message>
+    <message>
+        <source>Refresh or clear the previous scan area before recording the current settings.</source>
+        <translation>Aktualisiere oder lösche den bisherigen Scanbereich, bevor du die aktuellen Einstellungen übernimmst.</translation>
+    </message>
+    <message>
+        <source>Delete scan profile?</source>
+        <translation>Scanprofil löschen?</translation>
+    </message>
+    <message>
+        <source>Delete the selected scan profile?</source>
+        <translation>Ausgewähltes Scanprofil löschen?</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Löschen</translation>
+    </message>
+    <message>
+        <source>%1 (copy)</source>
+        <translation>%1 (Kopie)</translation>
+    </message>
+    <message>
+        <source>Name scan profile</source>
+        <translation>Scanprofil benennen</translation>
+    </message>
+    <message>
+        <source>Profile name</source>
+        <translation>Profilname</translation>
+    </message>
+    <message>
+        <source>A scan profile with this name already exists.</source>
+        <translation>Ein Scanprofil mit diesem Namen ist bereits vorhanden.</translation>
+    </message>
+    <message>
+        <source>Connect a scanner to apply this profile.</source>
+        <translation>Verbinde einen Scanner, um dieses Profil anzuwenden.</translation>
+    </message>
+    <message>
+        <source>Scan area</source>
+        <translation>Scanbereich</translation>
+    </message>
+    <message>
+        <source>Export folder</source>
+        <translation>Export-Zielordner</translation>
+    </message>
+    <message>
+        <source>Scan profile applied.</source>
+        <translation>Scanprofil angewendet.</translation>
+    </message>
+    <message>
+        <source>Some profile settings differ from the requested values.</source>
+        <translation>Einige Profileinstellungen weichen von den gespeicherten Werten ab.</translation>
+    </message>
+    <message>
+        <source>Scan profile applied with differences</source>
+        <translation>Scanprofil mit Abweichungen angewendet</translation>
+    </message>
+    <message>
+        <source>Review these settings before scanning:
+%1</source>
+        <translation>Prüfe diese Einstellungen vor dem Scannen:
+%1</translation>
+    </message>
+    <message>
+        <source>Scanner ICC profile</source>
+        <translation>Scanner-ICC-Profil</translation>
+    </message>
+    <message>
+        <source>This scan has an attached ICC profile.</source>
+        <translation>Diesem Scan ist ein ICC-Profil zugewiesen.</translation>
+    </message>
+    <message>
+        <source>This scan has no attached ICC profile.</source>
+        <translation>Diesem Scan ist kein ICC-Profil zugewiesen.</translation>
+    </message>
+    <message>
+        <source>Assign a profile made for this scanner and scan mode. Assignment labels the existing samples. A color transformation would recalculate their values.</source>
+        <translation>Wähle ein Profil für diesen Scanner und Scanmodus. Die Zuweisung kennzeichnet die vorhandenen Bilddaten. Eine Farbtransformation würde ihre Werte umrechnen.</translation>
+    </message>
+    <message>
+        <source>Choose profile…</source>
+        <translation>Profil auswählen…</translation>
+    </message>
+    <message>
+        <source>Remove profile</source>
+        <translation>Profil entfernen</translation>
+    </message>
+    <message>
+        <source>Choose a scanner ICC profile</source>
+        <translation>Scanner-ICC-Profil auswählen</translation>
+    </message>
+    <message>
+        <source>ICC profiles (*.icc *.icm *.ICC *.ICM)</source>
+        <translation>ICC-Profile (*.icc *.icm *.ICC *.ICM)</translation>
+    </message>
+    <message>
+        <source>The ICC profile could not be read.</source>
+        <translation>Das ICC-Profil konnte nicht gelesen werden.</translation>
+    </message>
+    <message>
+        <source>Choose a valid scanner input profile that matches the scan's RGB or grayscale samples.</source>
+        <translation>Wähle ein gültiges Scanner-Eingabeprofil, das zu den RGB- oder Graustufenwerten des Scans passt.</translation>
+    </message>
+    <message>
+        <source>Scanner ICC profile assigned.</source>
+        <translation>Scanner-ICC-Profil zugewiesen.</translation>
+    </message>
+    <message>
+        <source>Scanner ICC profile removed.</source>
+        <translation>Scanner-ICC-Profil entfernt.</translation>
+    </message>
+    <message>
+        <source>Set as default for this scanner</source>
+        <translation>Als Standard für diesen Scanner festlegen</translation>
+    </message>
+    <message>
+        <source>Clear default for this scanner</source>
+        <translation>Standard für diesen Scanner aufheben</translation>
+    </message>
+    <message>
+        <source>Default profile for this scanner</source>
+        <translation>Standardprofil für diesen Scanner</translation>
     </message>
 </context>
 <context>
@@ -517,11 +764,6 @@
         <translation>Histogramm</translation>
     </message>
     <message>
-        <location filename="../scanview.cpp" line="292"/>
-        <source>Color management and corrections</source>
-        <translation>Farbmanagement und Farbkorrekturen</translation>
-    </message>
-    <message>
         <location filename="../scanview.cpp" line="293"/>
         <source>Color</source>
         <translation>Farbe</translation>
@@ -639,6 +881,18 @@
     <message>
         <source>Show or hide the histogram and clipping percentages.</source>
         <translation>Histogramm und Clipping-Prozentwerte ein- oder ausblenden.</translation>
+    </message>
+    <message>
+        <source>Manage the attached scanner ICC profile.</source>
+        <translation>Zugewiesenes Scanner-ICC-Profil verwalten.</translation>
+    </message>
+    <message>
+        <source>Assign a scanner ICC profile to the scan result.</source>
+        <translation>Dem Scanergebnis ein Scanner-ICC-Profil zuweisen.</translation>
+    </message>
+    <message>
+        <source>ICC profile…</source>
+        <translation>ICC-Profil…</translation>
     </message>
 </context>
 <context>
@@ -1672,6 +1926,184 @@
     <message>
         <source>scan geometry or resolution changed</source>
         <translation>Scanbereich oder Auflösung hat sich geändert</translation>
+    </message>
+    <message>
+        <source>Restoring scan source…</source>
+        <translation>Scanquelle wird wiederhergestellt…</translation>
+    </message>
+    <message>
+        <source>Applying scan profile…</source>
+        <translation>Scanprofil wird angewendet…</translation>
+    </message>
+</context>
+<context>
+    <name>NanoScanStudio::SaveDialog</name>
+    <message>
+        <source>Save scan</source>
+        <translation>Scan speichern</translation>
+    </message>
+    <message>
+        <source>Browse…</source>
+        <translation>Durchsuchen…</translation>
+    </message>
+    <message>
+        <source>Destination folder</source>
+        <translation>Zielordner</translation>
+    </message>
+    <message>
+        <source>Choose destination folder</source>
+        <translation>Zielordner auswählen</translation>
+    </message>
+    <message>
+        <source>Scan</source>
+        <translation>Scan</translation>
+    </message>
+    <message>
+        <source>File name</source>
+        <translation>Dateiname</translation>
+    </message>
+    <message>
+        <source>Format</source>
+        <translation>Dateiformat</translation>
+    </message>
+    <message>
+        <source>PNG compression</source>
+        <translation>PNG-Kompression</translation>
+    </message>
+    <message>
+        <source>Uncompressed</source>
+        <translation>Unkomprimiert</translation>
+    </message>
+    <message>
+        <source>Lossless (Deflate)</source>
+        <translation>Verlustfrei (Deflate)</translation>
+    </message>
+    <message>
+        <source>TIFF compression</source>
+        <translation>TIFF-Kompression</translation>
+    </message>
+    <message>
+        <source>JPEG quality</source>
+        <translation>JPEG-Qualität</translation>
+    </message>
+    <message>
+        <source>Output bit depth</source>
+        <translation>Ausgabefarbtiefe</translation>
+    </message>
+    <message>
+        <source>Keep the embedded ICC profile</source>
+        <translation>Eingebettetes ICC-Profil beibehalten</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Speichern</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>Native (%1 bit per channel)</source>
+        <translation>Nativ (%1 Bit pro Kanal)</translation>
+    </message>
+    <message>
+        <source>%1 bit per channel</source>
+        <translation>%1 Bit pro Kanal</translation>
+    </message>
+    <message>
+        <source>8 bit per channel</source>
+        <translation>8 Bit pro Kanal</translation>
+    </message>
+    <message>
+        <source>JPEG compression is lossy.</source>
+        <translation>Die JPEG-Kompression ist verlustbehaftet.</translation>
+    </message>
+    <message>
+        <source>Saving will reduce the precision from %1 to %2 bits per channel.</source>
+        <translation>Beim Speichern wird die Farbtiefe von %1 auf %2 Bit pro Kanal reduziert.</translation>
+    </message>
+    <message>
+        <source>The file will store 1-bit samples as 8-bit values. The original black and white levels are preserved.</source>
+        <translation>Die Datei speichert 1-Bit-Werte als 8-Bit-Werte. Die ursprünglichen Schwarz- und Weißwerte bleiben erhalten.</translation>
+    </message>
+    <message>
+        <source>This format cannot store the available resolution values.</source>
+        <translation>Dieses Format kann die vorhandenen Auflösungswerte nicht speichern.</translation>
+    </message>
+    <message>
+        <source>This image exceeds the size limit for these export settings.</source>
+        <translation>Das Bild überschreitet die Größengrenze für diese Exporteinstellungen.</translation>
+    </message>
+    <message>
+        <source>Invalid destination</source>
+        <translation>Ungültiges Speicherziel</translation>
+    </message>
+    <message>
+        <source>Choose an existing folder and enter a valid file name.</source>
+        <translation>Bitte einen vorhandenen Ordner wählen und einen gültigen Dateinamen eingeben.</translation>
+    </message>
+    <message>
+        <source>The destination must be a regular file or a new file name.</source>
+        <translation>Das Ziel muss eine reguläre Datei oder ein neuer Dateiname sein.</translation>
+    </message>
+    <message>
+        <source>Replace file?</source>
+        <translation>Datei ersetzen?</translation>
+    </message>
+    <message>
+        <source>A file with this name already exists. Replace it?</source>
+        <translation>Eine Datei mit diesem Namen ist bereits vorhanden. Soll sie ersetzt werden?</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Ersetzen</translation>
+    </message>
+</context>
+<context>
+    <name>NanoScanStudio::ApplicationSettings</name>
+    <message>
+        <source>Settings</source>
+        <translation>Einstellungen</translation>
+    </message>
+    <message>
+        <source>External applications</source>
+        <translation>Externe Anwendungen</translation>
+    </message>
+    <message>
+        <source>Target application</source>
+        <translation>Zielanwendung</translation>
+    </message>
+    <message>
+        <source>Choose program…</source>
+        <translation>Programm auswählen…</translation>
+    </message>
+    <message>
+        <source>Remove target</source>
+        <translation>Zielanwendung entfernen</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Schließen</translation>
+    </message>
+    <message>
+        <source>Choose a program</source>
+        <translation>Programm auswählen</translation>
+    </message>
+    <message>
+        <source>Program unavailable</source>
+        <translation>Programm nicht verfügbar</translation>
+    </message>
+    <message>
+        <source>Choose an executable program file.</source>
+        <translation>Wähle eine ausführbare Programmdatei.</translation>
+    </message>
+    <message>
+        <source>No target application</source>
+        <translation>Keine Zielanwendung</translation>
+    </message>
+    <message>
+        <source>Target application unavailable</source>
+        <translation>Zielanwendung nicht verfügbar</translation>
     </message>
 </context>
 </TS>

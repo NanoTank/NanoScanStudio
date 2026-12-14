@@ -42,6 +42,7 @@ QRectF bounds(const QJsonObject &snapshot);
 QRectF expanded(QRectF selection, double margin);
 bool covers(QRectF outer, QRectF inner);
 bool flatbed(const QJsonObject &snapshot);
+bool isFlatbedSource(QStringView value);
 bool sameCoordinateContext(const QJsonObject &before, const QJsonObject &after);
 bool sameOption(const QJsonObject &before, const QJsonObject &after);
 bool equivalentValue(const QJsonObject &before, const QJsonObject &after);

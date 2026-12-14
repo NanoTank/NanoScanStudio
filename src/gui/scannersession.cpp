@@ -2,9 +2,11 @@
 #include "scannersession.h"
 
 #include "scangeometry.h"
+#include "scanprofile.h"
 
 #include <QJsonArray>
 #include <QSettings>
+#include <QStringList>
 #include <QVariantMap>
 
 #include <algorithm>
@@ -60,7 +62,7 @@ void ScannerSession::loadDevices()
         const auto id = fields.value(u"id"_s).toString();
         const auto name = fields.value(u"name"_s).toString().trimmed();
         if (Device::validDeviceId(id) && !name.isEmpty() && findScanner(m_known, id) == m_known.end())
-            m_known.append({id, name});
+            m_known.append({id, name, fields.value(u"source"_s).toString(), fields.value(u"defaultProfile"_s).toString()});
     }
     const auto id = registry.value(u"selected"_s).toString();
     if (findScanner(m_known, id) != m_known.end())
@@ -70,9 +72,41 @@ void ScannerSession::loadDevices()
 void ScannerSession::saveDevices() const
 {
     QVariantList devices;
-    for (const auto &device : m_known)
-        devices.append(QVariantMap{{u"id"_s, device.id}, {u"name"_s, device.name}});
+    for (const auto &device : m_known) {
+        QVariantMap fields{{u"id"_s, device.id}, {u"name"_s, device.name}, {u"source"_s, device.source}};
+        if (!device.defaultProfile.isEmpty())
+            fields.insert(u"defaultProfile"_s, device.defaultProfile);
+        devices.append(fields);
+    }
     QSettings().setValue(RegistryKey, QVariantMap{{u"devices"_s, devices}, {u"selected"_s, m_selected}});
+}
+
+QString ScannerSession::defaultProfile() const
+{
+    const auto found = findScanner(m_known, m_selected);
+    return found == m_known.end() ? QString{} : found->defaultProfile;
+}
+
+void ScannerSession::setDefaultProfile(const QString &profileId)
+{
+    const auto found = std::ranges::find(m_known, m_selected, &ScannerDevice::id);
+    if (found != m_known.end() && found->defaultProfile != profileId) {
+        found->defaultProfile = profileId;
+        saveDevices();
+    }
+}
+
+void ScannerSession::removeDefaultProfile(const QString &profileId)
+{
+    bool changed = false;
+    for (auto &device : m_known) {
+        if (device.defaultProfile == profileId && !device.defaultProfile.isEmpty()) {
+            device.defaultProfile.clear();
+            changed = true;
+        }
+    }
+    if (changed)
+        saveDevices();
 }
 
 bool ScannerSession::available() const
@@ -229,6 +263,8 @@ void ScannerSession::advance()
     case Task::ReadOptions:
         m_request = m_controller.listOptions();
         break;
+    case Task::RestoreSource:
+    case Task::ApplyProfile:
     case Task::WriteOption:
     case Task::None:
         return;
@@ -256,6 +292,106 @@ void ScannerSession::changeOption(const Device::OptionReference &reference, Devi
     emit changed();
 }
 
+void ScannerSession::applyProfileOptions(QList<QJsonObject> options)
+{
+    if (!canScan())
+        return;
+    m_profileOptions = ProfileOptions{std::move(options)};
+    m_task = Task::ApplyProfile;
+    m_notice.clear();
+    emit changed();
+    advanceProfileOptions();
+}
+
+void ScannerSession::advanceProfileOptions()
+{
+    const auto &snapshot = m_snapshot;
+    auto &profile = *m_profileOptions;
+    while (!snapshot.isEmpty() && profile.next < profile.options.size()) {
+        if (!profile.edgesOrdered && ScanProfiles::isEdge(profile.options.at(profile.next))) {
+            ScanProfiles::orderEdges(profile.options, profile.next, snapshot);
+            profile.edgesOrdered = true;
+        }
+        const auto &saved = profile.options.at(profile.next++);
+        const auto name = saved.value("name"_L1).toString().toLatin1();
+        const auto current = ScanGeometry::option(snapshot, QLatin1StringView(name));
+        const auto request = ScanProfiles::requestedValue(saved, current);
+        if (request == current.value("value"_L1) || !ScanProfiles::accepts(current, request))
+            continue;
+        const Device::OptionReference ref{sessionId(), snapshot.value("generation"_L1).toInt(),
+                                           current.value("index"_L1).toInt()};
+        m_request = m_controller.setOption(ref, Device::Action::Value, request);
+        if (m_request)
+            return;
+        if (m_controller.state() != State::Ready)
+            break;
+    }
+    finishProfileOptions();
+}
+
+void ScannerSession::finishProfileOptions()
+{
+    if (!m_profileOptions)
+        return;
+    QStringList unmatched;
+    for (const auto &saved : std::as_const(m_profileOptions->options)) {
+        const auto name = saved.value("name"_L1).toString();
+        const auto current = ScanGeometry::option(m_snapshot, QLatin1StringView(name.toLatin1()));
+        const auto requested = ScanProfiles::requestedValue(saved, current);
+        if (requested.isUndefined() || requested != current.value("value"_L1)) {
+            const auto title = saved.value("title"_L1).toString();
+            unmatched.append(title.isEmpty() ? name : title);
+        }
+    }
+    m_profileOptions.reset();
+    m_task = Task::None;
+    emit profileOptionsApplied(unmatched);
+    emit changed();
+}
+
+bool ScannerSession::restoreSource(const QJsonObject &snapshot)
+{
+    const auto source = ScanGeometry::option(snapshot, "source"_L1);
+    if (!source.value("active"_L1).toBool() || !source.value("writable"_L1).toBool()
+        || source.value("type"_L1).toString() != "string"_L1)
+        return false;
+    const auto constraint = source.value("constraint"_L1).toObject();
+    QStringList choices;
+    if (constraint.value("kind"_L1).toString() == "strings"_L1) {
+        for (const auto &entry : constraint.value("values"_L1).toArray())
+            if (const auto value = entry.toString(); !value.isEmpty())
+                choices.append(value);
+    }
+
+    const auto current = source.value("value"_L1).toString();
+    const auto scanner = findScanner(m_known, m_connected);
+    QStringList candidates;
+    if (scanner != m_known.end() && (choices.isEmpty() || choices.contains(scanner->source)))
+        candidates.append(scanner->source);
+    for (const auto &value : std::as_const(choices))
+        if (ScanGeometry::isFlatbedSource(value))
+            candidates.append(value);
+    if (choices.isEmpty() || choices.contains(current))
+        candidates.append(current);
+    candidates.append(choices);
+    for (const auto &value : std::as_const(candidates)) {
+        if (value.isEmpty() || m_attemptedSources.contains(value))
+            continue;
+        if (value == current)
+            break;
+        m_attemptedSources.insert(value);
+        const Device::OptionReference ref{sessionId(), snapshot.value("generation"_L1).toInt(),
+                                           source.value("index"_L1).toInt()};
+        m_task = Task::RestoreSource;
+        m_request = m_controller.setOption(ref, Device::Action::Value, value);
+        if (m_request)
+            return true;
+        m_task = Task::None;
+        break;
+    }
+    return false;
+}
+
 void ScannerSession::receiveDevice(quint32 request, const Device::Reply &reply)
 {
     if (m_shuttingDown || m_request != request)
@@ -264,6 +400,11 @@ void ScannerSession::receiveDevice(quint32 request, const Device::Reply &reply)
     if (m_areaScan) {
         receiveAreaOptions(reply);
         emit changed();
+        return;
+    }
+    if (m_task == Task::ApplyProfile) {
+        setSnapshot(reply.connected && reply.data.contains("options"_L1) ? reply.data : QJsonObject{});
+        advanceProfileOptions();
         return;
     }
     const auto task = std::exchange(m_task, Task::None);
@@ -281,7 +422,7 @@ void ScannerSession::receiveDevice(quint32 request, const Device::Reply &reply)
             if (findScanner(m_discovered, id) != m_discovered.end())
                 continue;
             auto name = (device.value("vendor"_L1).toString() + u' ' + device.value("model"_L1).toString()).simplified();
-            m_discovered.append({id, name.isEmpty() ? tr("Scanner") : name});
+            m_discovered.append({id, name.isEmpty() ? tr("Scanner") : name, {}, {}});
         }
         if (error == Device::Error::None)
             m_notice = m_discovered.isEmpty() ? tr("No scanners found.") : tr("Search complete. Select a scanner to add.");
@@ -296,7 +437,24 @@ void ScannerSession::receiveDevice(quint32 request, const Device::Reply &reply)
         if (error == Device::Error::None && reply.connected) {
             m_connected = m_selected;
             m_areaOptionsUncertain = false;
-            setSnapshot(reply.data);
+            m_attemptedSources.clear();
+            if (!restoreSource(reply.data) && m_controller.state() == State::Ready)
+                setSnapshot(reply.data);
+        }
+    } else if (task == Task::RestoreSource) {
+        if (reply.connected && reply.data.contains("options"_L1)) {
+            if (error != Device::Error::None && restoreSource(reply.data)) {
+                emit changed();
+                return;
+            }
+            if (error == Device::Error::None)
+                m_notice.clear();
+            if (m_controller.state() == State::Ready)
+                setSnapshot(reply.data);
+        } else if (reply.connected && m_controller.state() == State::Ready) {
+            m_task = Task::ReadOptions;
+            advance();
+            return;
         }
     } else {
         const auto mutation = reply.data.value("change"_L1).toObject();
@@ -313,6 +471,14 @@ void ScannerSession::receiveDevice(quint32 request, const Device::Reply &reply)
         const auto records = m_snapshot.value("options"_L1).toArray();
         const auto name = index >= 0 && index < records.size()
             ? records.at(index).toObject().value("name"_L1).toString() : QString{};
+        if (task == Task::WriteOption && error == Device::Error::None && name == "source"_L1
+            && !accepted.toString().isEmpty()) {
+            auto scanner = std::ranges::find(m_known, m_connected, &ScannerDevice::id);
+            if (scanner != m_known.end()) {
+                scanner->source = accepted.toString();
+                saveDevices();
+            }
+        }
         const bool geometryMayChange = mutation.value("reload-params"_L1).toBool()
             && name != "resolution"_L1 && name != "x-resolution"_L1 && name != "y-resolution"_L1
             && name != "mode"_L1 && name != "depth"_L1;
@@ -441,6 +607,7 @@ void ScannerSession::stopWhenClosed()
 {
     m_shuttingDown = true;
     m_request.reset();
+    m_profileOptions.reset();
     m_task = Task::None;
     if (m_controller.isSettled())
         emit settled();
@@ -467,6 +634,8 @@ void ScannerSession::workerChanged(State state)
         m_notice = workerError();
         if (!m_restart)
             m_task = Task::None;
+        if (m_profileOptions)
+            QMetaObject::invokeMethod(this, &ScannerSession::finishProfileOptions, Qt::QueuedConnection);
         if (m_areaScan && !m_capture) {
             // A transport failure can be emitted synchronously by an option
             // write. Let that call finish before releasing the transaction.
@@ -548,7 +717,9 @@ QString ScannerSession::status() const
             return tr("Reading scanner settings…");
         return m_selected.isEmpty() ? tr("Disconnecting scanner…") : tr("Opening scanner…");
     case Task::ReadOptions: return tr("Reading scanner settings…");
+    case Task::RestoreSource: return tr("Restoring scan source…");
     case Task::WriteOption: return tr("Applying scanner setting…");
+    case Task::ApplyProfile: return tr("Applying scan profile…");
     case Task::None: break;
     }
     if (!m_notice.isEmpty())

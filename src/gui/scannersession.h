@@ -14,6 +14,8 @@ struct ScannerDevice
 {
     QString id;
     QString name;
+    QString source;
+    QString defaultProfile;
     bool operator==(const ScannerDevice &) const = default;
 };
 
@@ -30,6 +32,7 @@ public:
     const QString &selected() const { return m_selected; }
     const QJsonObject &snapshot() const { return m_snapshot; }
     QString sessionId() const { return m_controller.sessionId(); }
+    QString defaultProfile() const;
     QString connectionText() const;
     QString status() const;
     bool available() const;
@@ -37,6 +40,7 @@ public:
     bool canPreview() const;
     bool areaOptionsUncertain() const { return m_areaOptionsUncertain; }
     bool canCancel() const;
+    bool applyingProfile() const { return m_profileOptions.has_value(); }
     bool isCapturing() const { return m_capture.has_value() || m_areaScan.has_value(); }
     bool isSettled() const { return m_controller.isSettled(); }
     std::optional<Capture::Progress> progress() const
@@ -51,8 +55,11 @@ public:
     void rename(const QString &id, const QString &name);
     void remove(const QString &id);
     void reconnect();
+    void setDefaultProfile(const QString &profileId);
+    void removeDefaultProfile(const QString &profileId);
     void changeOption(const Device::OptionReference &reference, Device::Action action,
                       const QJsonValue &value = QJsonValue::Undefined);
+    void applyProfileOptions(QList<QJsonObject> options);
     void scan(QRectF selection = {}, double margin = 0);
     void scanFullFlatbed();
     void preview(const QHash<QString, double> &resolutions);
@@ -65,18 +72,22 @@ signals:
     void devicesChanged();
     void optionsChanged();
     void geometryChanged();
+    void profileOptionsApplied(const QStringList &unmatched);
     void previewReady(const Capture::PageRef &page, bool restored);
     void coverageConfirmationRequested();
     void pageReady(const Capture::PageRef &page);
     void settled();
 
 private:
-    enum class Task { None, Discover, Connect, ReadOptions, WriteOption };
+    enum class Task { None, Discover, Connect, RestoreSource, ReadOptions, WriteOption, ApplyProfile };
     void loadDevices();
     void saveDevices() const;
     void begin(Task task);
     void advance();
     void receiveDevice(quint32 request, const Device::Reply &reply);
+    bool restoreSource(const QJsonObject &snapshot);
+    void advanceProfileOptions();
+    void finishProfileOptions();
     void receiveCapture(quint64 request, const Capture::Result &result);
     void beginAreaScan(bool preview, QRectF selection, double margin, const QHash<QString, double> &resolutions,
                        bool fullFlatbed = false);
@@ -102,6 +113,14 @@ private:
     QString m_connected;
     QString m_notice;
     QJsonObject m_snapshot;
+    QSet<QString> m_attemptedSources;
+    struct ProfileOptions
+    {
+        QList<QJsonObject> options;
+        qsizetype next = 0;
+        bool edgesOrdered = false;
+    };
+    std::optional<ProfileOptions> m_profileOptions;
     Task m_task = Task::None;
     std::optional<quint32> m_request;
     std::optional<quint64> m_capture;

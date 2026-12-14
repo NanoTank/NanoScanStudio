@@ -28,15 +28,19 @@ public:
     explicit ScanView(Kind kind, QWidget *parent = nullptr);
     const Capture::PageRef &page() const;
     void setPage(Capture::PageRef page, bool keepStaleSelection = false);
+    void setProfileEditable(bool editable);
+    bool assignScannerProfile(QByteArray profile);
     void setAreaContext(QRectF bounds, bool changed);
     void setAreaEditable(bool editable, bool canClear = true);
     void setSafetyMargin(double margin);
+    bool restoreProfileArea(QRectF area);
     bool hasUnmappedPreview() const { return page() && m_previewCurrent && !m_raster.isValid(); }
     QRectF selection() const { return m_selection; }
     bool selectionCurrent() const { return !m_selection.isValid() || m_selectionCurrent; }
 
 signals:
     void areaChanged();
+    void scannerProfileRequested();
 
 private slots:
     void clearSelection();
@@ -51,6 +55,8 @@ private:
     ImageCanvas *m_image = nullptr;
     ImageDiagnostics *m_diagnostics = nullptr;
     QAction *m_diagnosticsAction = nullptr;
+    QAction *m_scannerProfile = nullptr;
+    Capture::PageRef m_profiledPage;
     QStackedWidget *m_content = nullptr;
     QList<QToolButton *> m_zoomButtons;
     QLabel *m_metadata = nullptr;

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "mainwindow.h"
 
+#include "applicationsettings.h"
 #include "scanview.h"
+#include "savedialog.h"
 #include "toolbaricons.h"
 #include "scangeometry.h"
 #include "scannerdialog.h"
@@ -15,6 +17,7 @@
 #include <QFormLayout>
 #include <QJsonArray>
 #include <QFrame>
+#include <QFutureWatcher>
 #include <QLabel>
 #include <QMessageBox>
 #include <QProgressBar>
@@ -28,6 +31,8 @@
 #include <QStyleOptionFocusRect>
 #include <QStylePainter>
 #include <QTabWidget>
+#include <QThreadPool>
+#include <QTimer>
 #include <QToolButton>
 
 #include <algorithm>
@@ -194,7 +199,8 @@ QComboBox *unavailableChoice(const QString &placeholder, const QString &tooltip,
 QPushButton *unavailableButton(const QString &name, QLatin1StringView icon, const QString &tooltip, QWidget *parent)
 {
     auto *button = new QPushButton(name, parent);
-    ToolbarIcons::set(button, icon);
+    if (!icon.isEmpty())
+        ToolbarIcons::set(button, icon);
     button->setToolTip(tooltip);
     button->setEnabled(false);
     return button;
@@ -241,6 +247,7 @@ MainWindow::MainWindow(QWidget *parent, ScannerController::Options options)
     m_previewView = new ScanView(ScanView::Kind::Preview, m_views);
     m_views->addTab(m_previewView, tr("Scan preview"));
     m_resultView = new ScanView(ScanView::Kind::Result, m_views);
+    connect(m_resultView, &ScanView::scannerProfileRequested, this, &MainWindow::manageScannerProfile);
     m_views->addTab(m_resultView, tr("Scan result"));
     m_workspace->addWidget(m_views);
     m_workspace->setStretchFactor(0, 0);
@@ -270,7 +277,9 @@ MainWindow::MainWindow(QWidget *parent, ScannerController::Options options)
 
     connect(&m_scanners, &ScannerSession::devicesChanged, this, &MainWindow::rebuildPicker);
     connect(&m_scanners, &ScannerSession::changed, this, &MainWindow::updateScannerUi);
+    connect(&m_scanners, &ScannerSession::changed, this, &MainWindow::applyStartupProfile);
     connect(&m_scanners, &ScannerSession::optionsChanged, this, &MainWindow::updateAreaContext);
+    connect(&m_scanners, &ScannerSession::profileOptionsApplied, this, &MainWindow::finishProfile);
     connect(&m_scanners, &ScannerSession::geometryChanged, this, [this] {
         m_previewView->setAreaContext(ScanGeometry::bounds(m_scanners.snapshot()), true);
         updateScannerUi();
@@ -307,15 +316,42 @@ MainWindow::MainWindow(QWidget *parent, ScannerController::Options options)
         m_candidate = page;
         offerResult();
     });
+    m_exportProgress = new QTimer(this);
+    m_exportProgress->setInterval(50);
+    connect(m_exportProgress, &QTimer::timeout, this, [this] {
+        m_progress->setValue(m_exportStatus->progress.load(std::memory_order_relaxed));
+    });
+    refreshExternalTarget();
+    QThreadPool::globalInstance()->start(ExternalApps::cleanOldHandoffs);
     rebuildPicker();
     updateScannerUi();
+}
+
+MainWindow::~MainWindow()
+{
+    if (m_exportStatus)
+        m_exportStatus->cancelled.store(true, std::memory_order_relaxed);
 }
 
 void MainWindow::showEvent(QShowEvent *event)
 {
     QMainWindow::showEvent(event);
-    if (std::exchange(m_firstShow, false))
+    if (std::exchange(m_firstShow, false)) {
+        if (!m_scanners.defaultProfile().isEmpty())
+            m_startupProfileScanner = m_scanners.selected();
         QTimer::singleShot(0, &m_scanners, &ScannerSession::restoreConnection);
+    }
+}
+
+void MainWindow::changeEvent(QEvent *event)
+{
+    QMainWindow::changeEvent(event);
+    if (m_exportProgress && (event->type() == QEvent::PaletteChange || event->type() == QEvent::ThemeChange
+                            || event->type() == QEvent::ActivationChange)) {
+        refreshExternalTarget();
+        updateDefaultProfileIcon();
+        updateScannerUi();
+    }
 }
 
 QWidget *MainWindow::createDeviceBar()
@@ -348,8 +384,12 @@ QWidget *MainWindow::createDeviceBar()
     manage->setToolTip(tr("Search for scanners and manage known devices."));
     connect(manage, &QPushButton::clicked, this, &MainWindow::manageScanners);
     row->addWidget(manage);
-    row->addWidget(unavailableButton(tr("Settings"), "settings"_L1,
-                                    tr("Application preferences are unavailable in this version."), bar));
+    auto *settings = new QPushButton(tr("Settings"), bar);
+    ToolbarIcons::set(settings, "settings"_L1);
+    settings->setObjectName(u"applicationSettings"_s);
+    settings->setToolTip(tr("Configure application preferences."));
+    connect(settings, &QPushButton::clicked, this, &MainWindow::openApplicationSettings);
+    row->addWidget(settings);
     return bar;
 }
 
@@ -369,7 +409,7 @@ QWidget *MainWindow::createSettingsPanel()
     const auto placeholder = u"—"_s;
 
     auto *form = settingsForm(layout);
-    form->addRow(tr("Scan profile"), unavailableChoice(placeholder, tr("Profile selection is unavailable in this version."), panel));
+    form->addRow(tr("Scan profile"), createProfileRow(panel));
 
     layout->addWidget(separator(panel));
     m_advanced = new QToolButton(panel);
@@ -422,11 +462,15 @@ QWidget *MainWindow::createScanBar()
     m_preview = scanButton(tr("Preview"), "preview"_L1, tr("Scan the full flatbed for the preview."), capture);
     m_preview->setObjectName(u"startPreview"_s);
     captureRow->addWidget(m_preview);
-    connect(m_preview, &QPushButton::clicked, this, [this] { m_scanners.preview(previewResolutions()); });
+    connect(m_preview, &QPushButton::clicked, this, [this] {
+        m_actionNotice.clear();
+        m_scanners.preview(previewResolutions());
+    });
     m_scan = scanButton(tr("Scan"), "scan"_L1, tr("Acquire a scan with the current settings."), capture);
     m_scan->setObjectName(u"startScan"_s);
     captureRow->addWidget(m_scan);
     connect(m_scan, &QPushButton::clicked, this, [this] {
+        m_actionNotice.clear();
         if (m_previewView->hasUnmappedPreview()) {
             confirm(tr("Scan the whole flatbed?"),
                     tr("Physical selection is unavailable. Scanning the whole flatbed at the main resolution may take longer and produce much more data."),
@@ -441,7 +485,14 @@ QWidget *MainWindow::createScanBar()
     m_cancel = scanButton(tr("Cancel"), "cancel"_L1, tr("Cancel the active scan."), capture);
     m_cancel->setObjectName(u"cancelScan"_s);
     captureRow->addWidget(m_cancel);
-    connect(m_cancel, &QPushButton::clicked, &m_scanners, &ScannerSession::cancel);
+    connect(m_cancel, &QPushButton::clicked, this, [this] {
+        if (m_exportStatus) {
+            m_exportStatus->cancelled.store(true, std::memory_order_relaxed);
+            updateScannerUi();
+        } else {
+            m_scanners.cancel();
+        }
+    });
 
     auto *activity = new QWidget;
     auto *activityRow = new QHBoxLayout(activity);
@@ -465,7 +516,15 @@ QWidget *MainWindow::createScanBar()
     m_discard->setObjectName(u"discardResult"_s);
     resultRow->addWidget(m_discard);
     connect(m_discard, &QPushButton::clicked, this, &MainWindow::discardResult);
-    resultRow->addWidget(scanButton(tr("Save…"), "save"_L1, tr("Saving requires export support."), result));
+    m_open = scanButton(tr("Open in"), {}, {}, result);
+    m_open->setObjectName(u"openExternal"_s);
+    m_open->setLayoutDirection(Qt::RightToLeft);
+    resultRow->addWidget(m_open);
+    connect(m_open, &QPushButton::clicked, this, &MainWindow::openResult);
+    m_save = scanButton(tr("Save…"), "save"_L1, tr("Save the current scan result."), result);
+    m_save->setObjectName(u"saveResult"_s);
+    resultRow->addWidget(m_save);
+    connect(m_save, &QPushButton::clicked, this, &MainWindow::saveResult);
     return new ScanActionBar(capture, activity, result, this);
 }
 
@@ -476,6 +535,7 @@ void MainWindow::rebuildPicker()
     for (const auto &device : m_scanners.known())
         m_picker->addItem(device.name, device.id);
     m_picker->setCurrentIndex(m_picker->findData(m_scanners.selected()));
+    updateDefaultProfileIcon();
     updateScannerUi();
 }
 
@@ -483,7 +543,12 @@ void MainWindow::updateScannerUi()
 {
     m_picker->setEnabled(m_scanners.available() && !m_scanners.known().isEmpty());
     m_connection->setText(m_scanners.connectionText());
-    const bool canScan = m_scanners.canScan() && !m_confirmation;
+    const bool canStart = !m_confirmation && !m_saveDialog && !m_export && !m_launch && !m_closeApproved && !m_pendingProfile;
+    const bool canScan = m_scanners.canScan() && canStart;
+    const bool canManageProfiles = canStart && !m_scanners.isCapturing()
+        && (m_startupProfileScanner.isEmpty() || m_scanners.available());
+    m_profilePicker->setEnabled(canManageProfiles && !m_profiles.isEmpty());
+    m_profileMenu->setEnabled(canManageProfiles && (canScan || !m_profiles.isEmpty()));
     const bool selectedArea = m_previewView->selection().isValid();
     const bool physicalBlocked = selectedArea && m_scanners.areaOptionsUncertain();
     const bool wholeFlatbed = m_previewView->hasUnmappedPreview();
@@ -492,28 +557,51 @@ void MainWindow::updateScannerUi()
     m_scan->setToolTip(wholeFlatbed ? tr("Scan the whole flatbed at the main resolution.")
         : physicalBlocked ? tr("Reconnect or make a new preview before scanning the selection.")
         : tr("Acquire a scan with the current settings."));
-    m_preview->setEnabled(m_scanners.canPreview() && !m_confirmation);
+    m_preview->setEnabled(m_scanners.canPreview() && canStart);
     m_preview->setToolTip(m_scanners.canScan() && !m_scanners.canPreview()
         ? tr("Preview requires a flatbed source with a readable full scan area.")
         : tr("Scan the full flatbed for the preview."));
     for (auto *field : std::as_const(m_previewFields))
         field->setEnabled(m_scanners.canPreview() && !m_confirmation);
-    const bool canChangeMargin = !m_scanners.isCapturing() && !m_confirmation && !m_closeApproved;
+    const bool canChangeMargin = !m_scanners.isCapturing() && !m_confirmation && !m_closeApproved && !m_pendingProfile;
     m_marginEnabled->setEnabled(canChangeMargin);
     m_margin->setEnabled(canChangeMargin && m_marginEnabled->isChecked());
     m_previewView->setAreaEditable(canScan && !m_scanners.areaOptionsUncertain(), canScan);
-    m_cancel->setEnabled(m_scanners.canCancel());
-    m_discard->setEnabled(m_resultView->page() && !m_scanners.isCapturing() && !m_confirmation && !m_closeApproved);
-    m_scanStatus->setText(m_scanners.status());
-    m_scanStatus->setToolTip(m_scanners.status());
-
+    const bool exporting = m_export != nullptr;
+    const bool cancelling = exporting && m_exportStatus->cancelled.load(std::memory_order_relaxed);
+    m_cancel->setEnabled(exporting ? !cancelling : m_scanners.canCancel());
+    m_cancel->setToolTip(exporting ? tr("Cancel the active export.") : tr("Cancel the active scan."));
+    const bool canUseResult = m_resultView->page() && !m_scanners.isCapturing() && canStart;
+    m_resultView->setProfileEditable(canUseResult);
+    m_open->setEnabled(canUseResult && m_externalApp.has_value());
+    if (m_handoff)
+        m_open->setToolTip(tr("Opening the scan in the target application…"));
+    else if (m_externalTarget.kind == ExternalApps::Kind::None)
+        m_open->setToolTip(tr("Set a target application in Settings."));
+    else if (!m_externalApp)
+        m_open->setToolTip(tr("The target application is unavailable. Check the selection in Settings."));
+    else if (!m_resultView->page())
+        m_open->setToolTip(tr("There is no scan result yet."));
+    else
+        m_open->setToolTip(tr("Open the scan result in %1.").arg(m_externalApp->name));
+    m_save->setEnabled(canUseResult);
+    m_discard->setEnabled(canUseResult);
+    m_progress->setAccessibleName(exporting || m_launch ? tr("Export progress") : tr("Scan progress"));
     const bool running = m_scanners.isCapturing();
-    const auto progress = m_scanners.progress();
-    const bool determinate = running && progress && progress->total;
-    m_progress->setEnabled(running);
-    m_progress->setTextVisible(determinate);
-    m_progress->setRange(0, running && !determinate ? 0 : 1000);
-    m_progress->setValue(determinate ? int(progress->bytes * 1000 / *progress->total) : 0);
+    const auto scanProgress = m_scanners.progress();
+    const bool determinate = running && scanProgress && scanProgress->total;
+    auto status = running || m_actionNotice.isEmpty() ? m_scanners.status() : m_actionNotice;
+    if (exporting)
+        status = cancelling ? tr("Cancelling export…") : m_handoff ? tr("Preparing scan for external application…") : tr("Saving scan…");
+    else if (m_launch)
+        status = tr("Opening scan in %1…").arg(m_handoff->app.name);
+    m_scanStatus->setText(status);
+    m_scanStatus->setToolTip(status);
+    m_progress->setEnabled(running || exporting || m_launch);
+    m_progress->setTextVisible(determinate || exporting);
+    m_progress->setRange(0, m_launch || (running && !determinate && !exporting) ? 0 : 1000);
+    m_progress->setValue(exporting ? m_exportStatus->progress.load(std::memory_order_relaxed)
+        : determinate ? int(scanProgress->bytes * 1000 / *scanProgress->total) : 0);
 }
 
 void MainWindow::updateAreaContext()
@@ -637,16 +725,18 @@ void MainWindow::confirm(const QString &title, const QString &question, const QS
 
 void MainWindow::offerResult()
 {
-    if (!m_candidate || m_confirmation || m_closeApproved)
+    if (!m_candidate || m_confirmation || m_closeApproved || m_saveDialog || m_export || m_launch)
         return;
     const auto publish = [this](bool replace) {
         if (replace) {
             m_resultView->setPage(std::move(m_candidate));
+            setResultSaved(false);
             m_views->setCurrentWidget(m_resultView);
         }
         m_candidate.reset();
+        updateScannerUi();
     };
-    if (m_resultView->page())
+    if (m_resultView->page() && !m_resultSaved)
         confirm(tr("Replace scan result?"), tr("The new scan is ready. Replace the unsaved scan result?"),
                 tr("Replace"), publish);
     else
@@ -655,21 +745,169 @@ void MainWindow::offerResult()
 
 void MainWindow::discardResult()
 {
-    if (!m_resultView->page() || m_scanners.isCapturing() || m_confirmation)
+    if (!m_discard->isEnabled())
         return;
-    confirm(tr("Discard scan result?"), tr("Discard the unsaved scan result?"), tr("Discard"), [this](bool discard) {
-        if (discard)
+    const auto finish = [this](bool discard) {
+        if (discard) {
             m_resultView->setPage({});
+            setResultSaved(false);
+            updateScannerUi();
+        }
+    };
+    if (m_resultSaved)
+        finish(true);
+    else
+        confirm(tr("Discard scan result?"), tr("Discard the unsaved scan result?"), tr("Discard"), finish);
+}
+
+void MainWindow::setResultSaved(bool saved)
+{
+    m_resultSaved = saved;
+    m_views->setTabText(m_views->indexOf(m_resultView), saved ? tr("Scan result (saved)") : tr("Scan result"));
+    m_actionNotice.clear();
+}
+
+void MainWindow::openApplicationSettings()
+{
+    if (m_applicationSettings)
+        return;
+    auto *dialog = new ApplicationSettings(this);
+    m_applicationSettings = dialog;
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    connect(dialog, &QDialog::finished, this, [this] { m_applicationSettings.clear(); });
+    connect(dialog, &ApplicationSettings::targetChanged, this, [this] {
+        refreshExternalTarget();
+        updateScannerUi();
     });
+    dialog->open();
+}
+
+void MainWindow::refreshExternalTarget()
+{
+    m_externalTarget = ExternalApps::configuredTarget();
+    m_externalApp = ExternalApps::application(m_externalTarget);
+    m_open->setIcon(m_externalApp && !m_externalApp->icon.isNull() ? m_externalApp->icon
+        : ToolbarIcons::forButton(*m_open, "open-external"_L1));
+}
+
+void MainWindow::openResult()
+{
+    refreshExternalTarget();
+    updateScannerUi();
+    if (!m_open->isEnabled())
+        return;
+    const auto directory = ExternalApps::createHandoff();
+    if (!directory) {
+        m_actionNotice = tr("A private folder for the external application could not be created.");
+        updateScannerUi();
+        return;
+    }
+    m_handoff = Handoff{*m_externalApp, directory};
+    ImageExport::Options options;
+    options.format = ImageExport::Format::Tiff;
+    startExport(options, {ExternalApps::handoffPath(*directory), {}});
+    updateScannerUi();
+}
+
+void MainWindow::saveResult()
+{
+    if (!m_save->isEnabled())
+        return;
+    auto *dialog = new SaveDialog(m_resultView->page(), this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    m_saveDialog = dialog;
+    connect(dialog, &QDialog::finished, this, [this, dialog](int result) {
+        m_saveDialog.clear();
+        if (result == QDialog::Accepted)
+            startExport(dialog->options(), dialog->destination());
+        updateScannerUi();
+    });
+    dialog->open();
+    updateScannerUi();
+}
+
+void MainWindow::startExport(const ImageExport::Options &options, const ImageExport::Destination &destination)
+{
+    const auto task = ImageExport::start(m_resultView->page(), options, destination);
+    m_exportStatus = task.status;
+    m_export = new QFutureWatcher<ImageExport::Error>(this);
+    connect(m_export, &QFutureWatcher<ImageExport::Error>::finished, this, &MainWindow::finishExport);
+    m_export->setFuture(task.result);
+    m_exportProgress->start();
+}
+
+void MainWindow::finishExport()
+{
+    m_exportProgress->stop();
+    using ImageExport::Error;
+    auto result = m_export->result();
+    if (m_handoff && result == Error::None && m_exportStatus->cancelled.load(std::memory_order_relaxed))
+        result = Error::Cancelled;
+    m_export->deleteLater();
+    m_export = nullptr;
+    m_exportStatus.reset();
+    if (m_handoff && result == Error::None) {
+        m_launch = new QFutureWatcher<ExternalApps::LaunchError>(this);
+        connect(m_launch, &QFutureWatcher<ExternalApps::LaunchError>::finished, this, &MainWindow::finishHandoff);
+        m_launch->setFuture(ExternalApps::launch(m_handoff->app.target, std::move(m_handoff->directory)));
+        updateScannerUi();
+        return;
+    }
+    m_handoff.reset();
+    switch (result) {
+    case Error::None:
+        setResultSaved(true);
+        m_actionNotice = tr("Scan saved.");
+        break;
+    case Error::Cancelled: m_actionNotice = tr("Export cancelled."); break;
+    case Error::DestinationChanged: m_actionNotice = tr("The destination changed. Choose the file again."); break;
+    case Error::Destination: m_actionNotice = tr("The destination could not be written. Check the folder and free space."); break;
+    case Error::SizeLimit: m_actionNotice = tr("The export exceeds a size or memory limit."); break;
+    case Error::SourceRead: m_actionNotice = tr("The scan data could not be read."); break;
+    case Error::Encode:
+    case Error::InvalidOptions:
+        m_actionNotice = tr("The selected format could not write the scan.");
+        break;
+    }
+    updateScannerUi();
+    if (std::exchange(m_closeAfterExport, false))
+        close();
+}
+
+void MainWindow::finishHandoff()
+{
+    using ExternalApps::LaunchError;
+    const auto result = m_launch->result();
+    m_launch->deleteLater();
+    m_launch = nullptr;
+    switch (result) {
+    case LaunchError::None: m_actionNotice = tr("Scan sent to %1.").arg(m_handoff->app.name); break;
+    case LaunchError::Unavailable: m_actionNotice = tr("The target application is no longer available."); break;
+    case LaunchError::Portal: m_actionNotice = tr("Flatpak could not share the scan with the target application."); break;
+    case LaunchError::Launch: m_actionNotice = tr("The target application could not be opened."); break;
+    }
+    m_handoff.reset();
+    refreshExternalTarget();
+    updateScannerUi();
+    if (std::exchange(m_closeAfterExport, false))
+        close();
 }
 
 void MainWindow::closeEvent(QCloseEvent *event)
 {
-    if (m_confirmation) {
+    if (m_confirmation || m_saveDialog || m_applicationSettings) {
         event->ignore();
         return;
     }
-    if (!m_closeApproved && m_resultView->page()) {
+    if (m_export || m_launch) {
+        m_closeAfterExport = true;
+        if (m_exportStatus)
+            m_exportStatus->cancelled.store(true, std::memory_order_relaxed);
+        updateScannerUi();
+        event->ignore();
+        return;
+    }
+    if (!m_closeApproved && m_resultView->page() && !m_resultSaved) {
         event->ignore();
         confirm(tr("Close NanoScan Studio?"), tr("Close the application and discard the unsaved scan result?"),
                 tr("Close and discard"), [this](bool closeApproved) {

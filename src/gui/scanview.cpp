@@ -331,11 +331,12 @@ ScanView::ScanView(Kind kind, QWidget *parent)
 
 const Capture::PageRef &ScanView::page() const
 {
-    return m_image->page();
+    return m_profiledPage ? m_profiledPage : m_image->page();
 }
 
 void ScanView::setPage(Capture::PageRef page, bool keepStaleSelection)
 {
+    m_profiledPage.reset();
     const bool ready = bool(page);
     if (m_areaNotice) {
         const auto mapping = page ? ScanGeometry::mapRaster(page->image()) : ScanGeometry::RasterMapping{};
@@ -387,6 +388,27 @@ void ScanView::setPage(Capture::PageRef page, bool keepStaleSelection)
         details.append(tr("Nominal raster extent %L1 × %L2 mm")
                         .arg(mapping.area.width(), 0, 'f', 2).arg(mapping.area.height(), 0, 'f', 2));
     m_metadata->setText(details.join(u"  ·  "_s));
+}
+
+void ScanView::setProfileEditable(bool editable)
+{
+    if (m_scannerProfile) {
+        m_scannerProfile->setEnabled(editable && bool(page()));
+        m_scannerProfile->setToolTip(page() && !page()->iccProfile().isEmpty()
+            ? tr("Manage the attached scanner ICC profile.") : tr("Assign a scanner ICC profile to the scan result."));
+    }
+}
+
+bool ScanView::assignScannerProfile(QByteArray profile)
+{
+    if (!page())
+        return false;
+    auto attached = page()->withScannerProfile(std::move(profile));
+    if (!attached)
+        return false;
+    // Keep the canvas and diagnostics attached to the same samples.
+    m_profiledPage = std::move(attached);
+    return true;
 }
 
 QWidget *ScanView::createAreaFields()
@@ -444,6 +466,17 @@ void ScanView::setSafetyMargin(double margin)
 {
     m_margin = margin;
     updateArea();
+}
+
+bool ScanView::restoreProfileArea(QRectF area)
+{
+    auto limits = m_bounds;
+    if (m_previewCurrent && page())
+        limits = selectionBounds();
+    if (area.isValid() && !ScanGeometry::covers(limits, area))
+        return false;
+    setSelection(area);
+    return true;
 }
 
 void ScanView::clearSelection()
@@ -616,8 +649,12 @@ QWidget *ScanView::createToolbar(Kind kind)
             QSettings().setValue(u"ImageView/diagnosticsVisible"_s, visible);
             m_diagnostics->setVisible(visible && bool(page()));
         });
-        addViewTool(tools, tr("Color management and corrections"), "color"_L1,
-                    tr("Color"), resultUnavailable);
+        m_scannerProfile = tools->addAction(tr("ICC profile…"));
+        m_scannerProfile->setObjectName(u"scannerIccProfile"_s);
+        ToolbarIcons::set(m_scannerProfile, tools, "color"_L1);
+        m_scannerProfile->setEnabled(false);
+        m_scannerProfile->setToolTip(tr("Assign a scanner ICC profile to the scan result."));
+        connect(m_scannerProfile, &QAction::triggered, this, &ScanView::scannerProfileRequested);
         addViewTool(tools, tr("Automatic and manual deskew"), "deskew"_L1, tr("Deskew"), resultUnavailable);
         addViewTool(tools, tr("Crop result"), "crop"_L1, tr("Crop"), resultUnavailable);
         addViewTool(tools, tr("Compare original and corrected result"), "compare"_L1, tr("Compare"), resultUnavailable);

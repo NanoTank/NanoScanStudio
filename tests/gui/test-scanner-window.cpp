@@ -6,8 +6,10 @@
 
 #include <QAction>
 #include <QCheckBox>
+#include <QColorSpace>
 #include <QComboBox>
 #include <QDialogButtonBox>
+#include <QFileDialog>
 #include <QInputDialog>
 #include <QLabel>
 #include <QJsonArray>
@@ -15,16 +17,23 @@
 #include <QListWidget>
 #include <QMessageBox>
 #include <QPlainTextEdit>
+#include <QProcess>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QSettings>
 #include <QDoubleSpinBox>
+#include <QSemaphore>
+#include <QSpinBox>
 #include <QTabWidget>
 #include <QTemporaryDir>
 #include <QThreadPool>
 #include <QToolButton>
 #include <QTranslator>
 #include <QtTest>
+
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <tiffio.h>
 
 using namespace NanoScanStudio;
 using namespace Qt::StringLiterals;
@@ -380,6 +389,782 @@ private slots:
         scan->click();
         QTRY_VERIFY_WITH_TIMEOUT(result->page(), WaitMs);
         QVERIFY(!window.close());
+        QTRY_VERIFY(confirmation(window));
+        decide(confirmation(window), true);
+        QTRY_VERIFY_WITH_TIMEOUT(!window.isVisible(), WaitMs);
+    }
+
+    void saveScanResult()
+    {
+        const Env preload("LD_PRELOAD", CAPTURE_FIXTURE);
+        const Env samples("NANOSCAN_CAPTURE_FIXTURE", "samples");
+        remember(u"test:0"_s);
+        QTemporaryDir output(m_settings.path() + u"/export-XXXXXX"_s);
+        QVERIFY(output.isValid());
+        MainWindow window(nullptr, options());
+        window.show();
+        const auto *tabs = named<QTabWidget>(window, "scanViews"_L1);
+        const auto *status = named<QLabel>(window, "scanStatus"_L1);
+        const auto *progress = named<QProgressBar>(window, "scanProgress"_L1);
+        auto *scan = button(window, "startScan"_L1);
+        auto *save = button(window, "saveResult"_L1);
+        auto *cancel = button(window, "cancelScan"_L1);
+        auto *result = resultView(window);
+        QVERIFY(!save->isEnabled());
+        QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled(), WaitMs);
+        scan->click();
+        QTRY_VERIFY_WITH_TIMEOUT(result->page() && save->isEnabled(), WaitMs);
+        const auto page = result->page();
+        QCOMPARE(tabs->currentWidget(), result);
+        QCOMPARE(page->image().frames.front().depth, 16);
+
+        const auto dialog = [&] {
+            for (auto *child : window.findChildren<QDialog *>(u"saveScanDialog"_s))
+                if (child->isVisible())
+                    return child;
+            return static_cast<QDialog *>(nullptr);
+        };
+        const auto accept = [](QDialog *box) {
+            box->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Save)->click();
+        };
+        const auto folder = [&](QDialog *box, const QString &path) {
+            named<QLineEdit>(*box, "exportFolder"_L1)->setText(path);
+        };
+        const auto name = [&](QDialog *box, const QString &text) {
+            named<QLineEdit>(*box, "exportName"_L1)->setText(text);
+        };
+        save->click();
+        QVERIFY(dialog());
+        QCOMPARE(named<QComboBox>(*dialog(), "exportFormat"_L1)->currentText(), u"PNG"_s);
+        QCOMPARE(named<QComboBox>(*dialog(), "exportDepth"_L1)->currentText(), u"Native (16 bit per channel)"_s);
+        folder(dialog(), output.path());
+        name(dialog(), u"reference"_s);
+        accept(dialog());
+        QTRY_COMPARE_WITH_TIMEOUT(status->text(), u"Scan saved."_s, WaitMs);
+        const auto png = output.filePath(u"reference.png"_s);
+        QVERIFY(QFileInfo::exists(png));
+        QCOMPARE(result->page(), page);
+        QCOMPARE(tabs->tabText(1), u"Scan result (saved)"_s);
+        QVERIFY(save->isEnabled());
+
+        save->click();
+        QVERIFY(dialog());
+        QCOMPARE(named<QLineEdit>(*dialog(), "exportFolder"_L1)->text(), output.path());
+        name(dialog(), u"reference.png"_s);
+        const auto originalSize = QFileInfo(png).size();
+        QTimer::singleShot(0, &window, [&] {
+            if (auto *box = confirmation(window))
+                box->reject();
+        });
+        accept(dialog());
+        QVERIFY(dialog());
+        QCOMPARE(QFileInfo(png).size(), originalSize);
+        QTimer::singleShot(0, &window, [&] {
+            if (auto *box = confirmation(window))
+                decide(box, true);
+        });
+        accept(dialog());
+        QTRY_VERIFY_WITH_TIMEOUT(!dialog() && save->isEnabled(), WaitMs);
+        QCOMPARE(status->text(), u"Scan saved."_s);
+        QCOMPARE(result->page(), page);
+
+        // Hold one worker slot so cancellation through the real action bar is deterministic.
+        auto *pool = QThreadPool::globalInstance();
+        pool->waitForDone();
+        const int threads = pool->maxThreadCount();
+        pool->setMaxThreadCount(1);
+        QSemaphore gate;
+        pool->start([&] { gate.acquire(); });
+        const auto unblock = qScopeGuard([&] {
+            gate.release();
+            pool->waitForDone();
+            pool->setMaxThreadCount(threads);
+        });
+        save->click();
+        QVERIFY(dialog());
+        const auto *pngCompression = named<QSpinBox>(*dialog(), "pngCompression"_L1);
+        QVERIFY(pngCompression->isVisible());
+        auto *format = named<QComboBox>(*dialog(), "exportFormat"_L1);
+        format->setCurrentText(u"JPEG"_s);
+        auto *quality = named<QSpinBox>(*dialog(), "jpegQuality"_L1);
+        QVERIFY(quality->isVisible() && !pngCompression->isVisible());
+        QCOMPARE(quality->value(), 95);
+        quality->setValue(83);
+        QVERIFY(named<QLabel>(*dialog(), "exportNotice"_L1)->text().contains(u"16 to 8"_s));
+        name(dialog(), u"cancelled"_s);
+        accept(dialog());
+        QCOMPARE(progress->accessibleName(), u"Export progress"_s);
+        QVERIFY(progress->isEnabled() && cancel->isEnabled() && !save->isEnabled());
+        cancel->click();
+        QCOMPARE(status->text(), u"Cancelling export…"_s);
+        gate.release();
+        QTRY_COMPARE_WITH_TIMEOUT(status->text(), u"Export cancelled."_s, WaitMs);
+        pool->waitForDone();
+        QVERIFY(!QFileInfo::exists(output.filePath(u"cancelled.jpg"_s)));
+        QCOMPARE(result->page(), page);
+        QCOMPARE(tabs->tabText(1), u"Scan result (saved)"_s);
+
+        const auto temporaryFolder = output.filePath(u"temporary"_s);
+        QVERIFY(QDir().mkdir(temporaryFolder));
+        pool->start([&] { gate.acquire(); });
+        save->click();
+        QVERIFY(dialog());
+        folder(dialog(), temporaryFolder);
+        accept(dialog());
+        QVERIFY(QDir().rmdir(temporaryFolder));
+        gate.release();
+        QTRY_VERIFY_WITH_TIMEOUT(status->text().startsWith(u"The destination could not be written."_s), WaitMs);
+        QCOMPARE(result->page(), page);
+        QCOMPARE(tabs->tabText(1), u"Scan result (saved)"_s);
+
+        QTranslator translator;
+        QVERIFY(translator.load(QStringLiteral(GUI_TRANSLATION)));
+        qApp->installTranslator(&translator);
+        const auto removeTranslator = qScopeGuard([&] { qApp->removeTranslator(&translator); });
+        save->click();
+        QVERIFY(dialog());
+        QCOMPARE(dialog()->windowTitle(), u"Scan speichern"_s);
+        QCOMPARE(named<QComboBox>(*dialog(), "exportFormat"_L1)->currentText(), u"JPEG"_s);
+        QCOMPARE(named<QSpinBox>(*dialog(), "jpegQuality"_L1)->value(), 83);
+        QVERIFY(named<QLabel>(*dialog(), "exportNotice"_L1)->text().contains(u"von 16 auf 8 Bit"_s));
+        dialog()->reject();
+        QVERIFY(save->isEnabled());
+        QVERIFY(!confirmation(window));
+        window.close();
+        QTRY_VERIFY_WITH_TIMEOUT(!window.isVisible(), WaitMs);
+    }
+
+    void preferredScanSource()
+    {
+        const Env preload("LD_PRELOAD", CAPTURE_FIXTURE);
+        const auto flatbed = u"Flatbed"_s;
+        const auto adf = u"Automatic Document Feeder"_s;
+        QSettings().setValue(u"Scanners/registry"_s, QVariantMap{
+            {u"devices"_s, QVariantList{
+                QVariantMap{{u"id"_s, u"test:0"_s}, {u"name"_s, u"First scanner"_s}},
+                QVariantMap{{u"id"_s, u"test:1"_s}, {u"name"_s, u"Second scanner"_s}}}},
+            {u"selected"_s, u"test:0"_s},
+        });
+        const auto stored = [](int index) {
+            return QSettings().value(u"Scanners/registry"_s).toMap().value(u"devices"_s)
+                .toList().at(index).toMap().value(u"source"_s).toString();
+        };
+        const auto current = [](const MainWindow &window) {
+            const auto *source = named<QComboBox>(window, "option-source"_L1);
+            return source && source->isEnabled() ? source->currentData().value<QJsonValue>().toString() : QString();
+        };
+
+        {
+            const Env scenario("NANOSCAN_CAPTURE_FIXTURE", "source-adf-default");
+            MainWindow window(nullptr, options());
+            window.show();
+            QTRY_COMPARE_WITH_TIMEOUT(current(window), flatbed, WaitMs);
+            QVERIFY(stored(0).isEmpty());
+            auto *source = named<QComboBox>(window, "option-source"_L1);
+            activate(source, choiceFor(source, adf));
+            QTRY_COMPARE_WITH_TIMEOUT(current(window), adf, WaitMs);
+            QCOMPARE(stored(0), adf);
+            auto *picker = named<QComboBox>(window, "scannerPicker"_L1);
+            activate(picker, picker->findData(u"test:1"_s));
+            QTRY_COMPARE_WITH_TIMEOUT(current(window), flatbed, WaitMs);
+            QVERIFY(stored(1).isEmpty());
+            activate(picker, picker->findData(u"test:0"_s));
+            QTRY_COMPARE_WITH_TIMEOUT(current(window), adf, WaitMs);
+            window.close();
+            QTRY_VERIFY_WITH_TIMEOUT(!window.isVisible(), WaitMs);
+        }
+
+        for (const auto *scenario : {"source-bed-default", "source-bed-only", "source-reject"}) {
+            const Env fixture("NANOSCAN_CAPTURE_FIXTURE", scenario);
+            MainWindow restarted(nullptr, options());
+            restarted.show();
+            const auto expected = QByteArrayView(scenario) == "source-bed-default" ? adf : flatbed;
+            QTRY_COMPARE_WITH_TIMEOUT(current(restarted), expected, WaitMs);
+            QCOMPARE(stored(0), adf);
+            restarted.close();
+            QTRY_VERIFY_WITH_TIMEOUT(!restarted.isVisible(), WaitMs);
+        }
+        {
+            const Env scenario("NANOSCAN_CAPTURE_FIXTURE", "source-adjusted");
+            MainWindow window(nullptr, options());
+            window.show();
+            QTRY_COMPARE_WITH_TIMEOUT(current(window), flatbed, WaitMs);
+            QCOMPARE(stored(0), adf);
+            auto *source = named<QComboBox>(window, "option-source"_L1);
+            activate(source, choiceFor(source, adf));
+            QTRY_COMPARE_WITH_TIMEOUT(current(window), flatbed, WaitMs);
+            QCOMPARE(stored(0), flatbed);
+            window.close();
+            QTRY_VERIFY_WITH_TIMEOUT(!window.isVisible(), WaitMs);
+        }
+    }
+
+    void scanProfiles()
+    {
+        remember(u"test:0"_s);
+        QTemporaryDir output(m_settings.path() + u"/profile-output-XXXXXX"_s);
+        QVERIFY(output.isValid());
+        const auto depth = [](const MainWindow &window) {
+            const auto *selector = named<QComboBox>(window, "option-depth"_L1);
+            return selector ? selector->currentData().value<QJsonValue>().toInt() : -1;
+        };
+        const auto preview = [](const MainWindow &window) {
+            return qobject_cast<ScanView *>(named<QTabWidget>(window, "scanViews"_L1)->widget(0));
+        };
+        const auto profileName = [](MainWindow &window, QLatin1StringView action, const QString &name) {
+            auto *command = named<QAction>(window, action);
+            QVERIFY(command);
+            QTimer::singleShot(0, &window, [&window, name] {
+                if (auto *dialog = window.findChild<QInputDialog *>()) {
+                    dialog->setTextValue(name);
+                    dialog->accept();
+                }
+            });
+            command->trigger();
+        };
+        const auto resolution = [](const MainWindow &window) {
+            return named<QLineEdit>(window, "option-resolution"_L1)->text().toDouble();
+        };
+        QRectF area;
+        {
+            MainWindow window(nullptr, options());
+            window.show();
+            const auto *scan = button(window, "startScan"_L1);
+            QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled(), WaitMs);
+            QCOMPARE(depth(window), 16);
+            enter(named<QLineEdit>(window, "option-resolution"_L1), u"75"_s);
+            QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled() && resolution(window) == 75.0, WaitMs);
+            auto *previewResolution = named<QDoubleSpinBox>(window, "preview-resolution"_L1);
+            previewResolution->setValue(90);
+            emit previewResolution->editingFinished();
+            named<QDoubleSpinBox>(window, "safetyMargin"_L1)->setValue(2.5);
+            named<QDoubleSpinBox>(*preview(window), "areaWidth"_L1)->setValue(12);
+            named<QDoubleSpinBox>(*preview(window), "areaHeight"_L1)->setValue(13);
+            area = preview(window)->selection();
+            QVERIFY(area.isValid());
+            ImageExport::Options exportOptions;
+            exportOptions.format = ImageExport::Format::Tiff;
+            exportOptions.tiffCompressed = false;
+            setSavePreferences({output.path(), exportOptions});
+
+            auto *picker = named<QComboBox>(window, "scanProfilePicker"_L1);
+            QVERIFY(picker && !picker->isEnabled());
+            profileName(window, "createScanProfile"_L1, u"Reference"_s);
+            QCOMPARE(picker->currentText(), u"Reference"_s);
+            profileName(window, "duplicateScanProfile"_L1, u"Duplicate"_s);
+            QCOMPARE(picker->currentText(), u"Duplicate"_s);
+            profileName(window, "renameScanProfile"_L1, u"Adjusted"_s);
+            QCOMPARE(picker->count(), 3);
+            named<QDoubleSpinBox>(window, "safetyMargin"_L1)->setValue(3.25);
+            named<QAction>(window, "updateScanProfile"_L1)->trigger();
+            QCOMPARE(picker->currentText(), u"Adjusted"_s);
+
+            enter(named<QLineEdit>(window, "option-resolution"_L1), u"50"_s);
+            QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled() && resolution(window) == 50.0, WaitMs);
+            auto *depthChoice = named<QComboBox>(window, "option-depth"_L1);
+            int eightBit = -1;
+            for (int i = 0; i < depthChoice->count(); ++i)
+                if (depthChoice->itemData(i).value<QJsonValue>().toInt() == 8)
+                    eightBit = i;
+            QVERIFY(eightBit >= 0);
+            activate(depthChoice, eightBit);
+            QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled() && depth(window) == 8, WaitMs);
+            preview(window)->restoreProfileArea({});
+            setSavePreferences({output.path(), {}});
+            activate(picker, picker->findText(u"Reference"_s));
+            QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled() && depth(window) == 16 && resolution(window) == 75.0, WaitMs);
+            QCOMPARE(preview(window)->selection(), area);
+            QCOMPARE(named<QDoubleSpinBox>(window, "preview-resolution"_L1)->value(), 90);
+            QCOMPARE(named<QDoubleSpinBox>(window, "safetyMargin"_L1)->value(), 2.5);
+            QCOMPARE(savePreferences().options.format, ImageExport::Format::Tiff);
+            QVERIFY(!savePreferences().options.tiffCompressed);
+            QVERIFY(savePreferences().folder == output.path());
+            activate(picker, picker->findText(u"Adjusted"_s));
+            QTRY_COMPARE_WITH_TIMEOUT(named<QDoubleSpinBox>(window, "safetyMargin"_L1)->value(), 3.25, WaitMs);
+            named<QAction>(window, "deleteScanProfile"_L1)->trigger();
+            QTRY_VERIFY(confirmation(window));
+            decide(confirmation(window), true);
+            QCOMPARE(picker->count(), 2);
+            QSettings().sync();
+            window.close();
+            QTRY_VERIFY_WITH_TIMEOUT(!window.isVisible(), WaitMs);
+        }
+
+        const Env preload("LD_PRELOAD", CAPTURE_FIXTURE);
+        const Env limited("NANOSCAN_CAPTURE_FIXTURE", "profile-depth-eight");
+        MainWindow restarted(nullptr, options());
+        restarted.show();
+        auto *picker = named<QComboBox>(restarted, "scanProfilePicker"_L1);
+        QTRY_VERIFY_WITH_TIMEOUT(picker->isEnabled() && button(restarted, "startScan"_L1)->isEnabled(), WaitMs);
+        QCOMPARE(picker->count(), 2);
+        QCOMPARE(picker->itemText(1), u"Reference"_s);
+        QCOMPARE(picker->currentIndex(), 0);
+        QCOMPARE(depth(restarted), 8);
+        activate(picker, 1);
+        QTRY_VERIFY_WITH_TIMEOUT(named<QMessageBox>(restarted, "scanProfileDifferences"_L1), WaitMs);
+        auto *warning = named<QMessageBox>(restarted, "scanProfileDifferences"_L1);
+        QVERIFY(warning->text().contains(u"Depth"_s, Qt::CaseInsensitive));
+        QCOMPARE(depth(restarted), 8);
+        QCOMPARE(resolution(restarted), 75.0);
+        QCOMPARE(preview(restarted)->selection(), area);
+        QVERIFY(!button(restarted, "startScan"_L1)->isEnabled());
+        warning->accept();
+        QTRY_VERIFY_WITH_TIMEOUT(button(restarted, "startScan"_L1)->isEnabled(), WaitMs);
+        restarted.close();
+        QTRY_VERIFY_WITH_TIMEOUT(!restarted.isVisible(), WaitMs);
+    }
+
+    void defaultScanProfile()
+    {
+        QTemporaryDir output(m_settings.path() + u"/default-profile-output-XXXXXX"_s);
+        QVERIFY(output.isValid());
+        const auto option = [](const QString &name, const QString &type, const QString &unit, const QJsonValue &value) {
+            return QJsonObject{{u"name"_s, name}, {u"type"_s, type}, {u"unit"_s, unit}, {u"value"_s, value}};
+        };
+        ScanProfile standard;
+        standard.id = u"default-reference"_s;
+        standard.name = u"Reference"_s;
+        standard.scannerOptions = {option(u"source"_s, u"string"_s, u"none"_s, u"Flatbed"_s),
+                                   option(u"mode"_s, u"string"_s, u"none"_s, u"Gray"_s),
+                                   option(u"depth"_s, u"int"_s, u"none"_s, 16),
+                                   option(u"resolution"_s, u"int"_s, u"dpi"_s, 75)};
+        standard.previewResolutions.insert(u"resolution"_s, 90);
+        standard.selection = QRectF(2, 3, 12, 13);
+        standard.marginEnabled = false;
+        standard.margin = 2.5;
+        standard.output.folder = output.path();
+        standard.output.options.format = ImageExport::Format::Tiff;
+        standard.output.options.tiffCompressed = false;
+        ScanProfile manual;
+        manual.id = u"other-reference"_s;
+        manual.name = u"Manual"_s;
+        manual.scannerOptions = {option(u"resolution"_s, u"int"_s, u"dpi"_s, 100)};
+        manual.output.folder = output.path();
+        ScanProfiles::save({standard, manual});
+        const auto adf = u"Automatic Document Feeder"_s;
+        QSettings().setValue(u"Scanners/registry"_s, QVariantMap{
+            {u"devices"_s, QVariantList{
+                QVariantMap{{u"id"_s, u"test:0"_s}, {u"name"_s, u"First scanner"_s}, {u"source"_s, adf}},
+                QVariantMap{{u"id"_s, u"test:1"_s}, {u"name"_s, u"Second scanner"_s}, {u"defaultProfile"_s, manual.id}}}},
+            {u"selected"_s, u"test:0"_s},
+        });
+        const auto stored = [](int index) {
+            return QSettings().value(u"Scanners/registry"_s).toMap().value(u"devices"_s)
+                .toList().at(index).toMap().value(u"defaultProfile"_s).toString();
+        };
+        const auto resolution = [](const MainWindow &window) {
+            const auto *field = named<QLineEdit>(window, "option-resolution"_L1);
+            return field ? field->text().toDouble() : -1;
+        };
+        const auto preview = [](const MainWindow &window) {
+            return qobject_cast<ScanView *>(named<QTabWidget>(window, "scanViews"_L1)->widget(0));
+        };
+        const auto doAction = [](MainWindow &window, QLatin1StringView name) {
+            auto *action = named<QAction>(window, name);
+            QVERIFY(action);
+            QMetaObject::invokeMethod(action->parent(), "aboutToShow");
+            QVERIFY(action->isEnabled());
+            action->trigger();
+        };
+        {
+            MainWindow window(nullptr, options());
+            window.show();
+            const auto *scan = button(window, "startScan"_L1);
+            auto *profiles = named<QComboBox>(window, "scanProfilePicker"_L1);
+            auto *scanners = named<QComboBox>(window, "scannerPicker"_L1);
+            QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled(), WaitMs);
+            QCOMPARE(profiles->currentIndex(), 0);
+            QVERIFY(profiles->itemIcon(1).isNull() && profiles->itemIcon(2).isNull());
+
+            activate(profiles, 1);
+            QTRY_VERIFY_WITH_TIMEOUT((scan->isEnabled() && resolution(window) == 75.0) || confirmation(window), WaitMs);
+            auto *unexpected = confirmation(window);
+            QVERIFY2(!unexpected, unexpected ? qPrintable(unexpected->text()) : "");
+            doAction(window, "setDefaultScanProfile"_L1);
+            QCOMPARE(stored(0), standard.id);
+            QVERIFY(!profiles->itemIcon(1).pixmap(16).isNull());
+            QCOMPARE(profiles->itemData(1, Qt::AccessibleDescriptionRole).toString(), u"Default profile for this scanner"_s);
+
+            activate(profiles, 2);
+            QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled() && resolution(window) == 100.0, WaitMs);
+            QCOMPARE(stored(0), standard.id);
+            QVERIFY(!profiles->itemIcon(1).isNull() && profiles->itemIcon(2).isNull());
+            doAction(window, "setDefaultScanProfile"_L1);
+            QCOMPARE(stored(0), manual.id);
+            QVERIFY(profiles->itemIcon(1).isNull() && !profiles->itemIcon(2).isNull());
+            activate(profiles, 1);
+            QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled() && resolution(window) == 75.0, WaitMs);
+            doAction(window, "setDefaultScanProfile"_L1);
+            QCOMPARE(stored(0), standard.id);
+            QCOMPARE(stored(1), manual.id);
+
+            activate(scanners, scanners->findData(u"test:1"_s));
+            QTRY_VERIFY_WITH_TIMEOUT(scanners->isEnabled(), WaitMs);
+            QCOMPARE(profiles->currentData().toString(), standard.id);
+            QVERIFY(profiles->itemIcon(1).isNull() && !profiles->itemIcon(2).isNull());
+            activate(scanners, scanners->findData(u"test:0"_s));
+            QTRY_VERIFY_WITH_TIMEOUT(scanners->isEnabled(), WaitMs);
+            QVERIFY(!profiles->itemIcon(1).isNull() && profiles->itemIcon(2).isNull());
+            window.close();
+            QTRY_VERIFY_WITH_TIMEOUT(!window.isVisible(), WaitMs);
+            QSettings().sync();
+        }
+
+        {
+            MainWindow restarted(nullptr, options());
+            restarted.show();
+            QTRY_VERIFY_WITH_TIMEOUT(button(restarted, "startScan"_L1)->isEnabled() && resolution(restarted) == 75.0, WaitMs);
+            const auto *profiles = named<QComboBox>(restarted, "scanProfilePicker"_L1);
+            QCOMPARE(profiles->currentData().toString(), standard.id);
+            QCOMPARE(named<QComboBox>(restarted, "option-source"_L1)->currentData().value<QJsonValue>().toString(), u"Flatbed"_s);
+            QCOMPARE(named<QComboBox>(restarted, "option-mode"_L1)->currentData().value<QJsonValue>().toString(), u"Gray"_s);
+            QCOMPARE(named<QDoubleSpinBox>(restarted, "preview-resolution"_L1)->value(), 90);
+            QCOMPARE(preview(restarted)->selection(), standard.selection);
+            QCOMPARE(named<QDoubleSpinBox>(restarted, "safetyMargin"_L1)->value(), 2.5);
+            QVERIFY(!named<QCheckBox>(restarted, "marginEnabled"_L1)->isChecked());
+            QCOMPARE(savePreferences().options.format, ImageExport::Format::Tiff);
+            QVERIFY(!savePreferences().options.tiffCompressed);
+            QVERIFY(savePreferences().folder == output.path());
+            QVERIFY(!resultView(restarted)->page() && !preview(restarted)->page());
+            restarted.close();
+            QTRY_VERIFY_WITH_TIMEOUT(!restarted.isVisible(), WaitMs);
+        }
+
+        {
+            const Env preload("LD_PRELOAD", CAPTURE_FIXTURE);
+            const Env limited("NANOSCAN_CAPTURE_FIXTURE", "profile-depth-eight");
+            MainWindow restarted(nullptr, options());
+            restarted.show();
+            QTRY_VERIFY_WITH_TIMEOUT(named<QMessageBox>(restarted, "scanProfileDifferences"_L1), WaitMs);
+            auto *warning = named<QMessageBox>(restarted, "scanProfileDifferences"_L1);
+            QVERIFY(warning->text().contains(u"depth"_s, Qt::CaseInsensitive));
+            QCOMPARE(named<QComboBox>(restarted, "option-depth"_L1)->currentData().value<QJsonValue>().toInt(), 8);
+            QTRY_COMPARE_WITH_TIMEOUT(resolution(restarted), 75.0, WaitMs);
+            QCOMPARE(stored(0), standard.id);
+            QVERIFY(!resultView(restarted)->page());
+            warning->accept();
+            auto *profiles = named<QComboBox>(restarted, "scanProfilePicker"_L1);
+            activate(profiles, 2);
+            QTRY_VERIFY_WITH_TIMEOUT(button(restarted, "startScan"_L1)->isEnabled() && resolution(restarted) == 100.0, WaitMs);
+            doAction(restarted, "clearDefaultScanProfile"_L1);
+            QVERIFY(stored(0).isEmpty() && profiles->itemIcon(1).isNull());
+            QCOMPARE(stored(1), manual.id);
+
+            doAction(restarted, "deleteScanProfile"_L1);
+            QTRY_VERIFY(confirmation(restarted));
+            decide(confirmation(restarted), true);
+            QVERIFY(stored(1).isEmpty());
+            QCOMPARE(profiles->count(), 2);
+            restarted.close();
+            QTRY_VERIFY_WITH_TIMEOUT(!restarted.isVisible(), WaitMs);
+        }
+
+        MainWindow withoutDefault(nullptr, options());
+        withoutDefault.show();
+        QTRY_VERIFY_WITH_TIMEOUT(button(withoutDefault, "startScan"_L1)->isEnabled(), WaitMs);
+        QCOMPARE(named<QComboBox>(withoutDefault, "scanProfilePicker"_L1)->currentIndex(), 0);
+        QCOMPARE(named<QComboBox>(withoutDefault, "option-source"_L1)->currentData().value<QJsonValue>().toString(), adf);
+        QTRY_COMPARE_WITH_TIMEOUT(resolution(withoutDefault), 50.0, WaitMs);
+        QVERIFY(!resultView(withoutDefault)->page() && !preview(withoutDefault)->page());
+        withoutDefault.close();
+        QTRY_VERIFY_WITH_TIMEOUT(!withoutDefault.isVisible(), WaitMs);
+    }
+
+    void externalHandoff()
+    {
+        if (!qEnvironmentVariableIsSet("DBUS_SESSION_BUS_ADDRESS"))
+            QSKIP("Run the external handoff test under dbus-run-session.");
+        const Env preload("LD_PRELOAD", CAPTURE_FIXTURE);
+        const Env capture("NANOSCAN_CAPTURE_FIXTURE", "samples");
+        QTemporaryDir exchange(m_settings.path() + u"/handoff with spaces-XXXXXX"_s);
+        QVERIFY(exchange.isValid());
+        const Env dataRoot("XDG_DATA_HOME", QFile::encodeName(exchange.path()));
+        const Env cacheRoot("XDG_CACHE_HOME", QFile::encodeName(exchange.path()));
+        const Env receiptRoot("NANOSCAN_TEST_HANDOFF_DIR", QFile::encodeName(exchange.path()));
+        QVERIFY(QDir(exchange.path()).mkdir(u"applications"_s));
+        const auto appId = u"org.nanotank.ScanHandoffFixture.desktop"_s;
+        QFile desktop(exchange.filePath(u"applications/"_s + appId));
+        QVERIFY(desktop.open(QIODevice::WriteOnly));
+        const auto iconPath = exchange.filePath(u"fixture.png"_s);
+        QImage icon(16, 16, QImage::Format_RGB32);
+        icon.fill(Qt::magenta);
+        QVERIFY(icon.save(iconPath));
+        const QByteArray entry = "[Desktop Entry]\nType=Application\nName=Handoff fixture\nDBusActivatable=true\nExec=\""
+            + QByteArray(HANDOFF_PEER) + "\" %f\nIcon=" + QFile::encodeName(iconPath) + "\n";
+        QCOMPARE(desktop.write(entry), entry.size());
+        desktop.close();
+        QProcess peer;
+        peer.setStandardErrorFile(QProcess::nullDevice());
+        peer.start(QStringLiteral(HANDOFF_PEER));
+        const auto stopPeer = qScopeGuard([&] {
+            if (peer.state() != QProcess::NotRunning) {
+                peer.terminate();
+                if (!peer.waitForFinished(2000)) {
+                    peer.kill();
+                    peer.waitForFinished();
+                }
+            }
+        });
+        QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(exchange.filePath(u"ready"_s)), WaitMs);
+
+        remember(u"test:0"_s);
+        MainWindow window(nullptr, options());
+        window.show();
+        auto *open = button(window, "openExternal"_L1);
+        auto *settings = button(window, "applicationSettings"_L1);
+        auto *scan = button(window, "startScan"_L1);
+        auto *result = resultView(window);
+        const auto *tabs = named<QTabWidget>(window, "scanViews"_L1);
+        const auto *status = named<QLabel>(window, "scanStatus"_L1);
+        QVERIFY(!open->isEnabled() && !open->icon().isNull());
+        QCOMPARE(open->toolTip(), u"Set a target application in Settings."_s);
+        const auto fallback = open->icon().pixmap(16).toImage();
+        settings->click();
+        auto *dialog = named<QDialog>(window, "applicationSettingsDialog"_L1);
+        QVERIFY(dialog && dialog->isVisible());
+        auto *picker = named<QComboBox>(*dialog, "externalTargetPicker"_L1);
+        const int installed = picker->findText(u"Handoff fixture"_s);
+        QVERIFY(installed > 0);
+        activate(picker, installed);
+        QCOMPARE(ExternalApps::configuredTarget().value, appId);
+        QVERIFY(!open->isEnabled() && open->icon().pixmap(16).toImage() != fallback);
+        QCOMPARE(open->toolTip(), u"There is no scan result yet."_s);
+        dialog->close();
+        QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled(), WaitMs);
+        scan->click();
+        QTRY_VERIFY_WITH_TIMEOUT(result->page() && open->isEnabled(), WaitMs);
+        const auto page = result->page();
+        const auto received = exchange.filePath(u"received"_s);
+        const auto receivedPath = [&] {
+            QFile receipt(received);
+            return receipt.open(QIODevice::ReadOnly) ? QFile::decodeName(receipt.readAll()) : QString();
+        };
+
+        open->click();
+        QVERIFY(!open->isEnabled());
+        QTRY_COMPARE_WITH_TIMEOUT(status->text(), u"Scan sent to Handoff fixture."_s, WaitMs);
+        QTRY_VERIFY_WITH_TIMEOUT(!receivedPath().isEmpty(), WaitMs);
+        const auto first = receivedPath();
+        QVERIFY(peer.state() == QProcess::Running);
+        QVERIFY(QFileInfo(first).permissions().testFlag(QFileDevice::ReadOwner));
+        QVERIFY(!(QFileInfo(first).permissions() & (QFileDevice::ReadGroup | QFileDevice::ReadOther)));
+        const std::unique_ptr<TIFF, decltype(&TIFFClose)> tiff(TIFFOpen(QFile::encodeName(first).constData(), "r"), TIFFClose);
+        QVERIFY(tiff);
+        uint32_t width = 0, height = 0;
+        uint16_t depth = 0, channels = 0, compression = 0;
+        float x = 0, y = 0;
+        QVERIFY(TIFFGetField(tiff.get(), TIFFTAG_IMAGEWIDTH, &width));
+        QVERIFY(TIFFGetField(tiff.get(), TIFFTAG_IMAGELENGTH, &height));
+        QVERIFY(TIFFGetField(tiff.get(), TIFFTAG_BITSPERSAMPLE, &depth));
+        QVERIFY(TIFFGetField(tiff.get(), TIFFTAG_SAMPLESPERPIXEL, &channels));
+        QVERIFY(TIFFGetField(tiff.get(), TIFFTAG_COMPRESSION, &compression));
+        QVERIFY(TIFFGetField(tiff.get(), TIFFTAG_XRESOLUTION, &x));
+        QVERIFY(TIFFGetField(tiff.get(), TIFFTAG_YRESOLUTION, &y));
+        const auto &frame = page->image().frames.front();
+        QCOMPARE(width, uint32_t(frame.width));
+        QCOMPARE(height, uint32_t(frame.height()));
+        QCOMPARE(depth, frame.depth);
+        QCOMPARE(channels, 3);
+        QCOMPARE(compression, COMPRESSION_ADOBE_DEFLATE);
+        QCOMPARE(x, float(*page->image().geometry.xDpi));
+        QCOMPARE(y, float(*page->image().geometry.yDpi));
+        QByteArray exported(TIFFScanlineSize(tiff.get()), Qt::Uninitialized);
+        QByteArray original(exported.size(), Qt::Uninitialized);
+        for (unsigned row = 0; row < height; ++row) {
+            QCOMPARE(TIFFReadScanline(tiff.get(), exported.data(), row, 0), 1);
+            QCOMPARE(page->read(row * frame.stride, std::span(original.data(), size_t(original.size()))), original.size());
+            QCOMPARE(exported, original);
+        }
+        QCOMPARE(result->page(), page);
+        QCOMPARE(tabs->tabText(1), u"Scan result"_s);
+
+        auto profile = QColorSpace(QColorSpace::SRgb).iccProfile();
+        QVERIFY(profile.size() >= 132);
+        QVERIFY(!page->withScannerProfile(profile));
+        profile.replace(12, 4, "scnr"); // Reusable RGB matrix and TRCs in a synthetic input profile.
+        QFile profileFile(exchange.filePath(u"reference.icc"_s));
+        QVERIFY(profileFile.open(QIODevice::WriteOnly));
+        QCOMPARE(profileFile.write(profile), profile.size());
+        profileFile.close();
+        auto *profileAction = named<QAction>(window, "scannerIccProfile"_L1);
+        QVERIFY(profileAction && profileAction->isEnabled());
+        QTimer::singleShot(0, &window, [&] {
+            if (auto *box = confirmation(window)) {
+                QTimer::singleShot(0, &window, [&] {
+                    if (auto *files = window.findChild<QFileDialog *>()) {
+                        files->selectFile(profileFile.fileName());
+                        QMetaObject::invokeMethod(files, "accept");
+                    }
+                });
+                for (auto *choice : box->buttons())
+                    if (box->buttonRole(choice) == QMessageBox::AcceptRole)
+                        choice->click();
+            }
+        });
+        profileAction->trigger();
+        const auto assigned = result->page();
+        QVERIFY(assigned != page);
+        QCOMPARE(assigned->iccProfile(), profile);
+        QCOMPARE(assigned->target(), page->target());
+        QVERIFY(assigned->withScannerProfile({})->iccProfile().isEmpty());
+        QVERIFY(page->iccProfile().isEmpty());
+        const auto compareProfile = [&](const QString &path) {
+            const std::unique_ptr<TIFF, decltype(&TIFFClose)> reader(
+                TIFFOpen(QFile::encodeName(path).constData(), "r"), TIFFClose);
+            QVERIFY(reader);
+            char *bytes = nullptr;
+            uint32_t size = 0;
+            QVERIFY(TIFFGetField(reader.get(), TIFFTAG_ICCPROFILE, &size, &bytes));
+            QCOMPARE(QByteArrayView(bytes, size), QByteArrayView(profile));
+        };
+
+        button(window, "saveResult"_L1)->click();
+        auto *saveDialog = named<QDialog>(window, "saveScanDialog"_L1);
+        QVERIFY(saveDialog && saveDialog->isVisible());
+        named<QLineEdit>(*saveDialog, "exportFolder"_L1)->setText(exchange.path());
+        named<QLineEdit>(*saveDialog, "exportName"_L1)->setText(u"saved-icc"_s);
+        named<QComboBox>(*saveDialog, "exportFormat"_L1)->setCurrentText(u"TIFF"_s);
+        saveDialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Save)->click();
+        QTRY_COMPARE_WITH_TIMEOUT(tabs->tabText(1), u"Scan result (saved)"_s, WaitMs);
+        compareProfile(exchange.filePath(u"saved-icc.tiff"_s));
+
+        settings->click();
+        dialog = named<QDialog>(window, "applicationSettingsDialog"_L1);
+        QVERIFY(dialog && dialog->isVisible());
+        auto *choose = button(*dialog, "chooseExternalProgram"_L1);
+        QTimer::singleShot(0, dialog, [dialog] {
+            auto *picker = dialog->findChild<QFileDialog *>();
+            if (picker) {
+                picker->selectFile(QStringLiteral(HANDOFF_PEER));
+                QMetaObject::invokeMethod(picker, "accept");
+            }
+        });
+        choose->click();
+        QVERIFY(ExternalApps::configuredTarget().kind == ExternalApps::Kind::Program);
+        QVERIFY(ExternalApps::configuredTarget().value == QStringLiteral(HANDOFF_PEER));
+        QVERIFY(open->icon().pixmap(16).toImage() == fallback);
+        dialog->close();
+        QVERIFY(QFile::remove(received));
+        open->click();
+        QTRY_VERIFY_WITH_TIMEOUT(!receivedPath().isEmpty(), WaitMs);
+        QTRY_VERIFY_WITH_TIMEOUT(open->isEnabled(), WaitMs);
+        QVERIFY(first != receivedPath() && QFile::exists(first));
+        compareProfile(receivedPath());
+        QCOMPARE(result->page(), assigned);
+        QCOMPARE(tabs->tabText(1), u"Scan result (saved)"_s);
+
+        settings->click();
+        dialog = named<QDialog>(window, "applicationSettingsDialog"_L1);
+        QVERIFY(dialog && dialog->isVisible());
+        button(*dialog, "removeExternalTarget"_L1)->click();
+        QVERIFY(ExternalApps::configuredTarget().kind == ExternalApps::Kind::None);
+        QVERIFY(!open->isEnabled());
+        QCOMPARE(open->toolTip(), u"Set a target application in Settings."_s);
+        dialog->close();
+        ExternalApps::setConfiguredTarget({ExternalApps::Kind::Program, exchange.filePath(u"missing"_s)});
+        QEvent activation(QEvent::ActivationChange);
+        QApplication::sendEvent(&window, &activation);
+        QVERIFY(!open->isEnabled());
+        QVERIFY(open->toolTip().contains(u"unavailable"_s));
+
+        // Still an executable file, but the interpreter cannot be started.
+        QFile broken(exchange.filePath(u"broken-program"_s));
+        QVERIFY(broken.open(QIODevice::WriteOnly));
+        QVERIFY(broken.write("#!/nonexistent-nanoscan-test-interpreter\n") > 0);
+        broken.close();
+        QVERIFY(broken.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+        ExternalApps::setConfiguredTarget({ExternalApps::Kind::Program, broken.fileName()});
+        QApplication::sendEvent(&window, &activation);
+        QVERIFY(open->isEnabled());
+        const QDir handoffRoot(QFileInfo(first).dir().absoluteFilePath(u".."_s));
+        const auto count = handoffRoot.entryList({u"handoff-*"_s}, QDir::Dirs).size();
+        open->click();
+        QTRY_COMPARE_WITH_TIMEOUT(status->text(), u"The target application could not be opened."_s, WaitMs);
+        QCOMPARE(handoffRoot.entryList({u"handoff-*"_s}, QDir::Dirs).size(), count);
+        QCOMPARE(result->page(), assigned);
+        QCOMPARE(tabs->tabText(1), u"Scan result (saved)"_s);
+
+        window.close();
+        QTRY_VERIFY_WITH_TIMEOUT(!window.isVisible(), WaitMs);
+    }
+
+    void externalHandoffCleanup()
+    {
+        const auto fresh = ExternalApps::createHandoff();
+        const auto stale = ExternalApps::createHandoff();
+        const auto foreign = ExternalApps::createHandoff();
+        QVERIFY(fresh && stale && foreign);
+        for (const auto &directory : {fresh, stale, foreign}) {
+            QFile sample(ExternalApps::handoffPath(*directory));
+            QVERIFY(sample.open(QIODevice::WriteOnly));
+            QCOMPARE(sample.write("fixture"), 7);
+            QVERIFY(sample.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner));
+            // QFile remains open only until the fixture has been written.
+        }
+        QVERIFY(QDir(foreign->path()).mkdir(u"unknown"_s));
+        const auto older = QDateTime::currentSecsSinceEpoch() - 8 * 24 * 60 * 60;
+        const timespec times[]{{older, 0}, {older, 0}};
+        for (const auto &directory : {stale, foreign})
+            QCOMPARE(::utimensat(AT_FDCWD, QFile::encodeName(directory->path()).constData(), times, 0), 0);
+        ExternalApps::cleanOldHandoffs();
+        QVERIFY(QFileInfo::exists(ExternalApps::handoffPath(*fresh)));
+        QVERIFY(!QFileInfo::exists(stale->path()));
+        QVERIFY(QFileInfo::exists(ExternalApps::handoffPath(*foreign)));
+    }
+
+    void flatpakGimpHandoff()
+    {
+        if (!qEnvironmentVariableIsSet("NANOSCAN_TEST_FLATPAK_GIMP"))
+            QSKIP("Set NANOSCAN_TEST_FLATPAK_GIMP to run GIMP with a local document portal.");
+        const Env preload("LD_PRELOAD", CAPTURE_FIXTURE);
+        const Env capture("NANOSCAN_CAPTURE_FIXTURE", "samples");
+        QTemporaryDir data(m_settings.path() + u"/gimp-desktop-XXXXXX"_s);
+        QTemporaryDir receipt(m_settings.path() + u"/gimp-receipt-XXXXXX"_s);
+        QVERIFY(data.isValid() && receipt.isValid());
+        const Env dataRoot("XDG_DATA_HOME", QFile::encodeName(data.path()));
+        const auto installed = ExternalApps::application({ExternalApps::Kind::Desktop, u"org.gimp.GIMP.desktop"_s});
+        QVERIFY(installed && !installed->icon.pixmap(24).isNull());
+        QVERIFY(QDir(data.path()).mkdir(u"applications"_s));
+        QFile batch(receipt.filePath(u"batch.py"_s));
+        QVERIFY(batch.open(QIODevice::WriteOnly));
+        QVERIFY(batch.write(
+            "from gi.repository import Gimp\n"
+            "from pathlib import Path\n"
+            "import os\n"
+            "image, = Gimp.get_images()\n"
+            "root = Path(os.environ['NANOSCAN_GIMP_RECEIPT'])\n"
+            "(root / 'loaded').write_text(f'{image.get_width()} {image.get_height()} {image.get_precision().value_nick}')\n"
+        ) > 0);
+        batch.close();
+
+        const auto id = u"org.nanotank.ScanHandoffGimpFixture.desktop"_s;
+        const auto folder = QFile::encodeName(receipt.path());
+        QFile desktop(data.filePath(u"applications/"_s + id));
+        QVERIFY(desktop.open(QIODevice::WriteOnly));
+        const QByteArray entry = "[Desktop Entry]\nType=Application\nName=GIMP handoff fixture\nX-Flatpak=org.gimp.GIMP\n"
+            "Exec=flatpak run \"--filesystem=" + folder + "\" \"--env=NANOSCAN_GIMP_RECEIPT=" + folder
+            + "\" \"--env=GIMP3_DIRECTORY=" + folder + "/settings\" --command=gimp-3.2 --file-forwarding org.gimp.GIMP "
+            "--no-interface --new-instance --quit --batch-interpreter=python-fu-eval "
+            "\"--batch=exec(open(__import__('os').environ['NANOSCAN_GIMP_RECEIPT']+'/batch.py').read())\" @@u %U @@\n";
+        QCOMPARE(desktop.write(entry), entry.size());
+        desktop.close();
+        ExternalApps::setConfiguredTarget({ExternalApps::Kind::Desktop, id});
+        remember(u"test:0"_s);
+        MainWindow window(nullptr, options());
+        window.show();
+        auto *scan = button(window, "startScan"_L1);
+        auto *open = button(window, "openExternal"_L1);
+        const auto *status = named<QLabel>(window, "scanStatus"_L1);
+        QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled(), WaitMs);
+        scan->click();
+        QTRY_VERIFY_WITH_TIMEOUT(open->isEnabled(), WaitMs);
+        open->click();
+        QTRY_COMPARE_WITH_TIMEOUT(status->text(), u"Scan sent to GIMP handoff fixture."_s, 15000);
+        QFile loaded(receipt.filePath(u"loaded"_s));
+        QTRY_VERIFY_WITH_TIMEOUT(loaded.exists(), 20000);
+        QVERIFY(loaded.open(QIODevice::ReadOnly));
+        QVERIFY(loaded.readAll().startsWith("3 2 u16"));
+        window.close();
         QTRY_VERIFY(confirmation(window));
         decide(confirmation(window), true);
         QTRY_VERIFY_WITH_TIMEOUT(!window.isVisible(), WaitMs);

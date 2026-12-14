@@ -18,7 +18,17 @@ Phase 3.2 ergänzt [Flachbettvorschau und physische Bereichsauswahl](docs/SCAN-A
 mit separater Vorschauauflösung, Millimeterlinealen, numerischer Eingabe
 und konfigurierbarem Sicherheitsrand. Die Ergebnisansicht bietet außerdem
 [Histogramme und Clipping-Indikatoren aus den Quelldaten](docs/IMAGE-DIAGNOSTICS.md).
-Die Prüfungen stehen im [Abnahmebericht für Phase 3](docs/PHASE-3-ACCEPTANCE.md).
+Der [Bildexport](docs/IMAGE-EXPORT.md) speichert PNG, TIFF und JPEG im
+Hintergrund, erhält die native Farbtiefe in geeigneten Formaten und zeigt
+Konvertierungen vor dem Speichern an.
+[Öffnen in](docs/EXTERNAL-APPLICATIONS.md) übergibt das Ergebnis an eine
+konfigurierte Anwendung, auch an Flatpaks. NanoScan Studio merkt sich
+pro Scanner die zuletzt vom Benutzer gewählte und vom Treiber bestätigte
+Scanquelle.
+[Scanprofile](docs/SCAN-PROFILES.md) stellen gespeicherte Scanner- und
+Exporteinstellungen auf Anfrage wieder her. In der Ergebnisansicht lässt
+sich ein passendes Scanner-ICC-Profil zuweisen. Die Bildwerte bleiben dabei
+erhalten.
 
 ## Geplante Funktionen
 
@@ -31,9 +41,10 @@ Die Prüfungen stehen im [Abnahmebericht für Phase 3](docs/PHASE-3-ACCEPTANCE.m
   Rundung nach außen und konfigurierbarem Sicherheitsrand.
 - Hochauflösende Scans mit den Farbtiefen des Geräts, optionale Begradigung
   und Ausgabe als PNG, TIFF, JPEG sowie ein- und mehrseitiges PDF.
-- Vollständig lokale Verarbeitung. Scandaten bleiben auf den laufenden
-  Auftrag beschränkt und werden nach dem Speichern oder Verwerfen
-  freigegeben. Exportierte Dateien bleiben am gewählten Speicherort.
+- Vollständig lokale Verarbeitung. Das aktuelle Ergebnis bleibt zur
+  Ansicht und zum erneuten Speichern verfügbar. Seine Quelldaten werden
+  beim Verwerfen, Ersetzen oder Schließen der Anwendung freigegeben.
+  Exportierte Dateien bleiben am gewählten Speicherort.
 
 Der Projektumfang umfasst Scannen und Export. Dokumentenverwaltung,
 Scan-Historie, Fotokataloge, Cloud-Anbindung und KI-Verarbeitung sind

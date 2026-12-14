@@ -1,17 +1,23 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets Svg LinguistTools)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(GIO REQUIRED IMPORTED_TARGET GLOBAL gio-unix-2.0>=2.60)
 add_library(nanoscan_main_window STATIC
     areacapture.cpp
+    applicationsettings.cpp applicationsettings.h
     areaoverlay.cpp
+    externalapps.cpp externalapps.h
     scangeometry.cpp scangeometry.h
     imagecanvas.cpp imagecanvas.h
     imagediagnostics.cpp imagediagnostics.h
     imagehistogram.cpp imagehistogram.h
-    pagesamples.h
     imagetile.cpp imagetile.h
     mainwindow.cpp mainwindow.h
+    mainwindowprofiles.cpp
+    savedialog.cpp savedialog.h
     scannerdialog.cpp scannerdialog.h
     scanneroptions.cpp scanneroptions.h
+    scanprofile.cpp scanprofile.h
     scannersession.cpp scannersession.h
     scanview.cpp scanview.h
     toolbaricons.cpp toolbaricons.h
@@ -19,7 +25,8 @@ add_library(nanoscan_main_window STATIC
 )
 set_target_properties(nanoscan_main_window PROPERTIES AUTOMOC ON AUTORCC ON)
 target_include_directories(nanoscan_main_window PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(nanoscan_main_window PUBLIC Qt6::Widgets nanoscan_scanner_controller PRIVATE Qt6::Svg)
+target_link_libraries(nanoscan_main_window PUBLIC Qt6::Widgets nanoscan_scanner_controller nanoscan_image_export
+    PRIVATE Qt6::Svg PkgConfig::GIO)
 
 add_executable(nanoscanstudio main.cpp)
 set_target_properties(nanoscanstudio PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")

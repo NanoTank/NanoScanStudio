@@ -7,9 +7,13 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 find_package(Qt6 6.4 REQUIRED COMPONENTS Core)
+find_package(PNG REQUIRED)
+find_package(TIFF 4.5 REQUIRED)
+find_package(JPEG REQUIRED)
 include(GNUInstallDirs)
 
 add_subdirectory(src/scanner)
+add_subdirectory(src/export)
 add_subdirectory(src/gui)
 
 include(CTest)

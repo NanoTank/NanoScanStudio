@@ -21,13 +21,15 @@ capture metadata below the image. Scan Result has a collapsible [diagnostics pan
 reserves controls for color, deskew, crop and comparison.
 
 The permanent bar below the divider keeps Preview, Scan and Cancel on
-the left and Discard and Save on the right. A flexible middle area
+the left and Discard, Open in and Save on the right. A flexible middle area
 shows progress and status. On compact windows it moves below both
 button groups. The [approved scan workflow](REQUIREMENTS.md#scan-workflow)
 and [view and result state](ARCHITECTURE.md#preview-and-result-state)
 define which result to keep. Preview is available for a connected
-flatbed with known bounds. Save and its output options belong to the
-export phase.
+flatbed with known bounds. [Save](IMAGE-EXPORT.md) opens the export options
+for the current result. The progress area and Cancel button also serve
+the active export. [Open in](EXTERNAL-APPLICATIONS.md) hands the result to
+one target application chosen in Settings.
 
 Open **Manage scanners…** to discover devices, add them to the local
 registry, select or rename them, remove entries, and retry a connection.
@@ -35,6 +37,15 @@ The settings panel shows options from the current SANE session and
 refreshes them from device read-back after each change. Advanced
 options remain collapsed by default. Standard SANE option identifiers
 select localized names. Other options show their backend labels.
+On the first connection NanoScan Studio prefers an advertised flatbed
+source. It restores the last source accepted after a user selection for
+each remembered scanner. If that source is unavailable, it prefers an
+advertised flatbed and then a valid backend source. A preview or scan
+transaction does not update the preference.
+The scan-profile selector and its settings menu record and restore
+scanner options, preview resolution, physical selection, margin and
+export preferences as a unit. The result toolbar includes optional
+scanner ICC assignment. [Scan profiles and color metadata](SCAN-PROFILES.md)
 Fixed-point values use up to five decimal places, enough to round-trip
 each native SANE word. After a successful scan, the
 result tab displays pixel dimensions, sample depth, grayscale or RGB,
