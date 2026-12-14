@@ -19,6 +19,8 @@
 #include <QPushButton>
 #include <QSettings>
 #include <QDoubleSpinBox>
+#include <QSemaphore>
+#include <QSpinBox>
 #include <QTabWidget>
 #include <QTemporaryDir>
 #include <QThreadPool>
@@ -382,6 +384,146 @@ private slots:
         QVERIFY(!window.close());
         QTRY_VERIFY(confirmation(window));
         decide(confirmation(window), true);
+        QTRY_VERIFY_WITH_TIMEOUT(!window.isVisible(), WaitMs);
+    }
+
+    void saveScanResult()
+    {
+        const Env preload("LD_PRELOAD", CAPTURE_FIXTURE);
+        const Env samples("NANOSCAN_CAPTURE_FIXTURE", "samples");
+        remember(u"test:0"_s);
+        QTemporaryDir output(m_settings.path() + u"/export-XXXXXX"_s);
+        QVERIFY(output.isValid());
+        MainWindow window(nullptr, options());
+        window.show();
+        const auto *tabs = named<QTabWidget>(window, "scanViews"_L1);
+        const auto *status = named<QLabel>(window, "scanStatus"_L1);
+        const auto *progress = named<QProgressBar>(window, "scanProgress"_L1);
+        auto *scan = button(window, "startScan"_L1);
+        auto *save = button(window, "saveResult"_L1);
+        auto *cancel = button(window, "cancelScan"_L1);
+        auto *result = resultView(window);
+        QVERIFY(!save->isEnabled());
+        QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled(), WaitMs);
+        scan->click();
+        QTRY_VERIFY_WITH_TIMEOUT(result->page() && save->isEnabled(), WaitMs);
+        const auto page = result->page();
+        QCOMPARE(tabs->currentWidget(), result);
+        QCOMPARE(page->image().frames.front().depth, 16);
+
+        const auto dialog = [&] {
+            for (auto *child : window.findChildren<QDialog *>(u"saveScanDialog"_s))
+                if (child->isVisible())
+                    return child;
+            return static_cast<QDialog *>(nullptr);
+        };
+        const auto accept = [](QDialog *box) {
+            box->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Save)->click();
+        };
+        const auto folder = [&](QDialog *box, const QString &path) {
+            named<QLineEdit>(*box, "exportFolder"_L1)->setText(path);
+        };
+        const auto name = [&](QDialog *box, const QString &text) {
+            named<QLineEdit>(*box, "exportName"_L1)->setText(text);
+        };
+        save->click();
+        QVERIFY(dialog());
+        QCOMPARE(named<QComboBox>(*dialog(), "exportFormat"_L1)->currentText(), u"PNG"_s);
+        QCOMPARE(named<QComboBox>(*dialog(), "exportDepth"_L1)->currentText(), u"Native (16 bit per channel)"_s);
+        folder(dialog(), output.path());
+        name(dialog(), u"reference"_s);
+        accept(dialog());
+        QTRY_COMPARE_WITH_TIMEOUT(status->text(), u"Scan saved."_s, WaitMs);
+        const auto png = output.filePath(u"reference.png"_s);
+        QVERIFY(QFileInfo::exists(png));
+        QCOMPARE(result->page(), page);
+        QCOMPARE(tabs->tabText(1), u"Scan result (saved)"_s);
+        QVERIFY(save->isEnabled());
+
+        save->click();
+        QVERIFY(dialog());
+        QCOMPARE(named<QLineEdit>(*dialog(), "exportFolder"_L1)->text(), output.path());
+        name(dialog(), u"reference.png"_s);
+        const auto originalSize = QFileInfo(png).size();
+        QTimer::singleShot(0, &window, [&] {
+            if (auto *box = confirmation(window))
+                box->reject();
+        });
+        accept(dialog());
+        QVERIFY(dialog());
+        QCOMPARE(QFileInfo(png).size(), originalSize);
+        QTimer::singleShot(0, &window, [&] {
+            if (auto *box = confirmation(window))
+                decide(box, true);
+        });
+        accept(dialog());
+        QTRY_VERIFY_WITH_TIMEOUT(!dialog() && save->isEnabled(), WaitMs);
+        QCOMPARE(status->text(), u"Scan saved."_s);
+        QCOMPARE(result->page(), page);
+
+        // Hold one worker slot so cancellation through the real action bar is deterministic.
+        auto *pool = QThreadPool::globalInstance();
+        pool->waitForDone();
+        const int threads = pool->maxThreadCount();
+        pool->setMaxThreadCount(1);
+        QSemaphore gate;
+        pool->start([&] { gate.acquire(); });
+        const auto unblock = qScopeGuard([&] {
+            gate.release();
+            pool->waitForDone();
+            pool->setMaxThreadCount(threads);
+        });
+        save->click();
+        QVERIFY(dialog());
+        const auto *pngCompression = named<QSpinBox>(*dialog(), "pngCompression"_L1);
+        QVERIFY(pngCompression->isVisible());
+        auto *format = named<QComboBox>(*dialog(), "exportFormat"_L1);
+        format->setCurrentText(u"JPEG"_s);
+        auto *quality = named<QSpinBox>(*dialog(), "jpegQuality"_L1);
+        QVERIFY(quality->isVisible() && !pngCompression->isVisible());
+        QCOMPARE(quality->value(), 95);
+        quality->setValue(83);
+        QVERIFY(named<QLabel>(*dialog(), "exportNotice"_L1)->text().contains(u"16 to 8"_s));
+        name(dialog(), u"cancelled"_s);
+        accept(dialog());
+        QCOMPARE(progress->accessibleName(), u"Export progress"_s);
+        QVERIFY(progress->isEnabled() && cancel->isEnabled() && !save->isEnabled());
+        cancel->click();
+        QCOMPARE(status->text(), u"Cancelling export…"_s);
+        gate.release();
+        QTRY_COMPARE_WITH_TIMEOUT(status->text(), u"Export cancelled."_s, WaitMs);
+        pool->waitForDone();
+        QVERIFY(!QFileInfo::exists(output.filePath(u"cancelled.jpg"_s)));
+        QCOMPARE(result->page(), page);
+        QCOMPARE(tabs->tabText(1), u"Scan result (saved)"_s);
+
+        const auto temporaryFolder = output.filePath(u"temporary"_s);
+        QVERIFY(QDir().mkdir(temporaryFolder));
+        pool->start([&] { gate.acquire(); });
+        save->click();
+        QVERIFY(dialog());
+        folder(dialog(), temporaryFolder);
+        accept(dialog());
+        QVERIFY(QDir().rmdir(temporaryFolder));
+        gate.release();
+        QTRY_VERIFY_WITH_TIMEOUT(status->text().startsWith(u"The destination could not be written."_s), WaitMs);
+        QCOMPARE(result->page(), page);
+        QCOMPARE(tabs->tabText(1), u"Scan result (saved)"_s);
+
+        QTranslator translator;
+        QVERIFY(translator.load(QStringLiteral(GUI_TRANSLATION)));
+        qApp->installTranslator(&translator);
+        const auto removeTranslator = qScopeGuard([&] { qApp->removeTranslator(&translator); });
+        save->click();
+        QVERIFY(dialog());
+        QCOMPARE(dialog()->windowTitle(), u"Scan speichern"_s);
+        QCOMPARE(named<QComboBox>(*dialog(), "exportFormat"_L1)->currentText(), u"JPEG"_s);
+        QCOMPARE(named<QSpinBox>(*dialog(), "jpegQuality"_L1)->value(), 83);
+        QVERIFY(named<QLabel>(*dialog(), "exportNotice"_L1)->text().contains(u"von 16 auf 8 Bit"_s));
+        dialog()->reject();
+        QVERIFY(save->isEnabled());
+        QVERIFY(!confirmation(window));
+        window.close();
         QTRY_VERIFY_WITH_TIMEOUT(!window.isVisible(), WaitMs);
     }
 

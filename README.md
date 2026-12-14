@@ -17,7 +17,8 @@ validated scans with zoom, pan and capture metadata. Phase 3.2 adds
 with separate preview DPI, millimeter rulers, numerical entry and a
 configurable safety margin. The result view also offers
 [source-based histograms and clipping indicators](docs/IMAGE-DIAGNOSTICS.md).
-See the [phase 3 acceptance report](docs/PHASE-3-ACCEPTANCE.md).
+[Image export](docs/IMAGE-EXPORT.md) adds background saving to PNG, TIFF and
+JPEG with native sample depth where supported and a warning before conversion.
 
 ## Planned capabilities
 
@@ -30,9 +31,10 @@ See the [phase 3 acceptance report](docs/PHASE-3-ACCEPTANCE.md).
   outward rounding, and a configurable safety margin.
 - High-resolution capture at the device's available bit depths, optional
   deskewing, and export to PNG, TIFF, JPEG, and single- or multi-page PDF.
-- Fully local processing. Scan data is kept only for the active job and
-  released after saving or discarding it. Exported files remain where the
-  user saved them.
+- Fully local processing. The current result stays available for inspection
+  and repeated saving. Its source data is released when the result is
+  discarded, replaced or the application closes. Exported files remain
+  where the user saved them.
 
 The scope is scanning and export. Document management, scan history, photo
 cataloging, cloud integration, and AI processing are outside the project scope.

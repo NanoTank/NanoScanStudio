@@ -40,6 +40,9 @@
 - Added a collapsible histogram and clipping panel in Scan Result.
   Background analysis counts native grayscale and RGB samples, with
   full 16-bit precision when available.
+- Added asynchronous PNG, TIFF and JPEG export with a bilingual Save
+  dialog, configurable compression and depth, DPI and ICC preservation,
+  overwrite confirmation and a saved state in the result view.
 
 Phase 0.1 delivers documentation and repository configuration. Application
 development follows the [roadmap](docs/ROADMAP.md).

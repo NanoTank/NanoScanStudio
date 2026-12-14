@@ -36,3 +36,14 @@ set_tests_properties(gui.image-view PROPERTIES
     LABELS gui-3.1
     TIMEOUT 25
 )
+
+find_package(Qt6 6.4 REQUIRED COMPONENTS Gui)
+add_executable(test-image-export test-image-export.cpp)
+set_target_properties(test-image-export PROPERTIES AUTOMOC ON)
+target_link_libraries(test-image-export PRIVATE nanoscan_image_export Qt6::Gui Qt6::Test PNG::PNG TIFF::TIFF JPEG::JPEG)
+add_test(NAME gui.image-export COMMAND test-image-export)
+set_tests_properties(gui.image-export PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    LABELS gui-4.1
+    TIMEOUT 65
+)

@@ -80,6 +80,11 @@ worker resource bounds. The phase 3 milestone includes one full
 production CTest run and reuses the relevant hardware checks from
 phase 3.2. See [Phase 3 acceptance](PHASE-3-ACCEPTANCE.md).
 
+For phase 4.1, run the focused [export and Save checks](IMAGE-EXPORT.md#verification)
+on a supported local filesystem. They round-trip synthetic samples and
+metadata, force read and destination failures, and exercise cancellation,
+overwrite protection and saving in the virtual scanner workflow.
+
 ## Planned test coverage
 
 As implementation progresses, consider Qt Test and CTest for fast,

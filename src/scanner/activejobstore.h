@@ -20,6 +20,7 @@ public:
     ~Page();
     const Target &target() const;
     const Image &image() const { return m_image; }
+    const QByteArray &iccProfile() const { return m_iccProfile; }
 
     // Positional reads of at most BlockBytes, for use by a background consumer.
     // Returns the number read, or -1 on error or an invalid request.
@@ -27,13 +28,14 @@ public:
 
 private:
     friend class Job;
-    Page(std::shared_ptr<const Job> job, Image image, int fd);
+    Page(std::shared_ptr<const Job> job, Image image, int fd, QByteArray iccProfile);
     Page(const Page &) = delete;
     Page &operator=(const Page &) = delete;
 
     std::shared_ptr<const Job> m_job;
     Image m_image;
     int m_fd;
+    QByteArray m_iccProfile;
 };
 
 using PageRef = std::shared_ptr<const Page>;
@@ -50,7 +52,7 @@ class Job final : public std::enable_shared_from_this<Job>
 public:
     ~Job();
     const Target &target() const { return m_target; }
-    Result validate(const QJsonObject &metadata) const;
+    Result validate(const QJsonObject &metadata, QByteArray iccProfile = {}) const;
 
 private:
     friend class JobStore;

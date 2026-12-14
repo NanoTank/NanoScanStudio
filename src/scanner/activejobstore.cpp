@@ -7,6 +7,7 @@
 #include <QStandardPaths>
 #include <QThreadPool>
 #include <QUuid>
+#include <QtEndian>
 
 #include <cerrno>
 #include <cstdio>
@@ -174,6 +175,29 @@ bool privateFile(const struct stat &status, mode_t mode)
         && status.st_nlink == 1 && (status.st_mode & 07777) == mode;
 }
 
+bool validProfile(QByteArrayView profile, bool gray)
+{
+    // Validate the attachment envelope and its match to the sample layout.
+    constexpr int MaxProfileBytes = 8 * 1024 * 1024;
+    if (profile.isEmpty())
+        return true;
+    if (profile.size() < 132 || profile.size() > MaxProfileBytes
+        || qFromBigEndian<quint32>(profile.data()) != profile.size()
+        || profile.sliced(36, 4) != "acsp" || profile.sliced(16, 4) != (gray ? "GRAY" : "RGB "))
+        return false;
+    const auto count = qFromBigEndian<quint32>(profile.data() + 128);
+    if (count > (profile.size() - 132) / 12)
+        return false;
+    for (quint32 n = 0; n < count; ++n) {
+        const auto *tag = profile.data() + 132 + n * 12;
+        const auto offset = qFromBigEndian<quint32>(tag + 4);
+        const auto size = qFromBigEndian<quint32>(tag + 8);
+        if (offset < 132 + count * 12 || offset > profile.size() || size > profile.size() - offset)
+            return false;
+    }
+    return true;
+}
+
 template <typename Visitor>
 void forEachDirectoryEntry(int fd, Visitor visit)
 {
@@ -292,11 +316,12 @@ Job::~Job()
     removeJob(m_store->m_instance->fd, jobName(m_target.job));
 }
 
-Result Job::validate(const QJsonObject &metadata) const
+Result Job::validate(const QJsonObject &metadata, QByteArray iccProfile) const
 {
     auto image = decodeImage(metadata);
     const Result invalid{{Error::InvalidData, Stage::Validate, {}}, {}};
-    if (!image || !lock(m_directory->fd, LOCK_SH | LOCK_NB))
+    if (!image || !validProfile(iccProfile, image->frames.front().format == Format::Gray)
+        || !lock(m_directory->fd, LOCK_SH | LOCK_NB))
         return invalid;
 
     const int fd = ::openat(m_directory->fd, Raw, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
@@ -312,13 +337,13 @@ Result Job::validate(const QJsonObject &metadata) const
         return {problem, {}};
     }
     if (privateFile(status, ClosedFile) && status.st_size == image->bytes && sameFilesystem(m_directory->fd, fd))
-        return {{}, PageRef(new Page(shared_from_this(), std::move(*image), fd))};
+        return {{}, PageRef(new Page(shared_from_this(), std::move(*image), fd, std::move(iccProfile)))};
     ::close(fd);
     return invalid;
 }
 
-Page::Page(std::shared_ptr<const Job> job, Image image, int fd)
-    : m_job(std::move(job)), m_image(std::move(image)), m_fd(fd)
+Page::Page(std::shared_ptr<const Job> job, Image image, int fd, QByteArray iccProfile)
+    : m_job(std::move(job)), m_image(std::move(image)), m_fd(fd), m_iccProfile(std::move(iccProfile))
 {
 }
 

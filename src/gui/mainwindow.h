@@ -2,6 +2,7 @@
 #pragma once
 
 #include "scannersession.h"
+#include "imageexport.h"
 
 #include <QMainWindow>
 #include <QPointer>
@@ -17,6 +18,7 @@ class QPushButton;
 class QSplitter;
 class QTabWidget;
 class QToolButton;
+template <typename T> class QFutureWatcher;
 
 #include <functional>
 
@@ -24,6 +26,7 @@ namespace NanoScanStudio {
 
 class ScannerDialog;
 class ScanView;
+class SaveDialog;
 
 class MainWindow final : public QMainWindow
 {
@@ -31,6 +34,7 @@ class MainWindow final : public QMainWindow
 
 public:
     explicit MainWindow(QWidget *parent = nullptr, ScannerController::Options options = {});
+    ~MainWindow() override;
 
 protected:
     void showEvent(QShowEvent *event) override;
@@ -48,6 +52,9 @@ private:
     void manageScanners();
     void offerResult();
     void discardResult();
+    void saveResult();
+    void finishExport();
+    void setResultSaved(bool saved);
     void confirm(const QString &title, const QString &question, const QString &action,
                  std::function<void(bool)> done);
 
@@ -62,6 +69,7 @@ private:
     QPushButton *m_scan = nullptr;
     QPushButton *m_cancel = nullptr;
     QPushButton *m_discard = nullptr;
+    QPushButton *m_save = nullptr;
     QTabWidget *m_views = nullptr;
     ScanView *m_previewView = nullptr;
     QFormLayout *m_previewSettings = nullptr;
@@ -75,7 +83,14 @@ private:
     ScanView *m_resultView = nullptr;
     QPointer<ScannerDialog> m_scannerDialog;
     QPointer<QMessageBox> m_confirmation;
+    QPointer<SaveDialog> m_saveDialog;
+    QFutureWatcher<ImageExport::Error> *m_export = nullptr;
+    std::shared_ptr<ImageExport::Status> m_exportStatus;
+    QTimer *m_exportProgress = nullptr;
+    QString m_exportNotice;
     Capture::PageRef m_candidate;
+    bool m_resultSaved = false;
+    bool m_closeAfterExport = false;
     bool m_firstShow = true;
     bool m_closeApproved = false;
 };

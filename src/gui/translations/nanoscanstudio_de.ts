@@ -228,11 +228,6 @@
         <translation>Den laufenden Scan abbrechen.</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="404"/>
-        <source>Saving requires export support.</source>
-        <translation>Speichern wird mit dem Export verfügbar.</translation>
-    </message>
-    <message>
         <location filename="../mainwindow.cpp" line="480"/>
         <source>Replace scan result?</source>
         <translation>Scanergebnis ersetzen?</translation>
@@ -351,6 +346,58 @@
     <message>
         <source>Reconnect or make a new preview before scanning the selection.</source>
         <translation>Verbinde den Scanner erneut oder erstelle vor dem Bereichsscan eine neue Vorschau.</translation>
+    </message>
+    <message>
+        <source>Save the current scan result.</source>
+        <translation>Aktuelles Scanergebnis speichern.</translation>
+    </message>
+    <message>
+        <source>Cancel the active export.</source>
+        <translation>Laufenden Export abbrechen.</translation>
+    </message>
+    <message>
+        <source>Export progress</source>
+        <translation>Exportfortschritt</translation>
+    </message>
+    <message>
+        <source>Cancelling export…</source>
+        <translation>Export wird abgebrochen…</translation>
+    </message>
+    <message>
+        <source>Saving scan…</source>
+        <translation>Scan wird gespeichert…</translation>
+    </message>
+    <message>
+        <source>Scan result (saved)</source>
+        <translation>Scanergebnis (gespeichert)</translation>
+    </message>
+    <message>
+        <source>Scan saved.</source>
+        <translation>Scan gespeichert.</translation>
+    </message>
+    <message>
+        <source>Export cancelled.</source>
+        <translation>Export abgebrochen.</translation>
+    </message>
+    <message>
+        <source>The destination changed. Choose the file again.</source>
+        <translation>Die Zieldatei wurde geändert. Bitte erneut auswählen.</translation>
+    </message>
+    <message>
+        <source>The destination could not be written. Check the folder and free space.</source>
+        <translation>Die Zieldatei konnte nicht geschrieben werden. Bitte Zielordner und freien Speicherplatz prüfen.</translation>
+    </message>
+    <message>
+        <source>The export exceeds a size or memory limit.</source>
+        <translation>Der Export überschreitet eine Größen- oder Speichergrenze.</translation>
+    </message>
+    <message>
+        <source>The scan data could not be read.</source>
+        <translation>Die Scandaten konnten nicht gelesen werden.</translation>
+    </message>
+    <message>
+        <source>The selected format could not write the scan.</source>
+        <translation>Der Scan konnte im gewählten Format nicht gespeichert werden.</translation>
     </message>
 </context>
 <context>
@@ -1672,6 +1719,129 @@
     <message>
         <source>scan geometry or resolution changed</source>
         <translation>Scanbereich oder Auflösung hat sich geändert</translation>
+    </message>
+</context>
+<context>
+    <name>NanoScanStudio::SaveDialog</name>
+    <message>
+        <source>Save scan</source>
+        <translation>Scan speichern</translation>
+    </message>
+    <message>
+        <source>Browse…</source>
+        <translation>Durchsuchen…</translation>
+    </message>
+    <message>
+        <source>Destination folder</source>
+        <translation>Zielordner</translation>
+    </message>
+    <message>
+        <source>Choose destination folder</source>
+        <translation>Zielordner auswählen</translation>
+    </message>
+    <message>
+        <source>Scan</source>
+        <translation>Scan</translation>
+    </message>
+    <message>
+        <source>File name</source>
+        <translation>Dateiname</translation>
+    </message>
+    <message>
+        <source>Format</source>
+        <translation>Dateiformat</translation>
+    </message>
+    <message>
+        <source>PNG compression</source>
+        <translation>PNG-Kompression</translation>
+    </message>
+    <message>
+        <source>Uncompressed</source>
+        <translation>Unkomprimiert</translation>
+    </message>
+    <message>
+        <source>Lossless (Deflate)</source>
+        <translation>Verlustfrei (Deflate)</translation>
+    </message>
+    <message>
+        <source>TIFF compression</source>
+        <translation>TIFF-Kompression</translation>
+    </message>
+    <message>
+        <source>JPEG quality</source>
+        <translation>JPEG-Qualität</translation>
+    </message>
+    <message>
+        <source>Output bit depth</source>
+        <translation>Ausgabefarbtiefe</translation>
+    </message>
+    <message>
+        <source>Keep the embedded ICC profile</source>
+        <translation>Eingebettetes ICC-Profil beibehalten</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Speichern</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>Native (%1 bit per channel)</source>
+        <translation>Nativ (%1 Bit pro Kanal)</translation>
+    </message>
+    <message>
+        <source>%1 bit per channel</source>
+        <translation>%1 Bit pro Kanal</translation>
+    </message>
+    <message>
+        <source>8 bit per channel</source>
+        <translation>8 Bit pro Kanal</translation>
+    </message>
+    <message>
+        <source>JPEG compression is lossy.</source>
+        <translation>Die JPEG-Kompression ist verlustbehaftet.</translation>
+    </message>
+    <message>
+        <source>Saving will reduce the precision from %1 to %2 bits per channel.</source>
+        <translation>Beim Speichern wird die Farbtiefe von %1 auf %2 Bit pro Kanal reduziert.</translation>
+    </message>
+    <message>
+        <source>The file will store 1-bit samples as 8-bit values. The original black and white levels are preserved.</source>
+        <translation>Die Datei speichert 1-Bit-Werte als 8-Bit-Werte. Die ursprünglichen Schwarz- und Weißwerte bleiben erhalten.</translation>
+    </message>
+    <message>
+        <source>This format cannot store the available resolution values.</source>
+        <translation>Dieses Format kann die vorhandenen Auflösungswerte nicht speichern.</translation>
+    </message>
+    <message>
+        <source>This image exceeds the size limit for these export settings.</source>
+        <translation>Das Bild überschreitet die Größengrenze für diese Exporteinstellungen.</translation>
+    </message>
+    <message>
+        <source>Invalid destination</source>
+        <translation>Ungültiges Speicherziel</translation>
+    </message>
+    <message>
+        <source>Choose an existing folder and enter a valid file name.</source>
+        <translation>Bitte einen vorhandenen Ordner wählen und einen gültigen Dateinamen eingeben.</translation>
+    </message>
+    <message>
+        <source>The destination must be a regular file or a new file name.</source>
+        <translation>Das Ziel muss eine reguläre Datei oder ein neuer Dateiname sein.</translation>
+    </message>
+    <message>
+        <source>Replace file?</source>
+        <translation>Datei ersetzen?</translation>
+    </message>
+    <message>
+        <source>A file with this name already exists. Replace it?</source>
+        <translation>Eine Datei mit diesem Namen ist bereits vorhanden. Soll sie ersetzt werden?</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Ersetzen</translation>
     </message>
 </context>
 </TS>

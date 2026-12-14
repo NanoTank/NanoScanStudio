@@ -72,7 +72,7 @@ problem justifies the work.
 
 | Phase | Scope | Acceptance |
 | --- | --- | --- |
-| 4.1 | Image export and the Save dialog for PNG, TIFF and JPEG. | Verify saved pixels and supported bit depth and metadata for each format. Disclose conversions before saving and retain the current scan on failure. |
+| 4.1 | Implemented [image export and the Save dialog](IMAGE-EXPORT.md) for PNG, TIFF and JPEG. | Synthetic verification covers sample depth, pixels, metadata and result retention. Personal comparison in GIMP is open. |
 | 4.2 | External application handoff via [Open in](REQUIREMENTS.md#open-in-an-external-application). | Verify lossless handoff through the export pipeline, target setup and removal, button states and tooltips, Flatpak compatibility and secure temporary files for running applications. |
 | 4.3 | Scan profiles and basic color management. | Verify profile handling and scanner compatibility. Preserve native bit depth, DPI and existing ICC profiles in compatible exports and handoffs. |
 | 5 | Single-page and multipage PDF export. | Verify page order, physical size, image fidelity and temporary file cleanup after success or failure. |

@@ -26,8 +26,9 @@ shows progress and status. On compact windows it moves below both
 button groups. The [approved scan workflow](REQUIREMENTS.md#scan-workflow)
 and [view and result state](ARCHITECTURE.md#preview-and-result-state)
 define which result to keep. Preview is available for a connected
-flatbed with known bounds. Save and its output options belong to the
-export phase.
+flatbed with known bounds. [Save](IMAGE-EXPORT.md) opens the export options
+for the current result. The progress area and Cancel button also serve
+the active export.
 
 Open **Manage scanners…** to discover devices, add them to the local
 registry, select or rename them, remove entries, and retry a connection.

@@ -7,9 +7,9 @@ add_library(nanoscan_main_window STATIC
     imagecanvas.cpp imagecanvas.h
     imagediagnostics.cpp imagediagnostics.h
     imagehistogram.cpp imagehistogram.h
-    pagesamples.h
     imagetile.cpp imagetile.h
     mainwindow.cpp mainwindow.h
+    savedialog.cpp savedialog.h
     scannerdialog.cpp scannerdialog.h
     scanneroptions.cpp scanneroptions.h
     scannersession.cpp scannersession.h
@@ -19,7 +19,7 @@ add_library(nanoscan_main_window STATIC
 )
 set_target_properties(nanoscan_main_window PROPERTIES AUTOMOC ON AUTORCC ON)
 target_include_directories(nanoscan_main_window PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(nanoscan_main_window PUBLIC Qt6::Widgets nanoscan_scanner_controller PRIVATE Qt6::Svg)
+target_link_libraries(nanoscan_main_window PUBLIC Qt6::Widgets nanoscan_scanner_controller nanoscan_image_export PRIVATE Qt6::Svg)
 
 add_executable(nanoscanstudio main.cpp)
 set_target_properties(nanoscanstudio PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
