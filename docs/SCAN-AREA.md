@@ -94,6 +94,15 @@ coordinate limits. A shortfall in the reachable margin is reported when
 publishing the result. Coverage checks assume the reported origin and
 DPI and do not measure where the optical scan starts on the platen.
 
+After a successful retry and settings restoration, the connection
+remembers the last effective corrected area. A later selection scan
+reuses it when the scanner, source, resolution, mode, depth, selection,
+safety margin and coordinate settings match. The temporary area goes
+through the usual scanner read-back and final raster checks. If it
+falls short, the saved correction is discarded. A single retry may
+recover the current scan. A future scan can learn a new correction
+from the original area, limiting repeated expansion across scans.
+
 The program refreshes options after writes and records which options
 were requested and which readable values changed indirectly. It reads
 the options after capture and restores affected values using the

@@ -77,14 +77,30 @@ page of the two-page PDF pixel for pixel. qpdf validated both PDFs.
 The coverage numbers use the reported origin and pitch. Absolute
 optical coverage requires a measured reference on the platen.
 
+## Repeated scans of the same selection
+
+The scanner session reuses the last successful area correction for
+matching settings. Scan preparation still restores the original
+settings after capture, and each result must pass the same coverage
+and data integrity checks. The retry has its own status text. The
+focused GUI fixture verified acquisition counts of 2, 1 and 1 for
+three consecutive selections, a three-page PDF and a fresh correction
+after a mode change. A persistent shortfall kept the preceding result.
+
+On the Brother with the original system configuration, the same
+121.01 × 81.99 mm selection in True Gray at 300 dpi yielded 1440 × 982
+pixels on each of three successive scans. The driver issued five
+flatbed scan commands including the 100 dpi preview. The retry status
+appeared for the first selected scan only, giving acquisition counts
+of 2, 1 and 1. qpdf checked the resulting three-page PDF and every
+extracted page matched its original scan samples pixel for pixel.
+
 ## Release acceptance build
 
-The corrected local Release installation includes the scanner worker,
-desktop entry and icons. The installed GUI started its matching worker
-with virtual SANE. The final Release code also repeated the reported
-True Gray selection successfully using the installed worker. Personal
-acceptance of the correction is pending.
+The local Release installation includes the scanner worker, desktop
+entry and icons. The project owner accepted the PDF export and
+multipage scanning before the repeated-scan correction.
 
 ```bash
-./build-pdf-export-5-corrected-acceptance/bin/nanoscanstudio
+./build-pdf-export-5-repeat-acceptance/bin/nanoscanstudio
 ```

@@ -560,8 +560,14 @@ void ScannerSession::receiveCapture(quint64 request, const Capture::Result &resu
                 || (started.xDpi && started.xDpi != scan.geometry.xDpi)
                 || (started.yDpi && started.yDpi != scan.geometry.yDpi);
             if (wrongDpi) {
+                if (scan.reusedArea)
+                    m_areaCorrection.reset();
                 scan.notice = tr("The scanner reported a different resolution during capture. The previous image was kept.");
             } else if (scan.selection.isValid() && !ScanGeometry::covers(coverage, scan.selection)) {
+                // Learn again from the original area after a stale correction.
+                // This prevents a sequence of scans growing the saved area.
+                if (scan.reusedArea)
+                    m_areaCorrection.reset();
                 if (raster.approximate && scan.geometry == image.geometry && retryAreaCapture(coverage))
                     return;
                 scan.notice = tr("The delivered raster may cut off the selection. The previous image was kept.");
@@ -620,6 +626,8 @@ void ScannerSession::stopWhenClosed()
 
 void ScannerSession::setSnapshot(const QJsonObject &snapshot)
 {
+    if (snapshot.isEmpty())
+        m_areaCorrection.reset();
     if (m_snapshot == snapshot)
         return;
     m_snapshot = snapshot;
@@ -691,10 +699,14 @@ QString ScannerSession::status() const
         return tr("Waiting for the scanner driver to stop.");
     if (m_shuttingDown)
         return tr("Closing scanner connection…");
+    const bool retrying = m_areaScan && m_areaScan->retryArea.has_value();
     if (m_capture) {
         switch (m_controller.captureState()) {
-        case CaptureState::Preparing: return tr("Preparing scan…");
-        case CaptureState::Acquiring: return tr("Scanning…");
+        case CaptureState::Preparing:
+        case CaptureState::Acquiring:
+            if (retrying)
+                return tr("Correcting the scan area and scanning again…");
+            return m_controller.captureState() == CaptureState::Preparing ? tr("Preparing scan…") : tr("Scanning…");
         case CaptureState::Validating: return tr("Validating scan…");
         case CaptureState::Cancelling: return tr("Cancelling scan…");
         case CaptureState::Idle: break;
@@ -705,7 +717,9 @@ QString ScannerSession::status() const
         switch (m_areaScan->stage) {
         case Stage::Reading:
         case Stage::Preparing:
-            return m_areaScan->cancelled ? tr("Cancelling scan…") : tr("Checking scan area and resolution…");
+            if (m_areaScan->cancelled)
+                return tr("Cancelling scan…");
+            return retrying ? tr("Correcting the scan area and scanning again…") : tr("Checking scan area and resolution…");
         case Stage::Confirming: return tr("Waiting for scan area confirmation…");
         case Stage::RestoreRead:
         case Stage::Restoring: return tr("Restoring scanner settings…");

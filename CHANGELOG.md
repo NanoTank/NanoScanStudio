@@ -59,6 +59,8 @@
   collection, reordering, orthogonal rotation and removal.
 - Recovered selected flatbed scans lost to a measurable raster shortfall
   by retrying once with a larger area and checking the delivered coverage.
+- Reuse a verified flatbed area correction for repeated scans with matching
+  settings in the same scanner connection.
 
 Phase 0.1 delivers documentation and repository configuration. Application
 development follows the [roadmap](docs/ROADMAP.md).

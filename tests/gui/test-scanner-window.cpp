@@ -24,6 +24,7 @@
 #include <QDoubleSpinBox>
 #include <QSemaphore>
 #include <QSpinBox>
+#include <QStandardPaths>
 #include <QTabWidget>
 #include <QTemporaryDir>
 #include <QThreadPool>
@@ -1420,10 +1421,14 @@ private slots:
         tabs->setCurrentWidget(preview);
         QCOMPARE(preview->page(), originalPreview);
 
-        QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled()
-            && named<QComboBox>(window, "option-source"_L1)->isEnabled(), WaitMs);
+        QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled(), WaitMs);
+        // The restored snapshot queues the option editor rebuild.
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
         auto *source = named<QComboBox>(window, "option-source"_L1);
-        activate(source, choiceFor(source, u"Automatic Document Feeder"_s));
+        QVERIFY(source && source->isEnabled());
+        const auto feeder = choiceFor(source, u"Automatic Document Feeder"_s);
+        QVERIFY(feeder >= 0);
+        activate(source, feeder);
         QTRY_VERIFY_WITH_TIMEOUT(!preview->selectionCurrent(), WaitMs);
         QVERIFY(!start->isEnabled() && !scan->isEnabled());
         QVERIFY(!canvas->physicalRaster().isValid());
@@ -1515,7 +1520,10 @@ private slots:
         const QRectF target(0, 0, 121.01, 81.99);
         QVERIFY(preview->restoreProfileArea(target));
 
+        const auto captures = [&] { return QFileInfo(m_settings.filePath(u"area-captures"_s)).size(); };
+        const auto first = captures();
         scan->click();
+        QTRY_COMPARE_WITH_TIMEOUT(status->text(), u"Correcting the scan area and scanning again…"_s, WaitMs);
         QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled() || confirmation(window), WaitMs);
         if (recoverable && confirmation(window))
             decide(confirmation(window), true);
@@ -1525,6 +1533,7 @@ private slots:
         QCOMPARE(named<QLineEdit>(window, "option-resolution"_L1)->text(), u"300"_s);
         QCOMPARE(named<QLineEdit>(window, "option-br-x"_L1)->text(), u"30"_s);
         QCOMPARE(named<QLineEdit>(window, "option-br-y"_L1)->text(), u"30"_s);
+        QCOMPARE(captures() - first, 2);
         const auto &page = resultView(window)->page();
         if (recoverable) {
             QVERIFY2(page && page != previousPage, qPrintable(status->text()));
@@ -1534,6 +1543,59 @@ private slots:
             QVERIFY(accepted.width() > 123);
             QVERIFY(accepted.height() > 83);
             QVERIFY(ScanGeometry::covers(accepted.intersected(ScanGeometry::mapRaster(image).area), target));
+
+            auto *result = resultView(window);
+            named<QAction>(*result, "togglePdfPages"_L1)->trigger();
+            auto *pages = named<QListWidget>(*result, "pdfPageList"_L1);
+            QCOMPARE(pages->count(), 1);
+            for (int count = 2; count <= 3; ++count) {
+                const auto before = captures();
+                scan->click();
+                QTRY_COMPARE_WITH_TIMEOUT(pages->count(), count, WaitMs);
+                QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled(), WaitMs);
+                QCOMPARE(captures() - before, 1);
+                const auto &nextImage = result->page()->image();
+                QCOMPARE(ScanGeometry::millimeters(nextImage.geometry), accepted);
+                QVERIFY(ScanGeometry::covers(accepted.intersected(ScanGeometry::mapRaster(nextImage).area), target));
+            }
+            QCOMPARE(preview->selection(), target);
+            QCOMPARE(named<QDoubleSpinBox>(window, "safetyMargin"_L1)->value(), 1.0);
+
+            QTemporaryDir output(m_settings.path() + u"/repeated-area-pdf-XXXXXX"_s);
+            QVERIFY(output.isValid());
+            button(window, "saveResult"_L1)->click();
+            auto *dialog = named<QDialog>(window, "saveScanDialog"_L1);
+            QVERIFY(dialog && dialog->isVisible());
+            named<QLineEdit>(*dialog, "exportFolder"_L1)->setText(output.path());
+            named<QLineEdit>(*dialog, "exportName"_L1)->setText(u"selected-pages"_s);
+            dialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Save)->click();
+            const auto *tabs = named<QTabWidget>(window, "scanViews"_L1);
+            QTRY_COMPARE_WITH_TIMEOUT(tabs->tabText(1), u"PDF document (saved)"_s, WaitMs);
+            const auto pdf = output.filePath(u"selected-pages.pdf"_s);
+            QFile file(pdf);
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            QVERIFY(file.readAll().contains("/Type /Pages /Count 3 /Kids"));
+            const auto qpdf = QStandardPaths::findExecutable(u"qpdf"_s);
+            if (!qpdf.isEmpty()) {
+                QProcess check;
+                auto environment = QProcessEnvironment::systemEnvironment();
+                environment.remove(u"LD_PRELOAD"_s);
+                check.setProcessEnvironment(environment);
+                check.start(qpdf, {u"--check"_s, pdf});
+                QVERIFY(check.waitForFinished(WaitMs));
+                QCOMPARE(check.exitStatus(), QProcess::NormalExit);
+                QCOMPARE(check.exitCode(), 0);
+            }
+
+            auto *mode = named<QComboBox>(window, "option-mode"_L1);
+            const auto gray = choiceFor(mode, u"Gray"_s);
+            QVERIFY(gray >= 0);
+            activate(mode, gray);
+            QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled(), WaitMs);
+            const auto before = captures();
+            scan->click();
+            QTRY_COMPARE_WITH_TIMEOUT(pages->count(), 4, WaitMs);
+            QCOMPARE(captures() - before, 2);
         } else {
             QCOMPARE(page, previousPage);
             QCOMPARE(status->text(), u"The delivered raster may cut off the selection. The previous image was kept."_s);

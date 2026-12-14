@@ -80,7 +80,7 @@ bool virtualAcquisition()
         || scenario().starts_with("source-") || scenario() == "profile-depth-eight";
 }
 
-void mark(const char *event)
+void mark(const char *event, bool append = false)
 {
     const auto *cache = std::getenv("XDG_CACHE_HOME");
     if (!cache)
@@ -89,9 +89,13 @@ void mark(const char *event)
     const int size = std::snprintf(name, sizeof(name), "%s/%s", cache, event);
     if (size <= 0 || size >= int(sizeof(name)))
         return;
-    const int fd = ::open(name, O_CREAT | O_WRONLY | O_CLOEXEC | O_NOFOLLOW, 0600);
-    if (fd >= 0)
+    const int flags = O_CREAT | O_WRONLY | O_CLOEXEC | O_NOFOLLOW;
+    const int fd = ::open(name, append ? flags | O_APPEND : flags, 0600);
+    if (fd >= 0) {
+        if (append && ::write(fd, ".", 1) != 1)
+            std::abort();
         ::close(fd);
+    }
 }
 
 SANE_Status waitForCancellation()
@@ -286,6 +290,8 @@ extern "C" SANE_Status sane_start(SANE_Handle handle)
         virtualAreaRaster.bytes_per_line = virtualAreaRaster.pixels_per_line * 3;
         acquiringVirtualArea = true;
         delivered = 0;
+        mark("area-captures", true);
+        ::usleep(120000);
         return SANE_STATUS_GOOD;
     }
     if (virtualAcquisition()) {

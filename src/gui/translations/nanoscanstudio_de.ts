@@ -1690,6 +1690,14 @@
         <translation>Scan läuft…</translation>
     </message>
     <message>
+        <source>Correcting the scan area and scanning again…</source>
+        <translation>Scanbereich wird korrigiert – erneuter Scan…</translation>
+    </message>
+    <message>
+        <source>The scanner changed the mode while setting the scan area.</source>
+        <translation>Der Scanner hat beim Einstellen des Scanbereichs den Modus geändert.</translation>
+    </message>
+    <message>
         <location filename="../scannersession.cpp" line="414"/>
         <source>Validating scan…</source>
         <translation>Scan wird geprüft…</translation>
