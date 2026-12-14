@@ -178,10 +178,9 @@ bool privateFile(const struct stat &status, mode_t mode)
 bool validProfile(QByteArrayView profile, bool gray)
 {
     // Validate the attachment envelope and its match to the sample layout.
-    constexpr int MaxProfileBytes = 8 * 1024 * 1024;
     if (profile.isEmpty())
         return true;
-    if (profile.size() < 132 || profile.size() > MaxProfileBytes
+    if (profile.size() < 132 || profile.size() > MaxIccProfileBytes
         || qFromBigEndian<quint32>(profile.data()) != profile.size()
         || profile.sliced(36, 4) != "acsp" || profile.sliced(16, 4) != (gray ? "GRAY" : "RGB "))
         return false;
@@ -350,6 +349,20 @@ Page::Page(std::shared_ptr<const Job> job, Image image, int fd, QByteArray iccPr
 Page::~Page()
 {
     ::close(m_fd);
+}
+
+PageRef Page::withScannerProfile(QByteArray iccProfile) const
+{
+    const QByteArrayView data(iccProfile);
+    if (!data.isEmpty()
+        && (!validProfile(data, m_image.frames.front().format == Format::Gray) || data.sliced(12, 4) != "scnr"
+            || (data.sliced(20, 4) != "XYZ " && data.sliced(20, 4) != "Lab ")
+            || qFromBigEndian<quint32>(data.data() + 128) == 0))
+        return {};
+    const int fd = ::fcntl(m_fd, F_DUPFD_CLOEXEC, 0);
+    if (fd < 0)
+        return {};
+    return PageRef(new Page(m_job, m_image, fd, std::move(iccProfile)));
 }
 
 const Target &Page::target() const

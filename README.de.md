@@ -25,6 +25,10 @@ Konvertierungen vor dem Speichern an.
 konfigurierte Anwendung, auch an Flatpaks. NanoScan Studio merkt sich
 pro Scanner die zuletzt vom Benutzer gewählte und vom Treiber bestätigte
 Scanquelle.
+[Scanprofile](docs/SCAN-PROFILES.md) stellen gespeicherte Scanner- und
+Exporteinstellungen auf Anfrage wieder her. In der Ergebnisansicht lässt
+sich ein passendes Scanner-ICC-Profil zuweisen. Die Bildwerte bleiben dabei
+erhalten.
 
 ## Geplante Funktionen
 

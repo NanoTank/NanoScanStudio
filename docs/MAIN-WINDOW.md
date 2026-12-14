@@ -42,6 +42,10 @@ source. It restores the last source accepted after a user selection for
 each remembered scanner. If that source is unavailable, it prefers an
 advertised flatbed and then a valid backend source. A preview or scan
 transaction does not update the preference.
+The scan-profile selector and its settings menu record and restore
+scanner options, preview resolution, physical selection, margin and
+export preferences as a unit. The result toolbar includes optional
+scanner ICC assignment. [Scan profiles and color metadata](SCAN-PROFILES.md)
 Fixed-point values use up to five decimal places, enough to round-trip
 each native SANE word. After a successful scan, the
 result tab displays pixel dimensions, sample depth, grayscale or RGB,

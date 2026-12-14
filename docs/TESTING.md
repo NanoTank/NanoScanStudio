@@ -89,6 +89,12 @@ For phase 4.2, run the focused [handoff and scan-source checks](EXTERNAL-APPLICA
 Use an isolated D-Bus for the already-running fixture and the local
 document portal for the opt-in Flatpak GIMP check.
 
+For phase 4.3, the scanner-window target exercises profile CRUD, reloading
+the settings on restart, a backend with fewer supported depths and the
+ICC assignment path through Save and Open in. The phase 4 milestone uses
+one full production CTest run. A separate opt-in check uses the desktop
+document portal for Flatpak GIMP. [Phase 4 acceptance](PHASE-4-ACCEPTANCE.md)
+
 ## Planned test coverage
 
 As implementation progresses, consider Qt Test and CTest for fast,

@@ -47,6 +47,10 @@
   executable, including Flatpak file sharing and delayed cleanup.
 - Prefer the flatbed on first connection and restore each scanner's
   last driver-confirmed source selected by the user.
+- Added local scan profiles for scanner, preview, scan area and export
+  settings, with a warning when the connected scanner cannot match them.
+- Added assignment and removal of an RGB or grayscale scanner ICC profile
+  on the result. PNG, TIFF, JPEG and external TIFF handoff can carry it.
 
 Phase 0.1 delivers documentation and repository configuration. Application
 development follows the [roadmap](docs/ROADMAP.md).

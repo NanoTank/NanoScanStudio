@@ -421,6 +421,43 @@ accuracy, ΔE00 and correction costs are therefore unmeasured.
 | Higher bit depth and processing precision | All captures delivered 8-bit RGB. The probe uses fractional processing. | Availability and real precision depend on the complete capture path. | Preserve delivered depth and intermediate precision. Defer claims of higher native precision. |
 | ICC profile and IT8 | Reflective reference with matching data and compatible profile unavailable. | Requires a calibrated target, reliable profiling and a repeatable configuration. | Defer color-accuracy and calibration decisions. |
 
+### Exposure bracketing check
+
+Phase 4.3 inspected the existing native `brother4` backend on the
+Brother MFC-9142CDN. It selected FlatBed and checked each mode's SANE
+descriptors after the driver accepted the mode.
+
+| Mode | Brightness | Contrast |
+| --- | --- | --- |
+| Black & White | Active and writable | Inactive |
+| Gray[Error Diffusion] | Active and writable | Active and writable |
+| True Gray | Active and writable | Active and writable |
+| 24bit Color[Fast] | Inactive | Inactive |
+
+No mode exposed a separate exposure, integration time, gain, gamma
+or bit-depth control. The grayscale brightness and contrast controls
+provide no evidence of an independently adjustable sensor exposure. The
+prior tests found 8-bit RGB output and unknown processing inside the
+scanner or backend. They measured small changes between repeat scans and
+modest noise reduction with averaging, along with a registration offset.
+That is evidence about noise and alignment. The amount of additional
+tonal information obtainable by changing exposure remains unmeasured.
+One small step on each of the five writable brightness or contrast controls
+was accepted and read back. Each original tonal value was also read back
+after restoring it in the same mode. The test stopped before acquisition.
+Read-back confirmed all seven initial readable and writable values after
+restoring the original source and mode.
+[SANE option capabilities and terminology](https://sane-project.gitlab.io/standard/api.html)
+
+Any later implementation would need stable exposure controls, precise
+registration and an exposure-aware merge that preserves sharpness and
+avoids automatic contrast, sharpening or creative processing. A 16-bit
+per channel output can hold a measured gain in effective tonal precision.
+Expanding 8-bit codes to a 16-bit container provides no additional
+measurement information. A gain below full 16-bit precision per channel
+can still justify the feature. Version 1.0 inclusion is gated on measured
+benefit and owner approval. [Roadmap](../ROADMAP.md#later-versions)
+
 ### Reproducing the paired measurements
 
 Run `edges.py REFERENCE MOVING --factor 2 --dpi DPI --patch X Y W H`

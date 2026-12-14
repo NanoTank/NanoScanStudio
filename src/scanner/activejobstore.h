@@ -13,6 +13,7 @@ namespace NanoScanStudio::Capture {
 class Job;
 class JobStore;
 struct Directory;
+inline constexpr int MaxIccProfileBytes = 8 * 1024 * 1024;
 
 class Page final
 {
@@ -21,6 +22,9 @@ public:
     const Target &target() const;
     const Image &image() const { return m_image; }
     const QByteArray &iccProfile() const { return m_iccProfile; }
+    // Reuse the validated samples, geometry and lease with a different ICC attachment.
+    // An empty attachment clears it.
+    std::shared_ptr<const Page> withScannerProfile(QByteArray iccProfile) const;
 
     // Positional reads of at most BlockBytes, for use by a background consumer.
     // Returns the number read, or -1 on error or an invalid request.

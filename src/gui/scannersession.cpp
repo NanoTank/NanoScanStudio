@@ -2,6 +2,7 @@
 #include "scannersession.h"
 
 #include "scangeometry.h"
+#include "scanprofile.h"
 
 #include <QJsonArray>
 #include <QSettings>
@@ -231,6 +232,7 @@ void ScannerSession::advance()
         m_request = m_controller.listOptions();
         break;
     case Task::RestoreSource:
+    case Task::ApplyProfile:
     case Task::WriteOption:
     case Task::None:
         return;
@@ -255,6 +257,63 @@ void ScannerSession::changeOption(const Device::OptionReference &reference, Devi
         if (m_controller.state() == State::Ready)
             m_notice = tr("The scanner service could not accept the setting.");
     }
+    emit changed();
+}
+
+void ScannerSession::applyProfileOptions(QList<QJsonObject> options)
+{
+    if (!canScan())
+        return;
+    m_profileOptions = ProfileOptions{std::move(options)};
+    m_task = Task::ApplyProfile;
+    m_notice.clear();
+    emit changed();
+    advanceProfileOptions();
+}
+
+void ScannerSession::advanceProfileOptions()
+{
+    const auto &snapshot = m_snapshot;
+    auto &profile = *m_profileOptions;
+    while (!snapshot.isEmpty() && profile.next < profile.options.size()) {
+        if (!profile.edgesOrdered && ScanProfiles::isEdge(profile.options.at(profile.next))) {
+            ScanProfiles::orderEdges(profile.options, profile.next, snapshot);
+            profile.edgesOrdered = true;
+        }
+        const auto &saved = profile.options.at(profile.next++);
+        const auto name = saved.value("name"_L1).toString().toLatin1();
+        const auto current = ScanGeometry::option(snapshot, QLatin1StringView(name));
+        const auto request = ScanProfiles::requestedValue(saved, current);
+        if (request == current.value("value"_L1) || !ScanProfiles::accepts(current, request))
+            continue;
+        const Device::OptionReference ref{sessionId(), snapshot.value("generation"_L1).toInt(),
+                                           current.value("index"_L1).toInt()};
+        m_request = m_controller.setOption(ref, Device::Action::Value, request);
+        if (m_request)
+            return;
+        if (m_controller.state() != State::Ready)
+            break;
+    }
+    finishProfileOptions();
+}
+
+void ScannerSession::finishProfileOptions()
+{
+    if (!m_profileOptions)
+        return;
+    QStringList unmatched;
+    for (const auto &saved : std::as_const(m_profileOptions->options)) {
+        const auto name = saved.value("name"_L1).toString();
+        const auto current = ScanGeometry::option(m_snapshot, QLatin1StringView(name.toLatin1()));
+        const auto requested = ScanProfiles::requestedValue(saved, current);
+        if (requested.isUndefined() || requested != current.value("value"_L1)) {
+            const auto title = saved.value("title"_L1).toString();
+            unmatched.append(title.isEmpty() ? name : title);
+        }
+    }
+    m_profileOptions.reset();
+    m_task = Task::None;
+    emit profileOptionsApplied(unmatched);
     emit changed();
 }
 
@@ -309,6 +368,11 @@ void ScannerSession::receiveDevice(quint32 request, const Device::Reply &reply)
     if (m_areaScan) {
         receiveAreaOptions(reply);
         emit changed();
+        return;
+    }
+    if (m_task == Task::ApplyProfile) {
+        setSnapshot(reply.connected && reply.data.contains("options"_L1) ? reply.data : QJsonObject{});
+        advanceProfileOptions();
         return;
     }
     const auto task = std::exchange(m_task, Task::None);
@@ -511,6 +575,7 @@ void ScannerSession::stopWhenClosed()
 {
     m_shuttingDown = true;
     m_request.reset();
+    m_profileOptions.reset();
     m_task = Task::None;
     if (m_controller.isSettled())
         emit settled();
@@ -537,6 +602,8 @@ void ScannerSession::workerChanged(State state)
         m_notice = workerError();
         if (!m_restart)
             m_task = Task::None;
+        if (m_profileOptions)
+            QMetaObject::invokeMethod(this, &ScannerSession::finishProfileOptions, Qt::QueuedConnection);
         if (m_areaScan && !m_capture) {
             // A transport failure can be emitted synchronously by an option
             // write. Let that call finish before releasing the transaction.
@@ -620,6 +687,7 @@ QString ScannerSession::status() const
     case Task::ReadOptions: return tr("Reading scanner settings…");
     case Task::RestoreSource: return tr("Restoring scan source…");
     case Task::WriteOption: return tr("Applying scanner setting…");
+    case Task::ApplyProfile: return tr("Applying scan profile…");
     case Task::None: break;
     }
     if (!m_notice.isEmpty())

@@ -76,6 +76,11 @@ private slots:
         QCOMPARE(choices.size(), 7);
         for (auto *choice : choices) {
             QVERIFY(!choice->isEnabled());
+            if (choice->objectName() == "scanProfilePicker"_L1) {
+                QCOMPARE(choice->currentText(), u"Current settings"_s);
+                QCOMPARE(choice->count(), 1);
+                continue;
+            }
             QCOMPARE(choice->count(), 0);
             QVERIFY(!choice->placeholderText().isEmpty());
             QVERIFY(!choice->toolTip().isEmpty());

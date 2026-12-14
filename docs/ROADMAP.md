@@ -73,8 +73,8 @@ problem justifies the work.
 | Phase | Scope | Acceptance |
 | --- | --- | --- |
 | 4.1 | Implemented [image export and the Save dialog](IMAGE-EXPORT.md) for PNG, TIFF and JPEG. | Accepted by the project owner. The external check found identical PNG and TIFF RGB samples and minor JPEG deviations. |
-| 4.2 | Implemented [external application handoff](EXTERNAL-APPLICATIONS.md) and scan source preferences. | Target selection, lossless handoff, an already running application, Flatpak GIMP and scanner restart behavior verified. Release build available for personal acceptance. |
-| 4.3 | Scan profiles and basic color management. | Verify profile handling and scanner compatibility. Preserve native bit depth, DPI and existing ICC profiles in compatible exports and handoffs. |
+| 4.2 | Implemented [external application handoff](EXTERNAL-APPLICATIONS.md) and scan source preferences. | Personally accepted by the project owner. |
+| 4.3 | Implemented [scan profiles and scanner ICC assignment](SCAN-PROFILES.md). | The [phase 4 milestone report](PHASE-4-ACCEPTANCE.md) records verification and provides the Release acceptance build. |
 | 5 | Single-page and multipage PDF export. | Verify page order, physical size, image fidelity and temporary file cleanup after success or failure. |
 | 6 | AppImage, desktop integration and final acceptance for version 1.0. | Verify startup and scanner access on supported environments, desktop integration, packaging and licensing, and the complete scan-to-export workflow. Bundle Qt SVG and verify the embedded toolbar icons on the packaged app. |
 
@@ -89,6 +89,13 @@ problem justifies the work.
   measurement remains open.
 
 ### Later versions
+
+Exposure-bracketed multiple scans are a benefit-dependent extension.
+The proposed choices are one scan by default, or three or five scans at
+different exposures. Inclusion in version 1.0 requires demonstrated
+additional tonal information over a normal 24-bit scan and approval from
+the project owner. The [native Brother driver check](feasibility/PHOTO-QUALITY.md#exposure-bracketing-check)
+found no suitable exposure control.
 
 Automatic deskew, advanced image corrections, experimental scan
 methods, automatic document feeding and duplex remain in the

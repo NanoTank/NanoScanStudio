@@ -247,6 +247,7 @@ MainWindow::MainWindow(QWidget *parent, ScannerController::Options options)
     m_previewView = new ScanView(ScanView::Kind::Preview, m_views);
     m_views->addTab(m_previewView, tr("Scan preview"));
     m_resultView = new ScanView(ScanView::Kind::Result, m_views);
+    connect(m_resultView, &ScanView::scannerProfileRequested, this, &MainWindow::manageScannerProfile);
     m_views->addTab(m_resultView, tr("Scan result"));
     m_workspace->addWidget(m_views);
     m_workspace->setStretchFactor(0, 0);
@@ -277,6 +278,7 @@ MainWindow::MainWindow(QWidget *parent, ScannerController::Options options)
     connect(&m_scanners, &ScannerSession::devicesChanged, this, &MainWindow::rebuildPicker);
     connect(&m_scanners, &ScannerSession::changed, this, &MainWindow::updateScannerUi);
     connect(&m_scanners, &ScannerSession::optionsChanged, this, &MainWindow::updateAreaContext);
+    connect(&m_scanners, &ScannerSession::profileOptionsApplied, this, &MainWindow::finishProfile);
     connect(&m_scanners, &ScannerSession::geometryChanged, this, [this] {
         m_previewView->setAreaContext(ScanGeometry::bounds(m_scanners.snapshot()), true);
         updateScannerUi();
@@ -402,7 +404,7 @@ QWidget *MainWindow::createSettingsPanel()
     const auto placeholder = u"—"_s;
 
     auto *form = settingsForm(layout);
-    form->addRow(tr("Scan profile"), unavailableChoice(placeholder, tr("Profile selection is unavailable in this version."), panel));
+    form->addRow(tr("Scan profile"), createProfileRow(panel));
 
     layout->addWidget(separator(panel));
     m_advanced = new QToolButton(panel);
@@ -456,14 +458,14 @@ QWidget *MainWindow::createScanBar()
     m_preview->setObjectName(u"startPreview"_s);
     captureRow->addWidget(m_preview);
     connect(m_preview, &QPushButton::clicked, this, [this] {
-        m_exportNotice.clear();
+        m_actionNotice.clear();
         m_scanners.preview(previewResolutions());
     });
     m_scan = scanButton(tr("Scan"), "scan"_L1, tr("Acquire a scan with the current settings."), capture);
     m_scan->setObjectName(u"startScan"_s);
     captureRow->addWidget(m_scan);
     connect(m_scan, &QPushButton::clicked, this, [this] {
-        m_exportNotice.clear();
+        m_actionNotice.clear();
         if (m_previewView->hasUnmappedPreview()) {
             confirm(tr("Scan the whole flatbed?"),
                     tr("Physical selection is unavailable. Scanning the whole flatbed at the main resolution may take longer and produce much more data."),
@@ -535,8 +537,10 @@ void MainWindow::updateScannerUi()
 {
     m_picker->setEnabled(m_scanners.available() && !m_scanners.known().isEmpty());
     m_connection->setText(m_scanners.connectionText());
-    const bool canStart = !m_confirmation && !m_saveDialog && !m_export && !m_launch && !m_closeApproved;
+    const bool canStart = !m_confirmation && !m_saveDialog && !m_export && !m_launch && !m_closeApproved && !m_pendingProfile;
     const bool canScan = m_scanners.canScan() && canStart;
+    m_profilePicker->setEnabled(canStart && !m_scanners.isCapturing() && !m_profiles.isEmpty());
+    m_profileMenu->setEnabled(canStart && !m_scanners.isCapturing() && (canScan || !m_profiles.isEmpty()));
     const bool selectedArea = m_previewView->selection().isValid();
     const bool physicalBlocked = selectedArea && m_scanners.areaOptionsUncertain();
     const bool wholeFlatbed = m_previewView->hasUnmappedPreview();
@@ -551,7 +555,7 @@ void MainWindow::updateScannerUi()
         : tr("Scan the full flatbed for the preview."));
     for (auto *field : std::as_const(m_previewFields))
         field->setEnabled(m_scanners.canPreview() && !m_confirmation);
-    const bool canChangeMargin = !m_scanners.isCapturing() && !m_confirmation && !m_closeApproved;
+    const bool canChangeMargin = !m_scanners.isCapturing() && !m_confirmation && !m_closeApproved && !m_pendingProfile;
     m_marginEnabled->setEnabled(canChangeMargin);
     m_margin->setEnabled(canChangeMargin && m_marginEnabled->isChecked());
     m_previewView->setAreaEditable(canScan && !m_scanners.areaOptionsUncertain(), canScan);
@@ -560,6 +564,7 @@ void MainWindow::updateScannerUi()
     m_cancel->setEnabled(exporting ? !cancelling : m_scanners.canCancel());
     m_cancel->setToolTip(exporting ? tr("Cancel the active export.") : tr("Cancel the active scan."));
     const bool canUseResult = m_resultView->page() && !m_scanners.isCapturing() && canStart;
+    m_resultView->setProfileEditable(canUseResult);
     m_open->setEnabled(canUseResult && m_externalApp.has_value());
     if (m_handoff)
         m_open->setToolTip(tr("Opening the scan in the target application…"));
@@ -577,7 +582,7 @@ void MainWindow::updateScannerUi()
     const bool running = m_scanners.isCapturing();
     const auto scanProgress = m_scanners.progress();
     const bool determinate = running && scanProgress && scanProgress->total;
-    auto status = running || m_exportNotice.isEmpty() ? m_scanners.status() : m_exportNotice;
+    auto status = running || m_actionNotice.isEmpty() ? m_scanners.status() : m_actionNotice;
     if (exporting)
         status = cancelling ? tr("Cancelling export…") : m_handoff ? tr("Preparing scan for external application…") : tr("Saving scan…");
     else if (m_launch)
@@ -751,7 +756,7 @@ void MainWindow::setResultSaved(bool saved)
 {
     m_resultSaved = saved;
     m_views->setTabText(m_views->indexOf(m_resultView), saved ? tr("Scan result (saved)") : tr("Scan result"));
-    m_exportNotice.clear();
+    m_actionNotice.clear();
 }
 
 void MainWindow::openApplicationSettings()
@@ -785,7 +790,7 @@ void MainWindow::openResult()
         return;
     const auto directory = ExternalApps::createHandoff();
     if (!directory) {
-        m_exportNotice = tr("A private folder for the external application could not be created.");
+        m_actionNotice = tr("A private folder for the external application could not be created.");
         updateScannerUi();
         return;
     }
@@ -844,16 +849,16 @@ void MainWindow::finishExport()
     switch (result) {
     case Error::None:
         setResultSaved(true);
-        m_exportNotice = tr("Scan saved.");
+        m_actionNotice = tr("Scan saved.");
         break;
-    case Error::Cancelled: m_exportNotice = tr("Export cancelled."); break;
-    case Error::DestinationChanged: m_exportNotice = tr("The destination changed. Choose the file again."); break;
-    case Error::Destination: m_exportNotice = tr("The destination could not be written. Check the folder and free space."); break;
-    case Error::SizeLimit: m_exportNotice = tr("The export exceeds a size or memory limit."); break;
-    case Error::SourceRead: m_exportNotice = tr("The scan data could not be read."); break;
+    case Error::Cancelled: m_actionNotice = tr("Export cancelled."); break;
+    case Error::DestinationChanged: m_actionNotice = tr("The destination changed. Choose the file again."); break;
+    case Error::Destination: m_actionNotice = tr("The destination could not be written. Check the folder and free space."); break;
+    case Error::SizeLimit: m_actionNotice = tr("The export exceeds a size or memory limit."); break;
+    case Error::SourceRead: m_actionNotice = tr("The scan data could not be read."); break;
     case Error::Encode:
     case Error::InvalidOptions:
-        m_exportNotice = tr("The selected format could not write the scan.");
+        m_actionNotice = tr("The selected format could not write the scan.");
         break;
     }
     updateScannerUi();
@@ -868,10 +873,10 @@ void MainWindow::finishHandoff()
     m_launch->deleteLater();
     m_launch = nullptr;
     switch (result) {
-    case LaunchError::None: m_exportNotice = tr("Scan sent to %1.").arg(m_handoff->app.name); break;
-    case LaunchError::Unavailable: m_exportNotice = tr("The target application is no longer available."); break;
-    case LaunchError::Portal: m_exportNotice = tr("Flatpak could not share the scan with the target application."); break;
-    case LaunchError::Launch: m_exportNotice = tr("The target application could not be opened."); break;
+    case LaunchError::None: m_actionNotice = tr("Scan sent to %1.").arg(m_handoff->app.name); break;
+    case LaunchError::Unavailable: m_actionNotice = tr("The target application is no longer available."); break;
+    case LaunchError::Portal: m_actionNotice = tr("Flatpak could not share the scan with the target application."); break;
+    case LaunchError::Launch: m_actionNotice = tr("The target application could not be opened."); break;
     }
     m_handoff.reset();
     refreshExternalTarget();

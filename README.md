@@ -22,6 +22,9 @@ JPEG with native sample depth where supported and a warning before conversion.
 [Open in](docs/EXTERNAL-APPLICATIONS.md) hands the result to one configured
 application, including Flatpak targets. The app remembers the last
 user-selected scan source accepted by each scanner.
+[Scan profiles](docs/SCAN-PROFILES.md) restore saved scanner and export
+settings on request. The result view can attach a matching scanner ICC
+profile without changing the samples.
 
 ## Planned capabilities
 

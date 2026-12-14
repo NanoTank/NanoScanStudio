@@ -25,9 +25,9 @@ level. All formats preserve the dimensions. A known resolution is written
 when both axes fit the format. The dialog reports when available resolution
 values must be omitted. An ICC attachment on the validated page can be
 copied byte for byte to any of the three formats or omitted. The current
-SANE capture path supplies no profile attachment. The job validation API
-accepts a matching RGB or grayscale ICC attachment of up to 8 MiB from a
-source that provides one.
+SANE capture path supplies no profile attachment. A matching RGB or
+grayscale scanner input profile of up to 8 MiB can be
+[assigned to the result](SCAN-PROFILES.md#scanner-icc-profile).
 
 The reusable `ImageExport::start` API retains the validated page lease and
 runs the encoder off the GUI thread. It reads through the existing

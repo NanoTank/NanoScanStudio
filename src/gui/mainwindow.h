@@ -4,6 +4,7 @@
 #include "scannersession.h"
 #include "imageexport.h"
 #include "externalapps.h"
+#include "scanprofile.h"
 
 #include <QMainWindow>
 #include <QPointer>
@@ -47,6 +48,7 @@ private:
     QWidget *createDeviceBar();
     QWidget *createSettingsPanel();
     QWidget *createScanBar();
+    QWidget *createProfileRow(QWidget *parent);
     void rebuildPicker();
     void updateScannerUi();
     void updateAreaContext();
@@ -62,6 +64,12 @@ private:
     void startExport(const ImageExport::Options &options, const ImageExport::Destination &destination);
     void finishExport();
     void finishHandoff();
+    enum class ProfileAction { Create, Update, Rename, Duplicate, Remove };
+    void manageProfile(ProfileAction action);
+    void rebuildProfiles(const QString &selected = {});
+    void applyProfile(int index);
+    void finishProfile(const QStringList &unmatched);
+    void manageScannerProfile();
     void setResultSaved(bool saved);
     void confirm(const QString &title, const QString &question, const QString &action,
                  std::function<void(bool)> done);
@@ -70,6 +78,8 @@ private:
     QSplitter *m_workspace = nullptr;
     QToolButton *m_advanced = nullptr;
     QComboBox *m_picker = nullptr;
+    QComboBox *m_profilePicker = nullptr;
+    QToolButton *m_profileMenu = nullptr;
     QLabel *m_connection = nullptr;
     QLabel *m_scanStatus = nullptr;
     QProgressBar *m_progress = nullptr;
@@ -94,6 +104,8 @@ private:
     QPointer<QMessageBox> m_confirmation;
     QPointer<SaveDialog> m_saveDialog;
     QPointer<ApplicationSettings> m_applicationSettings;
+    QList<ScanProfile> m_profiles;
+    std::optional<ScanProfile> m_pendingProfile;
     ExternalApps::Target m_externalTarget;
     std::optional<ExternalApps::Application> m_externalApp;
     struct Handoff
@@ -106,7 +118,7 @@ private:
     QFutureWatcher<ImageExport::Error> *m_export = nullptr;
     std::shared_ptr<ImageExport::Status> m_exportStatus;
     QTimer *m_exportProgress = nullptr;
-    QString m_exportNotice;
+    QString m_actionNotice;
     Capture::PageRef m_candidate;
     bool m_resultSaved = false;
     bool m_closeAfterExport = false;

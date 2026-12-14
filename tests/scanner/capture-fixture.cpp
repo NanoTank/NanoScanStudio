@@ -61,7 +61,7 @@ bool virtualAcquisition()
 {
     return scenario().empty() || scenario() == "direct-only" || scenario() == "unreachable"
         || scenario() == "virtual-paced" || scenario().starts_with("virtual-area-")
-        || scenario().starts_with("source-");
+        || scenario().starts_with("source-") || scenario() == "profile-depth-eight";
 }
 
 void mark(const char *event)
@@ -142,6 +142,15 @@ extern "C" SANE_Status sane_get_devices(const SANE_Device ***devices, SANE_Bool 
 extern "C" const SANE_Option_Descriptor *sane_get_option_descriptor(SANE_Handle handle, SANE_Int index)
 {
     const auto *descriptor = next<decltype(&sane_get_option_descriptor)>("sane_get_option_descriptor")(handle, index);
+    if (scenario() == "profile-depth-eight" && descriptor && descriptor->name
+        && std::string_view(descriptor->name) == "depth") {
+        static const SANE_Word choices[]{1, 8};
+        thread_local SANE_Option_Descriptor limited;
+        limited = *descriptor;
+        limited.constraint_type = SANE_CONSTRAINT_WORD_LIST;
+        limited.constraint.word_list = choices;
+        return &limited;
+    }
     if (scenario() == "source-bed-only" && descriptor && descriptor->name
         && std::string_view(descriptor->name) == "source") {
         static const SANE_String_Const choices[]{"Flatbed", nullptr};
@@ -206,16 +215,23 @@ extern "C" SANE_Status sane_open(SANE_String_Const name, SANE_Handle *handle)
     if (scenario() == "unreachable")
         return SANE_STATUS_INVAL;
     const auto result = next<decltype(&sane_open)>("sane_open")(name, handle);
-    if (result == SANE_STATUS_GOOD && scenario() == "source-adf-default") {
+    const bool feederDefault = scenario() == "source-adf-default";
+    const bool limitedDepth = scenario() == "profile-depth-eight";
+    if (result == SANE_STATUS_GOOD && (feederDefault || limitedDepth)) {
         SANE_Word count = 0;
         const auto control = next<decltype(&sane_control_option)>("sane_control_option");
         if (control(*handle, 0, SANE_ACTION_GET_VALUE, &count, nullptr) == SANE_STATUS_GOOD) {
             for (SANE_Int n = 1; n < count; ++n) {
                 const auto *descriptor = sane_get_option_descriptor(*handle, n);
-                if (descriptor && descriptor->name && std::string_view(descriptor->name) == "source") {
-                    char feeder[] = "Automatic Document Feeder";
-                    control(*handle, n, SANE_ACTION_SET_VALUE, feeder, nullptr);
-                    break;
+                if (descriptor && descriptor->name) {
+                    if (feederDefault && std::string_view(descriptor->name) == "source") {
+                        char feeder[] = "Automatic Document Feeder";
+                        control(*handle, n, SANE_ACTION_SET_VALUE, feeder, nullptr);
+                    }
+                    if (limitedDepth && std::string_view(descriptor->name) == "depth") {
+                        SANE_Word depth = 8;
+                        control(*handle, n, SANE_ACTION_SET_VALUE, &depth, nullptr);
+                    }
                 }
             }
         }

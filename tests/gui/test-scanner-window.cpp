@@ -6,6 +6,7 @@
 
 #include <QAction>
 #include <QCheckBox>
+#include <QColorSpace>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFileDialog>
@@ -598,6 +599,121 @@ private slots:
         }
     }
 
+    void scanProfiles()
+    {
+        remember(u"test:0"_s);
+        QTemporaryDir output(m_settings.path() + u"/profile-output-XXXXXX"_s);
+        QVERIFY(output.isValid());
+        const auto depth = [](const MainWindow &window) {
+            const auto *selector = named<QComboBox>(window, "option-depth"_L1);
+            return selector ? selector->currentData().value<QJsonValue>().toInt() : -1;
+        };
+        const auto preview = [](const MainWindow &window) {
+            return qobject_cast<ScanView *>(named<QTabWidget>(window, "scanViews"_L1)->widget(0));
+        };
+        const auto profileName = [](MainWindow &window, QLatin1StringView action, const QString &name) {
+            auto *command = named<QAction>(window, action);
+            QVERIFY(command);
+            QTimer::singleShot(0, &window, [&window, name] {
+                if (auto *dialog = window.findChild<QInputDialog *>()) {
+                    dialog->setTextValue(name);
+                    dialog->accept();
+                }
+            });
+            command->trigger();
+        };
+        const auto resolution = [](const MainWindow &window) {
+            return named<QLineEdit>(window, "option-resolution"_L1)->text().toDouble();
+        };
+        QRectF area;
+        {
+            MainWindow window(nullptr, options());
+            window.show();
+            const auto *scan = button(window, "startScan"_L1);
+            QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled(), WaitMs);
+            QCOMPARE(depth(window), 16);
+            enter(named<QLineEdit>(window, "option-resolution"_L1), u"75"_s);
+            QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled() && resolution(window) == 75.0, WaitMs);
+            auto *previewResolution = named<QDoubleSpinBox>(window, "preview-resolution"_L1);
+            previewResolution->setValue(90);
+            emit previewResolution->editingFinished();
+            named<QDoubleSpinBox>(window, "safetyMargin"_L1)->setValue(2.5);
+            named<QDoubleSpinBox>(*preview(window), "areaWidth"_L1)->setValue(12);
+            named<QDoubleSpinBox>(*preview(window), "areaHeight"_L1)->setValue(13);
+            area = preview(window)->selection();
+            QVERIFY(area.isValid());
+            ImageExport::Options exportOptions;
+            exportOptions.format = ImageExport::Format::Tiff;
+            exportOptions.tiffCompressed = false;
+            setSavePreferences({output.path(), exportOptions});
+
+            auto *picker = named<QComboBox>(window, "scanProfilePicker"_L1);
+            QVERIFY(picker && !picker->isEnabled());
+            profileName(window, "createScanProfile"_L1, u"Reference"_s);
+            QCOMPARE(picker->currentText(), u"Reference"_s);
+            profileName(window, "duplicateScanProfile"_L1, u"Duplicate"_s);
+            QCOMPARE(picker->currentText(), u"Duplicate"_s);
+            profileName(window, "renameScanProfile"_L1, u"Adjusted"_s);
+            QCOMPARE(picker->count(), 3);
+            named<QDoubleSpinBox>(window, "safetyMargin"_L1)->setValue(3.25);
+            named<QAction>(window, "updateScanProfile"_L1)->trigger();
+            QCOMPARE(picker->currentText(), u"Adjusted"_s);
+
+            enter(named<QLineEdit>(window, "option-resolution"_L1), u"50"_s);
+            QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled() && resolution(window) == 50.0, WaitMs);
+            auto *depthChoice = named<QComboBox>(window, "option-depth"_L1);
+            int eightBit = -1;
+            for (int i = 0; i < depthChoice->count(); ++i)
+                if (depthChoice->itemData(i).value<QJsonValue>().toInt() == 8)
+                    eightBit = i;
+            QVERIFY(eightBit >= 0);
+            activate(depthChoice, eightBit);
+            QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled() && depth(window) == 8, WaitMs);
+            preview(window)->restoreProfileArea({});
+            setSavePreferences({output.path(), {}});
+            activate(picker, picker->findText(u"Reference"_s));
+            QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled() && depth(window) == 16 && resolution(window) == 75.0, WaitMs);
+            QCOMPARE(preview(window)->selection(), area);
+            QCOMPARE(named<QDoubleSpinBox>(window, "preview-resolution"_L1)->value(), 90);
+            QCOMPARE(named<QDoubleSpinBox>(window, "safetyMargin"_L1)->value(), 2.5);
+            QCOMPARE(savePreferences().options.format, ImageExport::Format::Tiff);
+            QVERIFY(!savePreferences().options.tiffCompressed);
+            QVERIFY(savePreferences().folder == output.path());
+            activate(picker, picker->findText(u"Adjusted"_s));
+            QTRY_COMPARE_WITH_TIMEOUT(named<QDoubleSpinBox>(window, "safetyMargin"_L1)->value(), 3.25, WaitMs);
+            named<QAction>(window, "deleteScanProfile"_L1)->trigger();
+            QTRY_VERIFY(confirmation(window));
+            decide(confirmation(window), true);
+            QCOMPARE(picker->count(), 2);
+            QSettings().sync();
+            window.close();
+            QTRY_VERIFY_WITH_TIMEOUT(!window.isVisible(), WaitMs);
+        }
+
+        const Env preload("LD_PRELOAD", CAPTURE_FIXTURE);
+        const Env limited("NANOSCAN_CAPTURE_FIXTURE", "profile-depth-eight");
+        MainWindow restarted(nullptr, options());
+        restarted.show();
+        auto *picker = named<QComboBox>(restarted, "scanProfilePicker"_L1);
+        QTRY_VERIFY_WITH_TIMEOUT(picker->isEnabled() && button(restarted, "startScan"_L1)->isEnabled(), WaitMs);
+        QCOMPARE(picker->count(), 2);
+        QCOMPARE(picker->itemText(1), u"Reference"_s);
+        QCOMPARE(picker->currentIndex(), 0);
+        QCOMPARE(depth(restarted), 8);
+        activate(picker, 1);
+        QTRY_VERIFY_WITH_TIMEOUT(named<QMessageBox>(restarted, "scanProfileDifferences"_L1), WaitMs);
+        auto *warning = named<QMessageBox>(restarted, "scanProfileDifferences"_L1);
+        QVERIFY(warning->text().contains(u"Depth"_s, Qt::CaseInsensitive));
+        QCOMPARE(depth(restarted), 8);
+        QCOMPARE(resolution(restarted), 75.0);
+        QCOMPARE(preview(restarted)->selection(), area);
+        QVERIFY(!button(restarted, "startScan"_L1)->isEnabled());
+        warning->accept();
+        QTRY_VERIFY_WITH_TIMEOUT(button(restarted, "startScan"_L1)->isEnabled(), WaitMs);
+        restarted.close();
+        QTRY_VERIFY_WITH_TIMEOUT(!restarted.isVisible(), WaitMs);
+    }
+
     void externalHandoff()
     {
         if (!qEnvironmentVariableIsSet("DBUS_SESSION_BUS_ADDRESS"))
@@ -706,12 +822,55 @@ private slots:
         QCOMPARE(result->page(), page);
         QCOMPARE(tabs->tabText(1), u"Scan result"_s);
 
+        auto profile = QColorSpace(QColorSpace::SRgb).iccProfile();
+        QVERIFY(profile.size() >= 132);
+        QVERIFY(!page->withScannerProfile(profile));
+        profile.replace(12, 4, "scnr"); // Reusable RGB matrix and TRCs in a synthetic input profile.
+        QFile profileFile(exchange.filePath(u"reference.icc"_s));
+        QVERIFY(profileFile.open(QIODevice::WriteOnly));
+        QCOMPARE(profileFile.write(profile), profile.size());
+        profileFile.close();
+        auto *profileAction = named<QAction>(window, "scannerIccProfile"_L1);
+        QVERIFY(profileAction && profileAction->isEnabled());
+        QTimer::singleShot(0, &window, [&] {
+            if (auto *box = confirmation(window)) {
+                QTimer::singleShot(0, &window, [&] {
+                    if (auto *files = window.findChild<QFileDialog *>()) {
+                        files->selectFile(profileFile.fileName());
+                        QMetaObject::invokeMethod(files, "accept");
+                    }
+                });
+                for (auto *choice : box->buttons())
+                    if (box->buttonRole(choice) == QMessageBox::AcceptRole)
+                        choice->click();
+            }
+        });
+        profileAction->trigger();
+        const auto assigned = result->page();
+        QVERIFY(assigned != page);
+        QCOMPARE(assigned->iccProfile(), profile);
+        QCOMPARE(assigned->target(), page->target());
+        QVERIFY(assigned->withScannerProfile({})->iccProfile().isEmpty());
+        QVERIFY(page->iccProfile().isEmpty());
+        const auto compareProfile = [&](const QString &path) {
+            const std::unique_ptr<TIFF, decltype(&TIFFClose)> reader(
+                TIFFOpen(QFile::encodeName(path).constData(), "r"), TIFFClose);
+            QVERIFY(reader);
+            char *bytes = nullptr;
+            uint32_t size = 0;
+            QVERIFY(TIFFGetField(reader.get(), TIFFTAG_ICCPROFILE, &size, &bytes));
+            QCOMPARE(QByteArrayView(bytes, size), QByteArrayView(profile));
+        };
+
         button(window, "saveResult"_L1)->click();
         auto *saveDialog = named<QDialog>(window, "saveScanDialog"_L1);
         QVERIFY(saveDialog && saveDialog->isVisible());
         named<QLineEdit>(*saveDialog, "exportFolder"_L1)->setText(exchange.path());
+        named<QLineEdit>(*saveDialog, "exportName"_L1)->setText(u"saved-icc"_s);
+        named<QComboBox>(*saveDialog, "exportFormat"_L1)->setCurrentText(u"TIFF"_s);
         saveDialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Save)->click();
         QTRY_COMPARE_WITH_TIMEOUT(tabs->tabText(1), u"Scan result (saved)"_s, WaitMs);
+        compareProfile(exchange.filePath(u"saved-icc.tiff"_s));
 
         settings->click();
         dialog = named<QDialog>(window, "applicationSettingsDialog"_L1);
@@ -734,7 +893,8 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!receivedPath().isEmpty(), WaitMs);
         QTRY_VERIFY_WITH_TIMEOUT(open->isEnabled(), WaitMs);
         QVERIFY(first != receivedPath() && QFile::exists(first));
-        QCOMPARE(result->page(), page);
+        compareProfile(receivedPath());
+        QCOMPARE(result->page(), assigned);
         QCOMPARE(tabs->tabText(1), u"Scan result (saved)"_s);
 
         settings->click();
@@ -765,7 +925,7 @@ private slots:
         open->click();
         QTRY_COMPARE_WITH_TIMEOUT(status->text(), u"The target application could not be opened."_s, WaitMs);
         QCOMPARE(handoffRoot.entryList({u"handoff-*"_s}, QDir::Dirs).size(), count);
-        QCOMPARE(result->page(), page);
+        QCOMPARE(result->page(), assigned);
         QCOMPARE(tabs->tabText(1), u"Scan result (saved)"_s);
 
         window.close();

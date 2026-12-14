@@ -14,6 +14,15 @@ class QSpinBox;
 
 namespace NanoScanStudio {
 
+struct SavePreferences
+{
+    QString folder;
+    ImageExport::Options options;
+};
+
+SavePreferences savePreferences();
+void setSavePreferences(const SavePreferences &preferences);
+
 class SaveDialog final : public QDialog
 {
     Q_OBJECT

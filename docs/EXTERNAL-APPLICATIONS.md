@@ -65,7 +65,11 @@ Installed Flatpak GIMP 3.2.6 read the TIFF through the real document portal
 and reported the expected dimensions and 16-bit precision. The check used
 a temporary GIMP profile, a synthetic scan and headless GIMP. The native
 SANE capture path supplies no ICC profile. The handoff leaves the shared
-TIFF encoder's verified ICC embedding enabled.
+TIFF encoder's verified ICC embedding enabled. Phase 4.3 verified the
+embedded bytes after [manual scanner ICC assignment](SCAN-PROFILES.md#scanner-icc-profile).
+
+The project owner personally accepted phase 4.2. The [phase 4 report](PHASE-4-ACCEPTANCE.md)
+records the milestone checks.
 
 ```bash
 (cd build/tests/gui && QT_QPA_PLATFORM=offscreen NANOSCAN_TEST_FLATPAK_GIMP=1 ./test-scanner-window flatpakGimpHandoff)

@@ -47,6 +47,41 @@ QLatin1String extension(Format format)
 
 } // namespace
 
+SavePreferences savePreferences()
+{
+    QSettings settings;
+    settings.beginGroup(u"ImageExport"_s);
+    SavePreferences result;
+    const auto documents = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    const auto folder = settings.value(u"folder"_s, documents).toString();
+    result.folder = QFileInfo(folder).isDir() ? folder : QDir::homePath();
+    auto &options = result.options;
+    const int format = settings.value(u"format"_s, int(Format::Png)).toInt();
+    if (format >= int(Format::Png) && format <= int(Format::Jpeg))
+        options.format = static_cast<Format>(format);
+    if (settings.value(u"depth"_s).toInt() == int(Depth::EightBit))
+        options.depth = Depth::EightBit;
+    options.pngCompression = qBound(0, settings.value(u"pngCompression"_s, options.pngCompression).toInt(), 9);
+    options.tiffCompressed = settings.value(u"tiffCompressed"_s, options.tiffCompressed).toBool();
+    options.jpegQuality = qBound(1, settings.value(u"jpegQuality"_s, options.jpegQuality).toInt(), 100);
+    options.keepProfile = settings.value(u"keepProfile"_s, options.keepProfile).toBool();
+    return result;
+}
+
+void setSavePreferences(const SavePreferences &preferences)
+{
+    const auto &options = preferences.options;
+    QSettings settings;
+    settings.beginGroup(u"ImageExport"_s);
+    settings.setValue(u"folder"_s, preferences.folder);
+    settings.setValue(u"format"_s, int(options.format));
+    settings.setValue(u"depth"_s, int(options.depth));
+    settings.setValue(u"pngCompression"_s, options.pngCompression);
+    settings.setValue(u"tiffCompressed"_s, options.tiffCompressed);
+    settings.setValue(u"jpegQuality"_s, options.jpegQuality);
+    settings.setValue(u"keepProfile"_s, options.keepProfile);
+}
+
 SaveDialog::SaveDialog(Capture::PageRef page, QWidget *parent)
     : QDialog(parent), m_page(std::move(page))
 {
@@ -57,11 +92,9 @@ SaveDialog::SaveDialog(Capture::PageRef page, QWidget *parent)
     auto *folderLayout = new QHBoxLayout(folderRow);
     folderLayout->setContentsMargins(0, 0, 0, 0);
 
-    QSettings settings;
-    settings.beginGroup(u"ImageExport"_s);
-    const auto documents = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
-    const auto lastFolder = settings.value(u"folder"_s, documents).toString();
-    m_folder = new QLineEdit(QFileInfo(lastFolder).isDir() ? lastFolder : QDir::homePath(), folderRow);
+    const auto preferences = savePreferences();
+    const auto &defaults = preferences.options;
+    m_folder = new QLineEdit(preferences.folder, folderRow);
     m_folder->setObjectName(u"exportFolder"_s);
     auto *browse = new QPushButton(tr("Browse…"), folderRow);
     folderLayout->addWidget(m_folder, 1);
@@ -82,38 +115,37 @@ SaveDialog::SaveDialog(Capture::PageRef page, QWidget *parent)
     m_format->addItem(u"PNG"_s, int(Format::Png));
     m_format->addItem(u"TIFF"_s, int(Format::Tiff));
     m_format->addItem(u"JPEG"_s, int(Format::Jpeg));
-    m_format->setCurrentIndex(qMax(0, m_format->findData(settings.value(u"format"_s, int(Format::Png)).toInt())));
+    m_format->setCurrentIndex(m_format->findData(int(defaults.format)));
     m_name->setText(m_name->text() + extension(static_cast<Format>(m_format->currentData().toInt())));
     form->addRow(tr("Format"), m_format);
 
     m_pngCompression = new QSpinBox(this);
     m_pngCompression->setObjectName(u"pngCompression"_s);
     m_pngCompression->setRange(0, 9);
-    m_pngCompression->setValue(settings.value(u"pngCompression"_s, 6).toInt());
+    m_pngCompression->setValue(defaults.pngCompression);
     form->addRow(tr("PNG compression"), m_pngCompression);
 
     m_tiffCompression = new QComboBox(this);
     m_tiffCompression->setObjectName(u"tiffCompression"_s);
     m_tiffCompression->addItem(tr("Uncompressed"), false);
     m_tiffCompression->addItem(tr("Lossless (Deflate)"), true);
-    m_tiffCompression->setCurrentIndex(settings.value(u"tiffCompressed"_s, true).toBool() ? 1 : 0);
+    m_tiffCompression->setCurrentIndex(defaults.tiffCompressed ? 1 : 0);
     form->addRow(tr("TIFF compression"), m_tiffCompression);
 
     m_jpegQuality = new QSpinBox(this);
     m_jpegQuality->setObjectName(u"jpegQuality"_s);
     m_jpegQuality->setRange(1, 100);
-    m_jpegQuality->setValue(settings.value(u"jpegQuality"_s, 95).toInt());
+    m_jpegQuality->setValue(defaults.jpegQuality);
     form->addRow(tr("JPEG quality"), m_jpegQuality);
 
     m_depth = new QComboBox(this);
     m_depth->setObjectName(u"exportDepth"_s);
-    if (settings.value(u"depth"_s).toInt() == int(Depth::EightBit))
-        m_preferredDepth = Depth::EightBit;
+    m_preferredDepth = defaults.depth;
     form->addRow(tr("Output bit depth"), m_depth);
 
     m_keepProfile = new QCheckBox(tr("Keep the embedded ICC profile"), this);
     m_keepProfile->setObjectName(u"keepProfile"_s);
-    m_keepProfile->setChecked(!m_page->iccProfile().isEmpty() && settings.value(u"keepProfile"_s, true).toBool());
+    m_keepProfile->setChecked(!m_page->iccProfile().isEmpty() && defaults.keepProfile);
     m_keepProfile->setVisible(!m_page->iccProfile().isEmpty());
     form->addRow(m_keepProfile);
 
@@ -214,7 +246,7 @@ void SaveDialog::accept()
         QMessageBox::warning(this, tr("Invalid destination"), tr("Choose an existing folder and enter a valid file name."));
         return;
     }
-    const auto selected = options();
+    auto selected = options();
     if (ImageExport::plan(*m_page, selected).error != ImageExport::Error::None)
         return;
     const auto destination = ImageExport::inspectDestination(QDir(folder).absoluteFilePath(fileName()));
@@ -232,16 +264,10 @@ void SaveDialog::accept()
             return;
     }
     m_destination = *destination;
-    QSettings settings;
-    settings.beginGroup(u"ImageExport"_s);
-    settings.setValue(u"folder"_s, folder);
-    settings.setValue(u"format"_s, int(selected.format));
-    settings.setValue(u"depth"_s, int(m_preferredDepth));
-    settings.setValue(u"pngCompression"_s, selected.pngCompression);
-    settings.setValue(u"tiffCompressed"_s, selected.tiffCompressed);
-    settings.setValue(u"jpegQuality"_s, selected.jpegQuality);
-    if (!m_page->iccProfile().isEmpty())
-        settings.setValue(u"keepProfile"_s, selected.keepProfile);
+    selected.depth = m_preferredDepth;
+    if (m_page->iccProfile().isEmpty())
+        selected.keepProfile = savePreferences().options.keepProfile;
+    setSavePreferences({folder, selected});
     QDialog::accept();
 }
 

@@ -13,9 +13,11 @@ add_library(nanoscan_main_window STATIC
     imagehistogram.cpp imagehistogram.h
     imagetile.cpp imagetile.h
     mainwindow.cpp mainwindow.h
+    mainwindowprofiles.cpp
     savedialog.cpp savedialog.h
     scannerdialog.cpp scannerdialog.h
     scanneroptions.cpp scanneroptions.h
+    scanprofile.cpp scanprofile.h
     scannersession.cpp scannersession.h
     scanview.cpp scanview.h
     toolbaricons.cpp toolbaricons.h
