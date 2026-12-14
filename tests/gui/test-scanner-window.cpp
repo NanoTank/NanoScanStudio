@@ -714,6 +714,162 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!restarted.isVisible(), WaitMs);
     }
 
+    void defaultScanProfile()
+    {
+        QTemporaryDir output(m_settings.path() + u"/default-profile-output-XXXXXX"_s);
+        QVERIFY(output.isValid());
+        const auto option = [](const QString &name, const QString &type, const QString &unit, const QJsonValue &value) {
+            return QJsonObject{{u"name"_s, name}, {u"type"_s, type}, {u"unit"_s, unit}, {u"value"_s, value}};
+        };
+        ScanProfile standard;
+        standard.id = u"default-reference"_s;
+        standard.name = u"Reference"_s;
+        standard.scannerOptions = {option(u"source"_s, u"string"_s, u"none"_s, u"Flatbed"_s),
+                                   option(u"mode"_s, u"string"_s, u"none"_s, u"Gray"_s),
+                                   option(u"depth"_s, u"int"_s, u"none"_s, 16),
+                                   option(u"resolution"_s, u"int"_s, u"dpi"_s, 75)};
+        standard.previewResolutions.insert(u"resolution"_s, 90);
+        standard.selection = QRectF(2, 3, 12, 13);
+        standard.marginEnabled = false;
+        standard.margin = 2.5;
+        standard.output.folder = output.path();
+        standard.output.options.format = ImageExport::Format::Tiff;
+        standard.output.options.tiffCompressed = false;
+        ScanProfile manual;
+        manual.id = u"other-reference"_s;
+        manual.name = u"Manual"_s;
+        manual.scannerOptions = {option(u"resolution"_s, u"int"_s, u"dpi"_s, 100)};
+        manual.output.folder = output.path();
+        ScanProfiles::save({standard, manual});
+        const auto adf = u"Automatic Document Feeder"_s;
+        QSettings().setValue(u"Scanners/registry"_s, QVariantMap{
+            {u"devices"_s, QVariantList{
+                QVariantMap{{u"id"_s, u"test:0"_s}, {u"name"_s, u"First scanner"_s}, {u"source"_s, adf}},
+                QVariantMap{{u"id"_s, u"test:1"_s}, {u"name"_s, u"Second scanner"_s}, {u"defaultProfile"_s, manual.id}}}},
+            {u"selected"_s, u"test:0"_s},
+        });
+        const auto stored = [](int index) {
+            return QSettings().value(u"Scanners/registry"_s).toMap().value(u"devices"_s)
+                .toList().at(index).toMap().value(u"defaultProfile"_s).toString();
+        };
+        const auto resolution = [](const MainWindow &window) {
+            const auto *field = named<QLineEdit>(window, "option-resolution"_L1);
+            return field ? field->text().toDouble() : -1;
+        };
+        const auto preview = [](const MainWindow &window) {
+            return qobject_cast<ScanView *>(named<QTabWidget>(window, "scanViews"_L1)->widget(0));
+        };
+        const auto doAction = [](MainWindow &window, QLatin1StringView name) {
+            auto *action = named<QAction>(window, name);
+            QVERIFY(action);
+            QMetaObject::invokeMethod(action->parent(), "aboutToShow");
+            QVERIFY(action->isEnabled());
+            action->trigger();
+        };
+        {
+            MainWindow window(nullptr, options());
+            window.show();
+            const auto *scan = button(window, "startScan"_L1);
+            auto *profiles = named<QComboBox>(window, "scanProfilePicker"_L1);
+            auto *scanners = named<QComboBox>(window, "scannerPicker"_L1);
+            QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled(), WaitMs);
+            QCOMPARE(profiles->currentIndex(), 0);
+            QVERIFY(profiles->itemIcon(1).isNull() && profiles->itemIcon(2).isNull());
+
+            activate(profiles, 1);
+            QTRY_VERIFY_WITH_TIMEOUT((scan->isEnabled() && resolution(window) == 75.0) || confirmation(window), WaitMs);
+            auto *unexpected = confirmation(window);
+            QVERIFY2(!unexpected, unexpected ? qPrintable(unexpected->text()) : "");
+            doAction(window, "setDefaultScanProfile"_L1);
+            QCOMPARE(stored(0), standard.id);
+            QVERIFY(!profiles->itemIcon(1).pixmap(16).isNull());
+            QCOMPARE(profiles->itemData(1, Qt::AccessibleDescriptionRole).toString(), u"Default profile for this scanner"_s);
+
+            activate(profiles, 2);
+            QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled() && resolution(window) == 100.0, WaitMs);
+            QCOMPARE(stored(0), standard.id);
+            QVERIFY(!profiles->itemIcon(1).isNull() && profiles->itemIcon(2).isNull());
+            doAction(window, "setDefaultScanProfile"_L1);
+            QCOMPARE(stored(0), manual.id);
+            QVERIFY(profiles->itemIcon(1).isNull() && !profiles->itemIcon(2).isNull());
+            activate(profiles, 1);
+            QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled() && resolution(window) == 75.0, WaitMs);
+            doAction(window, "setDefaultScanProfile"_L1);
+            QCOMPARE(stored(0), standard.id);
+            QCOMPARE(stored(1), manual.id);
+
+            activate(scanners, scanners->findData(u"test:1"_s));
+            QTRY_VERIFY_WITH_TIMEOUT(scanners->isEnabled(), WaitMs);
+            QCOMPARE(profiles->currentData().toString(), standard.id);
+            QVERIFY(profiles->itemIcon(1).isNull() && !profiles->itemIcon(2).isNull());
+            activate(scanners, scanners->findData(u"test:0"_s));
+            QTRY_VERIFY_WITH_TIMEOUT(scanners->isEnabled(), WaitMs);
+            QVERIFY(!profiles->itemIcon(1).isNull() && profiles->itemIcon(2).isNull());
+            window.close();
+            QTRY_VERIFY_WITH_TIMEOUT(!window.isVisible(), WaitMs);
+            QSettings().sync();
+        }
+
+        {
+            MainWindow restarted(nullptr, options());
+            restarted.show();
+            QTRY_VERIFY_WITH_TIMEOUT(button(restarted, "startScan"_L1)->isEnabled() && resolution(restarted) == 75.0, WaitMs);
+            const auto *profiles = named<QComboBox>(restarted, "scanProfilePicker"_L1);
+            QCOMPARE(profiles->currentData().toString(), standard.id);
+            QCOMPARE(named<QComboBox>(restarted, "option-source"_L1)->currentData().value<QJsonValue>().toString(), u"Flatbed"_s);
+            QCOMPARE(named<QComboBox>(restarted, "option-mode"_L1)->currentData().value<QJsonValue>().toString(), u"Gray"_s);
+            QCOMPARE(named<QDoubleSpinBox>(restarted, "preview-resolution"_L1)->value(), 90);
+            QCOMPARE(preview(restarted)->selection(), standard.selection);
+            QCOMPARE(named<QDoubleSpinBox>(restarted, "safetyMargin"_L1)->value(), 2.5);
+            QVERIFY(!named<QCheckBox>(restarted, "marginEnabled"_L1)->isChecked());
+            QCOMPARE(savePreferences().options.format, ImageExport::Format::Tiff);
+            QVERIFY(!savePreferences().options.tiffCompressed);
+            QVERIFY(savePreferences().folder == output.path());
+            QVERIFY(!resultView(restarted)->page() && !preview(restarted)->page());
+            restarted.close();
+            QTRY_VERIFY_WITH_TIMEOUT(!restarted.isVisible(), WaitMs);
+        }
+
+        {
+            const Env preload("LD_PRELOAD", CAPTURE_FIXTURE);
+            const Env limited("NANOSCAN_CAPTURE_FIXTURE", "profile-depth-eight");
+            MainWindow restarted(nullptr, options());
+            restarted.show();
+            QTRY_VERIFY_WITH_TIMEOUT(named<QMessageBox>(restarted, "scanProfileDifferences"_L1), WaitMs);
+            auto *warning = named<QMessageBox>(restarted, "scanProfileDifferences"_L1);
+            QVERIFY(warning->text().contains(u"depth"_s, Qt::CaseInsensitive));
+            QCOMPARE(named<QComboBox>(restarted, "option-depth"_L1)->currentData().value<QJsonValue>().toInt(), 8);
+            QTRY_COMPARE_WITH_TIMEOUT(resolution(restarted), 75.0, WaitMs);
+            QCOMPARE(stored(0), standard.id);
+            QVERIFY(!resultView(restarted)->page());
+            warning->accept();
+            auto *profiles = named<QComboBox>(restarted, "scanProfilePicker"_L1);
+            activate(profiles, 2);
+            QTRY_VERIFY_WITH_TIMEOUT(button(restarted, "startScan"_L1)->isEnabled() && resolution(restarted) == 100.0, WaitMs);
+            doAction(restarted, "clearDefaultScanProfile"_L1);
+            QVERIFY(stored(0).isEmpty() && profiles->itemIcon(1).isNull());
+            QCOMPARE(stored(1), manual.id);
+
+            doAction(restarted, "deleteScanProfile"_L1);
+            QTRY_VERIFY(confirmation(restarted));
+            decide(confirmation(restarted), true);
+            QVERIFY(stored(1).isEmpty());
+            QCOMPARE(profiles->count(), 2);
+            restarted.close();
+            QTRY_VERIFY_WITH_TIMEOUT(!restarted.isVisible(), WaitMs);
+        }
+
+        MainWindow withoutDefault(nullptr, options());
+        withoutDefault.show();
+        QTRY_VERIFY_WITH_TIMEOUT(button(withoutDefault, "startScan"_L1)->isEnabled(), WaitMs);
+        QCOMPARE(named<QComboBox>(withoutDefault, "scanProfilePicker"_L1)->currentIndex(), 0);
+        QCOMPARE(named<QComboBox>(withoutDefault, "option-source"_L1)->currentData().value<QJsonValue>().toString(), adf);
+        QTRY_COMPARE_WITH_TIMEOUT(resolution(withoutDefault), 50.0, WaitMs);
+        QVERIFY(!resultView(withoutDefault)->page() && !preview(withoutDefault)->page());
+        withoutDefault.close();
+        QTRY_VERIFY_WITH_TIMEOUT(!withoutDefault.isVisible(), WaitMs);
+    }
+
     void externalHandoff()
     {
         if (!qEnvironmentVariableIsSet("DBUS_SESSION_BUS_ADDRESS"))

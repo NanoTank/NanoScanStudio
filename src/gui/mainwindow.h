@@ -67,7 +67,10 @@ private:
     enum class ProfileAction { Create, Update, Rename, Duplicate, Remove };
     void manageProfile(ProfileAction action);
     void rebuildProfiles(const QString &selected = {});
+    void updateDefaultProfileIcon();
+    void applyStartupProfile();
     void applyProfile(int index);
+    void startProfile(const ScanProfile &profile);
     void finishProfile(const QStringList &unmatched);
     void manageScannerProfile();
     void setResultSaved(bool saved);
@@ -106,6 +109,7 @@ private:
     QPointer<ApplicationSettings> m_applicationSettings;
     QList<ScanProfile> m_profiles;
     std::optional<ScanProfile> m_pendingProfile;
+    QString m_startupProfileScanner;
     ExternalApps::Target m_externalTarget;
     std::optional<ExternalApps::Application> m_externalApp;
     struct Handoff

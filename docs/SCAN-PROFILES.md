@@ -28,6 +28,22 @@ scanning can resume. Compatible settings remain applied. Profile application
 and temporary scan changes leave the last explicitly chosen device source
 preference intact.
 
+## Default profile for a scanner
+
+Select a saved profile and choose **Set as default for this scanner** in
+the profile menu. A star marks the default for the selected scanner.
+Setting another profile replaces the assignment for that scanner.
+**Clear default for this scanner** removes the assignment regardless of
+which profile is selected. Deleting a profile clears every scanner
+assignment that refers to it.
+
+After the remembered scanner connects at startup, the app applies its
+default through the same compatibility and read-back checks as a manual
+selection. This restores the saved scanner, area, preview and export
+settings. Start a scan with the regular Scan button when ready. Changes
+made by applying profiles manually and the last manually chosen scan
+source are independent of the default assignment.
+
 ## Scanner ICC profile
 
 Use **ICC profile…** in the result toolbar to attach or remove an input

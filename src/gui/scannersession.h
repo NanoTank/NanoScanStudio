@@ -15,6 +15,7 @@ struct ScannerDevice
     QString id;
     QString name;
     QString source;
+    QString defaultProfile;
     bool operator==(const ScannerDevice &) const = default;
 };
 
@@ -31,6 +32,7 @@ public:
     const QString &selected() const { return m_selected; }
     const QJsonObject &snapshot() const { return m_snapshot; }
     QString sessionId() const { return m_controller.sessionId(); }
+    QString defaultProfile() const;
     QString connectionText() const;
     QString status() const;
     bool available() const;
@@ -53,6 +55,8 @@ public:
     void rename(const QString &id, const QString &name);
     void remove(const QString &id);
     void reconnect();
+    void setDefaultProfile(const QString &profileId);
+    void removeDefaultProfile(const QString &profileId);
     void changeOption(const Device::OptionReference &reference, Device::Action action,
                       const QJsonValue &value = QJsonValue::Undefined);
     void applyProfileOptions(QList<QJsonObject> options);

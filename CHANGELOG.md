@@ -51,6 +51,8 @@
   settings, with a warning when the connected scanner cannot match them.
 - Added assignment and removal of an RGB or grayscale scanner ICC profile
   on the result. PNG, TIFF, JPEG and external TIFF handoff can carry it.
+- Added one optional default scan profile per scanner, applied after the
+  scanner connects at application startup.
 
 Phase 0.1 delivers documentation and repository configuration. Application
 development follows the [roadmap](docs/ROADMAP.md).

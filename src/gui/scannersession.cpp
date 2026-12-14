@@ -62,7 +62,7 @@ void ScannerSession::loadDevices()
         const auto id = fields.value(u"id"_s).toString();
         const auto name = fields.value(u"name"_s).toString().trimmed();
         if (Device::validDeviceId(id) && !name.isEmpty() && findScanner(m_known, id) == m_known.end())
-            m_known.append({id, name, fields.value(u"source"_s).toString()});
+            m_known.append({id, name, fields.value(u"source"_s).toString(), fields.value(u"defaultProfile"_s).toString()});
     }
     const auto id = registry.value(u"selected"_s).toString();
     if (findScanner(m_known, id) != m_known.end())
@@ -72,9 +72,41 @@ void ScannerSession::loadDevices()
 void ScannerSession::saveDevices() const
 {
     QVariantList devices;
-    for (const auto &device : m_known)
-        devices.append(QVariantMap{{u"id"_s, device.id}, {u"name"_s, device.name}, {u"source"_s, device.source}});
+    for (const auto &device : m_known) {
+        QVariantMap fields{{u"id"_s, device.id}, {u"name"_s, device.name}, {u"source"_s, device.source}};
+        if (!device.defaultProfile.isEmpty())
+            fields.insert(u"defaultProfile"_s, device.defaultProfile);
+        devices.append(fields);
+    }
     QSettings().setValue(RegistryKey, QVariantMap{{u"devices"_s, devices}, {u"selected"_s, m_selected}});
+}
+
+QString ScannerSession::defaultProfile() const
+{
+    const auto found = findScanner(m_known, m_selected);
+    return found == m_known.end() ? QString{} : found->defaultProfile;
+}
+
+void ScannerSession::setDefaultProfile(const QString &profileId)
+{
+    const auto found = std::ranges::find(m_known, m_selected, &ScannerDevice::id);
+    if (found != m_known.end() && found->defaultProfile != profileId) {
+        found->defaultProfile = profileId;
+        saveDevices();
+    }
+}
+
+void ScannerSession::removeDefaultProfile(const QString &profileId)
+{
+    bool changed = false;
+    for (auto &device : m_known) {
+        if (device.defaultProfile == profileId && !device.defaultProfile.isEmpty()) {
+            device.defaultProfile.clear();
+            changed = true;
+        }
+    }
+    if (changed)
+        saveDevices();
 }
 
 bool ScannerSession::available() const
@@ -390,7 +422,7 @@ void ScannerSession::receiveDevice(quint32 request, const Device::Reply &reply)
             if (findScanner(m_discovered, id) != m_discovered.end())
                 continue;
             auto name = (device.value("vendor"_L1).toString() + u' ' + device.value("model"_L1).toString()).simplified();
-            m_discovered.append({id, name.isEmpty() ? tr("Scanner") : name, {}});
+            m_discovered.append({id, name.isEmpty() ? tr("Scanner") : name, {}, {}});
         }
         if (error == Device::Error::None)
             m_notice = m_discovered.isEmpty() ? tr("No scanners found.") : tr("Search complete. Select a scanner to add.");

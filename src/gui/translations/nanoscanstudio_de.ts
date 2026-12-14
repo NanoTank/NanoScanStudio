@@ -587,6 +587,18 @@
         <source>Scanner ICC profile removed.</source>
         <translation>Scanner-ICC-Profil entfernt.</translation>
     </message>
+    <message>
+        <source>Set as default for this scanner</source>
+        <translation>Als Standard für diesen Scanner festlegen</translation>
+    </message>
+    <message>
+        <source>Clear default for this scanner</source>
+        <translation>Standard für diesen Scanner aufheben</translation>
+    </message>
+    <message>
+        <source>Default profile for this scanner</source>
+        <translation>Standardprofil für diesen Scanner</translation>
+    </message>
 </context>
 <context>
     <name>NanoScanStudio::ScanView</name>

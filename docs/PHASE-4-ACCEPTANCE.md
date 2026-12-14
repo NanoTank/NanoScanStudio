@@ -4,7 +4,7 @@
 | --- | --- |
 | 4.1 Image export | Personally accepted by the project owner. The external comparison found identical PNG and TIFF RGB samples and minor JPEG deviations. [Image export](IMAGE-EXPORT.md#personal-acceptance-in-gimp) |
 | 4.2 External application handoff | Personally accepted by the project owner. The checks covered handoff to a running application, Flatpak GIMP and the per-scanner source preference. [External applications](EXTERNAL-APPLICATIONS.md) |
-| 4.3 Scan profiles and scanner ICC assignment | Release build available for personal acceptance. Automated verification covered both the capability warning and the profile metadata through the normal Save and Open in controls. [Scan profiles](SCAN-PROFILES.md) |
+| 4.3 Scan profiles and scanner ICC assignment | Personally accepted by the project owner. The requested follow-up adds one default profile per scanner, automatically applied after the startup connection. [Scan profiles](SCAN-PROFILES.md) |
 
 ## Production verification
 
@@ -31,6 +31,14 @@ matching scanner worker using the virtual SANE backend.
 The full run's 201,326,592-byte synthetic RGB16 source exported to PNG in
 4.2 s. Sampled anonymous resident memory increased by 528,384 bytes.
 The longest observed interval of the 5 ms event timer was 11 ms.
+
+The standard-profile follow-up passed targeted checks for changing and
+clearing the default, keeping it distinct from manual selection, restoring
+settings after a restart, reporting a depth mismatch, and removing
+associations when a profile is deleted. Two separate starts of the installed
+Release GUI with virtual SANE applied the default and started the matching
+scanner worker without capturing a scan. The updated Release build includes
+the follow-up.
 
 ```bash
 dbus-run-session -- ctest --test-dir build --output-on-failure --parallel 1

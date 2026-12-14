@@ -11,6 +11,7 @@
     <file>light/zoom-actual.svg</file>
     <file>light/histogram.svg</file>
     <file>light/settings.svg</file>
+    <file>light/profile-default.svg</file>
     <file>light/scanner.svg</file>
     <file>light/crop.svg</file>
     <file>light/deskew.svg</file>
@@ -30,6 +31,7 @@
     <file>dark/zoom-actual.svg</file>
     <file>dark/histogram.svg</file>
     <file>dark/settings.svg</file>
+    <file>dark/profile-default.svg</file>
     <file>dark/scanner.svg</file>
     <file>dark/crop.svg</file>
     <file>dark/deskew.svg</file>

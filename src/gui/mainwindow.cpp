@@ -277,6 +277,7 @@ MainWindow::MainWindow(QWidget *parent, ScannerController::Options options)
 
     connect(&m_scanners, &ScannerSession::devicesChanged, this, &MainWindow::rebuildPicker);
     connect(&m_scanners, &ScannerSession::changed, this, &MainWindow::updateScannerUi);
+    connect(&m_scanners, &ScannerSession::changed, this, &MainWindow::applyStartupProfile);
     connect(&m_scanners, &ScannerSession::optionsChanged, this, &MainWindow::updateAreaContext);
     connect(&m_scanners, &ScannerSession::profileOptionsApplied, this, &MainWindow::finishProfile);
     connect(&m_scanners, &ScannerSession::geometryChanged, this, [this] {
@@ -335,8 +336,11 @@ MainWindow::~MainWindow()
 void MainWindow::showEvent(QShowEvent *event)
 {
     QMainWindow::showEvent(event);
-    if (std::exchange(m_firstShow, false))
+    if (std::exchange(m_firstShow, false)) {
+        if (!m_scanners.defaultProfile().isEmpty())
+            m_startupProfileScanner = m_scanners.selected();
         QTimer::singleShot(0, &m_scanners, &ScannerSession::restoreConnection);
+    }
 }
 
 void MainWindow::changeEvent(QEvent *event)
@@ -345,6 +349,7 @@ void MainWindow::changeEvent(QEvent *event)
     if (m_exportProgress && (event->type() == QEvent::PaletteChange || event->type() == QEvent::ThemeChange
                             || event->type() == QEvent::ActivationChange)) {
         refreshExternalTarget();
+        updateDefaultProfileIcon();
         updateScannerUi();
     }
 }
@@ -530,6 +535,7 @@ void MainWindow::rebuildPicker()
     for (const auto &device : m_scanners.known())
         m_picker->addItem(device.name, device.id);
     m_picker->setCurrentIndex(m_picker->findData(m_scanners.selected()));
+    updateDefaultProfileIcon();
     updateScannerUi();
 }
 
@@ -539,8 +545,10 @@ void MainWindow::updateScannerUi()
     m_connection->setText(m_scanners.connectionText());
     const bool canStart = !m_confirmation && !m_saveDialog && !m_export && !m_launch && !m_closeApproved && !m_pendingProfile;
     const bool canScan = m_scanners.canScan() && canStart;
-    m_profilePicker->setEnabled(canStart && !m_scanners.isCapturing() && !m_profiles.isEmpty());
-    m_profileMenu->setEnabled(canStart && !m_scanners.isCapturing() && (canScan || !m_profiles.isEmpty()));
+    const bool canManageProfiles = canStart && !m_scanners.isCapturing()
+        && (m_startupProfileScanner.isEmpty() || m_scanners.available());
+    m_profilePicker->setEnabled(canManageProfiles && !m_profiles.isEmpty());
+    m_profileMenu->setEnabled(canManageProfiles && (canScan || !m_profiles.isEmpty()));
     const bool selectedArea = m_previewView->selection().isValid();
     const bool physicalBlocked = selectedArea && m_scanners.areaOptionsUncertain();
     const bool wholeFlatbed = m_previewView->hasUnmappedPreview();

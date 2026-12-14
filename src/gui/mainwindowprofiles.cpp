@@ -58,13 +58,36 @@ QWidget *MainWindow::createProfileRow(QWidget *parent)
     auto *rename = add(tr("Rename…"), u"renameScanProfile"_s, ProfileAction::Rename);
     auto *duplicate = add(tr("Duplicate…"), u"duplicateScanProfile"_s, ProfileAction::Duplicate);
     auto *remove = add(tr("Delete…"), u"deleteScanProfile"_s, ProfileAction::Remove);
+    menu->addSeparator();
+    auto *setDefault = menu->addAction(tr("Set as default for this scanner"));
+    setDefault->setObjectName(u"setDefaultScanProfile"_s);
+    ToolbarIcons::set(setDefault, m_profileMenu, "profile-default"_L1);
+    auto *clearDefault = menu->addAction(tr("Clear default for this scanner"));
+    clearDefault->setObjectName(u"clearDefaultScanProfile"_s);
+    connect(setDefault, &QAction::triggered, this, [this] {
+        const auto id = m_profilePicker->currentData().toString();
+        if (m_profileMenu->isEnabled() && !id.isEmpty()) {
+            m_scanners.setDefaultProfile(id);
+            updateDefaultProfileIcon();
+        }
+    });
+    connect(clearDefault, &QAction::triggered, this, [this] {
+        if (m_profileMenu->isEnabled()) {
+            m_scanners.setDefaultProfile({});
+            updateDefaultProfileIcon();
+        }
+    });
     connect(menu, &QMenu::aboutToShow, this, [=, this] {
-        const bool selected = m_profilePicker->currentIndex() > 0;
+        const auto id = m_profilePicker->currentData().toString();
+        const auto currentDefault = m_scanners.defaultProfile();
+        const bool selected = !id.isEmpty();
         create->setEnabled(m_scanners.canScan());
         update->setEnabled(selected && m_scanners.canScan());
         rename->setEnabled(selected);
         duplicate->setEnabled(selected);
         remove->setEnabled(selected);
+        setDefault->setEnabled(selected && !m_scanners.selected().isEmpty() && id != currentDefault);
+        clearDefault->setEnabled(!currentDefault.isEmpty());
     });
     m_profileMenu->setMenu(menu);
     m_profileMenu->setPopupMode(QToolButton::InstantPopup);
@@ -83,6 +106,39 @@ void MainWindow::rebuildProfiles(const QString &selected)
     for (const auto &profile : std::as_const(m_profiles))
         m_profilePicker->addItem(profile.name, profile.id);
     m_profilePicker->setCurrentIndex(qMax(0, m_profilePicker->findData(selected)));
+    updateDefaultProfileIcon();
+}
+
+void MainWindow::updateDefaultProfileIcon()
+{
+    const auto id = m_scanners.defaultProfile();
+    const int row = id.isEmpty() ? -1 : m_profilePicker->findData(id);
+    const auto icon = row > 0 ? ToolbarIcons::forButton(*m_profileMenu, "profile-default"_L1) : QIcon{};
+    for (int i = 1; i < m_profilePicker->count(); ++i) {
+        m_profilePicker->setItemIcon(i, i == row ? icon : QIcon{});
+        m_profilePicker->setItemData(i, i == row ? tr("Default profile for this scanner") : QString{},
+                                    Qt::AccessibleDescriptionRole);
+    }
+}
+
+void MainWindow::applyStartupProfile()
+{
+    if (m_startupProfileScanner.isEmpty())
+        return;
+    if (m_startupProfileScanner != m_scanners.selected() || m_closeApproved) {
+        m_startupProfileScanner.clear();
+        return;
+    }
+    // Scanner source restoration also finishes before canScan() becomes true.
+    if (!m_scanners.canScan())
+        return;
+    m_startupProfileScanner.clear();
+    const auto id = m_scanners.defaultProfile();
+    const int row = id.isEmpty() ? -1 : m_profilePicker->findData(id);
+    if (row > 0) {
+        m_profilePicker->setCurrentIndex(row);
+        startProfile(m_profiles.at(row - 1));
+    }
 }
 
 void MainWindow::manageProfile(ProfileAction action)
@@ -101,8 +157,9 @@ void MainWindow::manageProfile(ProfileAction action)
     ScanProfile profile = create ? ScanProfile{} : m_profiles.at(index);
     if (action == ProfileAction::Remove) {
         confirm(tr("Delete scan profile?"), tr("Delete the selected scan profile?"), tr("Delete"),
-            [this, index](bool remove) {
+            [this, index, id = profile.id](bool remove) {
                 if (remove) {
+                    m_scanners.removeDefaultProfile(id);
                     m_profiles.removeAt(index);
                     ScanProfiles::save(m_profiles);
                     rebuildProfiles();
@@ -154,7 +211,12 @@ void MainWindow::applyProfile(int index)
         updateScannerUi();
         return;
     }
-    m_pendingProfile = m_profiles.at(index - 1);
+    startProfile(m_profiles.at(index - 1));
+}
+
+void MainWindow::startProfile(const ScanProfile &profile)
+{
+    m_pendingProfile = profile;
     m_actionNotice.clear();
     m_scanners.applyProfileOptions(m_pendingProfile->scannerOptions);
 }
