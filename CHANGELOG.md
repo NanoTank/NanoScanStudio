@@ -70,6 +70,8 @@
   profiles, with automatic sequencing, cancellable processing and recovery
   from retained captures. Multi-scan results use the regular image and PDF
   export paths and lossless TIFF handoff.
+- Added a reproducible Linux x86_64 AppImage with Qt SVG, the scanner
+  worker, system SANE integration and a consistent desktop icon ID.
 
 Phase 0.1 delivers documentation and repository configuration. Application
 development follows the [roadmap](docs/ROADMAP.md).

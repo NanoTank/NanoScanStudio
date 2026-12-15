@@ -57,6 +57,8 @@ Der Projektumfang umfasst Scannen und Export. Dokumentenverwaltung,
 Scan-Historie, Fotokataloge, Cloud-Anbindung und KI-Verarbeitung sind
 ausgeschlossen.
 
+Die reproduzierbare [AppImage-Paketierung](docs/APPIMAGE.md) bündelt Oberfläche und Scanner-Worker für Linux x86_64.
+
 ## Projektdokumentation
 
 - [Anforderungen](docs/REQUIREMENTS.md)

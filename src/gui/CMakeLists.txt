@@ -52,5 +52,9 @@ qt_add_resources(nanoscanstudio "application_icons"
 install(TARGETS nanoscanstudio RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 install(FILES io.github.nanotank.NanoScanStudio.desktop
     DESTINATION "${CMAKE_INSTALL_DATADIR}/applications")
-install(DIRECTORY "${icon_root}" DESTINATION "${CMAKE_INSTALL_DATADIR}/icons"
-    FILES_MATCHING PATTERN "nanoscanstudio.png")
+foreach(icon IN LISTS icon_assets)
+    file(RELATIVE_PATH icon_path "${icon_root}" "${icon}")
+    get_filename_component(icon_directory "${icon_path}" DIRECTORY)
+    install(FILES "${icon}" DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/${icon_directory}"
+        RENAME "io.github.nanotank.NanoScanStudio.png")
+endforeach()
