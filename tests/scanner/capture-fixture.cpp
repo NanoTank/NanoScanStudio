@@ -5,7 +5,9 @@
 #include <algorithm>
 #include <atomic>
 #include <cerrno>
+#include <cmath>
 #include <cstdio>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <dlfcn.h>
@@ -15,6 +17,7 @@
 #include <string_view>
 #include <sys/statvfs.h>
 #include <unistd.h>
+#include <vector>
 
 namespace {
 
@@ -40,8 +43,13 @@ std::atomic<int> canceled{0};
 std::atomic<bool> interrupt{false};
 int delivered = 0;
 int writes = 0;
+int multiPass = 0;
+std::atomic<bool> multiCancelled{false};
+std::vector<SANE_Byte> multiRaster;
 constexpr char FastColor[] = "24bit Color[Fast]";
+constexpr char ErrorDiffusion[] = "Gray (Error Diffusion)";
 bool previewUsesFastMode = false;
+bool usesErrorDiffusion = false;
 
 bool planar()
 {
@@ -60,7 +68,46 @@ bool pacedAcquisition()
 
 bool virtualShortArea()
 {
-    return scenario() == "virtual-area-short" || scenario() == "virtual-area-clipped";
+    return scenario() == "virtual-area-short" || scenario() == "virtual-area-clipped"
+        || scenario() == "virtual-area-multiscan";
+}
+
+bool multiScan()
+{
+    return scenario().starts_with("multiscan-") || scenario() == "virtual-area-multiscan";
+}
+
+void makeMultiRaster()
+{
+    const auto &raster = virtualAreaRaster;
+    multiRaster.resize(size_t(raster.bytes_per_line) * raster.lines);
+    const int channels = raster.format == SANE_FRAME_RGB ? 3 : 1;
+    const int sampleBytes = raster.depth / 8;
+    const double dx = (multiPass % 3 - 1) * 2.35;
+    const double dy = (multiPass % 5 - 2) * 1.45;
+    const bool flat = scenario() == "multiscan-unreliable"
+        || (scenario() == "multiscan-reject" && multiPass == 2);
+    for (int row = 0; row < raster.lines; ++row) {
+        const double y = row - dy;
+        auto *line = multiRaster.data() + size_t(row) * raster.bytes_per_line;
+        for (int column = 0; column < raster.pixels_per_line; ++column) {
+            const double x = column - dx;
+            const double tone = 117 + 29 * std::sin(x * 0.132 + y * 0.207)
+                + 25 * std::cos(x * 0.19 - y * 0.24 + std::sin(y * 0.063))
+                + 14 * std::sin(x * x * 0.00006 + y * y * 0.00022 + x * 0.042)
+                + 9 * std::sin(x * 0.48 - y * 0.35);
+            for (int c = 0; c < channels; ++c) {
+                const double value = flat ? 127 : tone + c * 8;
+                auto *sample = line + (column * channels + c) * sampleBytes;
+                if (raster.depth == 8) {
+                    *sample = SANE_Byte(std::lround(value));
+                } else {
+                    const auto word = uint16_t(std::lround(value * 257));
+                    std::memcpy(sample, &word, sizeof(word));
+                }
+            }
+        }
+    }
 }
 
 SANE_Status estimateShortArea(SANE_Handle handle, SANE_Parameters *parameters)
@@ -196,6 +243,15 @@ extern "C" const SANE_Option_Descriptor *sane_get_option_descriptor(SANE_Handle 
         limited.constraint.word_list = choices;
         return &limited;
     }
+    if (scenario() == "multiscan-modes" && descriptor && descriptor->name
+        && std::string_view(descriptor->name) == "mode") {
+        static const SANE_String_Const choices[]{"Gray", "Color", ErrorDiffusion, nullptr};
+        thread_local SANE_Option_Descriptor mode;
+        mode = *descriptor;
+        mode.constraint.string_list = choices;
+        mode.size = sizeof(ErrorDiffusion);
+        return &mode;
+    }
     if (scenario() == "source-bed-only" && descriptor && descriptor->name
         && std::string_view(descriptor->name) == "source") {
         static const SANE_String_Const choices[]{"Flatbed", nullptr};
@@ -211,6 +267,23 @@ extern "C" SANE_Status sane_control_option(SANE_Handle handle, SANE_Int index, S
                                              void *value, SANE_Int *info)
 {
     const auto control = next<decltype(&sane_control_option)>("sane_control_option");
+    if (scenario() == "multiscan-modes") {
+        const auto *descriptor = sane_get_option_descriptor(handle, index);
+        if (descriptor && descriptor->name && std::string_view(descriptor->name) == "mode") {
+            if (action == SANE_ACTION_GET_VALUE && usesErrorDiffusion) {
+                std::strcpy(static_cast<char *>(value), ErrorDiffusion);
+                return SANE_STATUS_GOOD;
+            }
+            if (action == SANE_ACTION_SET_VALUE) {
+                const bool diffusion = std::strcmp(static_cast<const char *>(value), ErrorDiffusion) == 0;
+                char gray[] = "Gray";
+                const auto status = control(handle, index, action, diffusion ? gray : value, info);
+                if (status == SANE_STATUS_GOOD)
+                    usesErrorDiffusion = diffusion;
+                return status;
+            }
+        }
+    }
     if (scenario() == "virtual-preview-fast") {
         const auto *descriptor = sane_get_option_descriptor(handle, index);
         if (descriptor && descriptor->name && std::string_view(descriptor->name) == "mode") {
@@ -317,6 +390,29 @@ extern "C" SANE_Status sane_open(SANE_String_Const name, SANE_Handle *handle)
 
 extern "C" SANE_Status sane_start(SANE_Handle handle)
 {
+    if (multiScan()) {
+        const auto status = virtualShortArea() ? estimateShortArea(handle, &virtualAreaRaster)
+            : next<decltype(&sane_get_parameters)>("sane_get_parameters")(handle, &virtualAreaRaster);
+        if (status != SANE_STATUS_GOOD)
+            return status;
+        if (virtualShortArea()) {
+            virtualAreaRaster.pixels_per_line = (virtualAreaRaster.pixels_per_line + 15) / 16 * 16;
+            virtualAreaRaster.bytes_per_line = virtualAreaRaster.pixels_per_line * 3;
+        }
+        if (virtualAreaRaster.lines <= 0 || virtualAreaRaster.pixels_per_line <= 0
+            || (virtualAreaRaster.depth != 8 && virtualAreaRaster.depth != 16))
+            return SANE_STATUS_INVAL;
+        ++multiPass;
+        multiCancelled = false;
+        mark("multiscan-captures", true);
+        if (scenario() == "multiscan-fail" && multiPass == 3)
+            return SANE_STATUS_IO_ERROR;
+        delivered = 0;
+        makeMultiRaster();
+        acquiringVirtualArea = true;
+        ::usleep(110000);
+        return multiCancelled ? SANE_STATUS_CANCELLED : SANE_STATUS_GOOD;
+    }
     if (scenario() == "virtual-area-unmapped") {
         SANE_Word dpi = 0;
         SANE_Word count = 0;
@@ -379,7 +475,7 @@ extern "C" SANE_Status sane_get_parameters(SANE_Handle handle, SANE_Parameters *
     }
     if (virtualShortArea())
         return estimateShortArea(handle, parameters);
-    if (virtualAcquisition())
+    if (virtualAcquisition() || multiScan())
         return next<decltype(&sane_get_parameters)>("sane_get_parameters")(handle, parameters);
     *parameters = {SANE_FRAME_GRAY, SANE_TRUE, 8, 8, 2, 8};
     if (planar()) {
@@ -419,6 +515,19 @@ extern "C" SANE_Status sane_get_parameters(SANE_Handle handle, SANE_Parameters *
 
 extern "C" SANE_Status sane_read(SANE_Handle handle, SANE_Byte *buffer, SANE_Int maximum, SANE_Int *length)
 {
+    if (multiScan()) {
+        if (multiCancelled) {
+            *length = 0;
+            return SANE_STATUS_CANCELLED;
+        }
+        const int remaining = int(multiRaster.size()) - delivered;
+        *length = std::min(maximum, remaining);
+        if (!*length)
+            return SANE_STATUS_EOF;
+        std::memcpy(buffer, multiRaster.data() + delivered, *length);
+        delivered += *length;
+        return SANE_STATUS_GOOD;
+    }
     if (acquiringVirtualArea) {
         *length = std::min(maximum, virtualAreaRaster.bytes_per_line * virtualAreaRaster.lines - delivered);
         if (!*length)
@@ -483,6 +592,25 @@ extern "C" SANE_Status sane_read(SANE_Handle handle, SANE_Byte *buffer, SANE_Int
 
 extern "C" void sane_cancel(SANE_Handle handle)
 {
+    if (multiScan()) {
+        multiCancelled = true;
+        const bool ended = acquiringVirtualArea.exchange(false);
+        if (ended && scenario() == "multiscan-drift" && multiPass == 3) {
+            const auto control = next<decltype(&sane_control_option)>("sane_control_option");
+            SANE_Word options = 0;
+            if (control(handle, 0, SANE_ACTION_GET_VALUE, &options, nullptr) == SANE_STATUS_GOOD) {
+                for (int i = 1; i < options; ++i) {
+                    const auto *descriptor = sane_get_option_descriptor(handle, i);
+                    if (descriptor && descriptor->name && std::string_view(descriptor->name) == "read-limit") {
+                        SANE_Word limit = SANE_TRUE;
+                        control(handle, i, SANE_ACTION_SET_VALUE, &limit, nullptr);
+                        break;
+                    }
+                }
+            }
+        }
+        return;
+    }
     if (scenario() == "virtual-area-unmapped" || virtualShortArea()) {
         acquiringVirtualArea = false;
         return;

@@ -27,6 +27,9 @@ settings on request. The result view can attach a matching scanner ICC
 profile without changing the samples.
 [PDF export](docs/PDF-EXPORT.md) saves a single scan or an ordered set of
 pages at the physical size indicated by the scan resolution.
+[Multi-sampling](docs/MULTI-SAMPLING.md) automatically acquires three or
+five same-setting flatbed scans and aligns and averages them for a 16-bit
+result. A local command-line tool also processes existing scans.
 
 ## Planned capabilities
 

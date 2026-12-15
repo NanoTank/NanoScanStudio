@@ -52,6 +52,14 @@ ScannerSession::ScannerSession(ScannerController::Options options, QObject *pare
         else
             QMetaObject::invokeMethod(this, &ScannerSession::advance, Qt::QueuedConnection);
     });
+    m_mergeTimer.setInterval(25);
+    connect(&m_mergeTimer, &QTimer::timeout, this, &ScannerSession::updateMergeProgress);
+}
+
+ScannerSession::~ScannerSession()
+{
+    if (m_multi && m_multi->merge)
+        m_multi->merge->cancelled.store(true, std::memory_order_relaxed);
 }
 
 void ScannerSession::loadDevices()
@@ -128,6 +136,8 @@ bool ScannerSession::canPreview() const
 
 bool ScannerSession::canCancel() const
 {
+    if (m_multi)
+        return !m_closeRequested && !m_multi->cancelled && !m_multi->awaitingDecision;
     if (m_areaScan && (!m_capture || m_controller.captureState() == CaptureState::Idle)) {
         using Stage = AreaScan::Stage;
         return !m_closeRequested && !m_areaScan->cancelled
@@ -499,7 +509,10 @@ void ScannerSession::scan(QRectF selection, double margin)
 {
     if (!canScan())
         return;
-    if (!selection.isValid())
+    if (m_scanPasses > 1 && multiScanAvailable() && (!selection.isValid() || !m_areaOptionsUncertain)) {
+        startMultiCapture();
+        beginAreaScan(false, selection, margin, {});
+    } else if (!selection.isValid())
         startCapture();
     else if (!m_areaOptionsUncertain)
         beginAreaScan(false, selection, margin, {});
@@ -507,8 +520,11 @@ void ScannerSession::scan(QRectF selection, double margin)
 
 void ScannerSession::scanFullFlatbed()
 {
-    if (canPreview())
+    if (canPreview()) {
+        if (m_scanPasses > 1 && multiScanAvailable())
+            startMultiCapture();
         beginAreaScan(false, {}, 0, {}, true);
+    }
 }
 
 void ScannerSession::preview(const QHash<QString, double> &resolutions)
@@ -521,6 +537,8 @@ void ScannerSession::startCapture()
 {
     m_notice.clear();
     m_progress.reset();
+    if (m_multi)
+        m_multi->passClock.start();
     m_capture = m_controller.capture();
     if (!m_capture && m_controller.state() == State::Ready)
         m_notice = tr("The scanner service could not start the scan.");
@@ -531,6 +549,11 @@ void ScannerSession::cancel()
 {
     if (!canCancel())
         return;
+    if (m_multi) {
+        m_multi->cancelled = true;
+        if (m_multi->merge)
+            m_multi->merge->cancelled.store(true, std::memory_order_relaxed);
+    }
     if (m_areaScan)
         m_areaScan->cancelled = true;
     if (m_capture)
@@ -568,9 +591,12 @@ void ScannerSession::receiveCapture(quint64 request, const Capture::Result &resu
                 // This prevents a sequence of scans growing the saved area.
                 if (scan.reusedArea)
                     m_areaCorrection.reset();
-                if (raster.approximate && scan.geometry == image.geometry && retryAreaCapture(coverage))
+                if ((!m_multi || m_multi->pages.empty()) && raster.approximate
+                    && scan.geometry == image.geometry && retryAreaCapture(coverage))
                     return;
                 scan.notice = tr("The delivered raster may cut off the selection. The previous image was kept.");
+            } else if (m_multi && !checkMultiPage(*result.page)) {
+                scan.notice = tr("The scanner delivered incompatible data during the multi-scan.");
             } else {
                 scan.page = result.page;
                 scan.notice = scan.preview ? tr("Preview complete.") : tr("Scan complete.");
@@ -580,6 +606,15 @@ void ScannerSession::receiveCapture(quint64 request, const Capture::Result &resu
                     scan.notice += u' ' + tr("The raster size differs from the reported area. Physical coverage is approximate.");
                 if (scan.selection.isValid() && !ScanGeometry::covers(coverage, scan.planned))
                     scan.notice += u' ' + tr("The delivered raster reduced the requested safety margin.");
+                if (m_multi) {
+                    scan.stage = AreaScan::Stage::CheckingPass;
+                    m_request = m_controller.listOptions();
+                    if (m_request) {
+                        emit changed();
+                        return;
+                    }
+                    scan.notice = tr("The scanner settings could not be confirmed for all passes.");
+                }
             }
         }
         restoreAreaOptions();
@@ -599,6 +634,16 @@ void ScannerSession::shutdown()
     if (m_closeRequested)
         return;
     m_closeRequested = true;
+    if (m_multi) {
+        m_multi->cancelled = true;
+        if (m_multi->merge) {
+            m_multi->merge->cancelled.store(true, std::memory_order_relaxed);
+            emit changed();
+            return;
+        }
+        if (!m_areaScan)
+            m_multi.reset();
+    }
     if (m_areaScan) {
         m_areaScan->cancelled = true;
         if (m_capture)
@@ -631,6 +676,8 @@ void ScannerSession::setSnapshot(const QJsonObject &snapshot)
     if (m_snapshot == snapshot)
         return;
     m_snapshot = snapshot;
+    if (!multiScanAvailable())
+        m_scanPasses = 1;
     emit optionsChanged();
 }
 
@@ -699,6 +746,8 @@ QString ScannerSession::status() const
         return tr("Waiting for the scanner driver to stop.");
     if (m_shuttingDown)
         return tr("Closing scanner connection…");
+    if (m_multi && !m_multi->awaitingDecision)
+        return multiScanStatus();
     const bool retrying = m_areaScan && m_areaScan->retryArea.has_value();
     if (m_capture) {
         switch (m_controller.captureState()) {
@@ -723,6 +772,7 @@ QString ScannerSession::status() const
         case Stage::Confirming: return tr("Waiting for scan area confirmation…");
         case Stage::RestoreRead:
         case Stage::Restoring: return tr("Restoring scanner settings…");
+        case Stage::CheckingPass:
         case Stage::Capturing: break;
         }
     }

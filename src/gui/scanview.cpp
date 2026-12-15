@@ -370,10 +370,20 @@ void ScanView::setPage(Capture::PageRef page, bool keepStaleSelection, int clock
     const auto &frame = image.frames.front();
     const auto color = frame.format == Capture::Format::Gray ? tr("Grayscale") : tr("RGB");
     const bool swapped = clockwiseTurns % 2;
-    QStringList details{tr("Validated scan"),
-        tr("%L1 × %L2 px · %3 · %L4 bit per channel").arg(swapped ? frame.height() : frame.width)
-            .arg(swapped ? frame.width : frame.height()).arg(color).arg(frame.depth),
-        tr("%L1 bytes").arg(image.bytes)};
+    const auto rasterWidth = swapped ? frame.height() : frame.width;
+    const auto rasterHeight = swapped ? frame.width : frame.height();
+    const auto &multi = m_image->page()->multiSampling();
+    QStringList details;
+    if (multi) {
+        details << tr("Multi-scan (%1 of %2 scans used)").arg(multi->usedPasses).arg(multi->requestedPasses)
+                << tr("%L1 × %L2 px · %3").arg(rasterWidth).arg(rasterHeight).arg(color)
+                << tr("Scanner depth %L1 bit per channel · Result precision %L2 bit per channel")
+                       .arg(multi->scannerDepth).arg(frame.depth);
+    } else {
+        details << tr("Validated scan")
+                << tr("%L1 × %L2 px · %3 · %L4 bit per channel").arg(rasterWidth).arg(rasterHeight).arg(color).arg(frame.depth);
+    }
+    details << tr("%L1 bytes").arg(image.bytes);
     auto xDpi = image.startedGeometry && image.startedGeometry->xDpi ? image.startedGeometry->xDpi : image.geometry.xDpi;
     auto yDpi = image.startedGeometry && image.startedGeometry->yDpi ? image.startedGeometry->yDpi : image.geometry.yDpi;
     if (swapped)

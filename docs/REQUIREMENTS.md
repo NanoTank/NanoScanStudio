@@ -218,7 +218,8 @@ reconstruction from repeated scans, high-resolution capture followed by
 downsampling, histogram clipping, IT8 calibration, and ICC profiles.
 The [photo-quality findings](feasibility/PHOTO-QUALITY.md) apply to the
 tested hardware and originals. Defer automatic oversampling and subpixel
-reconstruction. Retain multisampling as a later optional investigation.
+reconstruction. Phase 5.1 implements
+[same-setting multi-sampling](MULTI-SAMPLING.md) with local acceptance.
 Defer IT8 calibration until calibrated reference materials are available.
 Adopt research techniques only when measured practical benefits justify
 the cost. File size alone cannot establish extra detail.

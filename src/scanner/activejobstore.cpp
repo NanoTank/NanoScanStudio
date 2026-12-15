@@ -341,8 +341,10 @@ Result Job::validate(const QJsonObject &metadata, QByteArray iccProfile) const
     return invalid;
 }
 
-Page::Page(std::shared_ptr<const Job> job, Image image, int fd, QByteArray iccProfile)
-    : m_job(std::move(job)), m_image(std::move(image)), m_fd(fd), m_iccProfile(std::move(iccProfile))
+Page::Page(std::shared_ptr<const Job> job, Image image, int fd, QByteArray iccProfile,
+           std::optional<MultiSampling> multiSampling)
+    : m_job(std::move(job)), m_image(std::move(image)), m_fd(fd), m_iccProfile(std::move(iccProfile)),
+      m_multiSampling(multiSampling)
 {
 }
 
@@ -362,7 +364,19 @@ PageRef Page::withScannerProfile(QByteArray iccProfile) const
     const int fd = ::fcntl(m_fd, F_DUPFD_CLOEXEC, 0);
     if (fd < 0)
         return {};
-    return PageRef(new Page(m_job, m_image, fd, std::move(iccProfile)));
+    return PageRef(new Page(m_job, m_image, fd, std::move(iccProfile), m_multiSampling));
+}
+
+PageRef Page::withMultiSampling(MultiSampling info) const
+{
+    if (m_image.frames.front().depth != 16 || (info.scannerDepth != 8 && info.scannerDepth != 16)
+        || (info.requestedPasses != 3 && info.requestedPasses != 5)
+        || info.usedPasses < 2 || info.usedPasses > info.requestedPasses)
+        return {};
+    const int fd = ::fcntl(m_fd, F_DUPFD_CLOEXEC, 0);
+    if (fd < 0)
+        return {};
+    return PageRef(new Page(m_job, m_image, fd, m_iccProfile, info));
 }
 
 const Target &Page::target() const

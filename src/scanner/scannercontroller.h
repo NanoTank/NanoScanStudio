@@ -76,6 +76,7 @@ public:
     QString sessionId() const { return m_session; }
     bool isSettled() const { return !m_active; }
     bool isWorkerExitUnconfirmed() const { return m_exitUnconfirmed; }
+    std::shared_ptr<const Capture::JobStore> captureStore() const { return m_jobStore; }
 
     bool start();
     void stop();

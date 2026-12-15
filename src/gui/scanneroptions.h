@@ -5,6 +5,7 @@
 #include <QJsonObject>
 
 class QFormLayout;
+class QComboBox;
 class QWidget;
 
 namespace NanoScanStudio {
@@ -36,6 +37,7 @@ private:
     QWidget *m_advanced;
     QWidget *m_geometrySettings;
     QWidget *m_advancedContents = nullptr;
+    QComboBox *m_passes = nullptr;
     int m_firstRow;
     int m_basicRows = 0;
     bool m_expanded = false;

@@ -15,6 +15,7 @@ include(GNUInstallDirs)
 
 add_subdirectory(src/scanner)
 add_subdirectory(src/export)
+add_subdirectory(src/multiscan)
 add_subdirectory(src/gui)
 
 include(CTest)
@@ -22,4 +23,5 @@ if(BUILD_TESTING)
     find_package(Qt6 6.4 REQUIRED COMPONENTS Test)
     add_subdirectory(tests/scanner)
     add_subdirectory(tests/gui)
+    add_subdirectory(tests/multiscan)
 endif()

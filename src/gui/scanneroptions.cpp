@@ -234,6 +234,7 @@ void ScannerOptions::addBasic(const QString &label, QWidget *field)
 
 void ScannerOptions::rebuild()
 {
+    m_passes = nullptr;
     while (m_basicRows > 0) {
         m_basic->removeRow(m_firstRow);
         --m_basicRows;
@@ -246,6 +247,17 @@ void ScannerOptions::rebuild()
         {"mode"_L1, tr("Color mode")}, {"depth"_L1, tr("Bit depth")},
     };
     for (const auto &[name, label] : primary) {
+        if (name == "depth"_L1) {
+            m_passes = new QComboBox;
+            m_passes->setObjectName(u"scanPasses"_s);
+            for (const int passes : {1, 3, 5})
+                m_passes->addItem(QLocale().toString(passes), passes);
+            m_passes->setToolTip(tr("Repeat a grayscale or color flatbed scan and average the aligned images. Keep the original in place."));
+            addBasic(tr("Scan passes"), m_passes);
+            connect(m_passes, &QComboBox::activated, this, [this](int index) {
+                m_session.setScanPasses(m_passes->itemData(index).toInt());
+            });
+        }
         if (records.isEmpty()) {
             if (name == "x-resolution"_L1 || name == "y-resolution"_L1)
                 continue;
@@ -351,6 +363,10 @@ void ScannerOptions::updateAvailability()
     const bool ready = m_session.canScan();
     for (int i = 0; i < m_basicRows; ++i)
         m_basic->itemAt(m_firstRow + i, QFormLayout::FieldRole)->widget()->setEnabled(ready);
+    if (m_passes) {
+        m_passes->setEnabled(ready && m_session.multiScanAvailable());
+        m_passes->setCurrentIndex(m_passes->findData(m_session.scanPasses()));
+    }
     if (m_advancedContents)
         m_advancedContents->setEnabled(ready || m_session.snapshot().isEmpty());
 }

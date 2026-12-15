@@ -627,6 +627,36 @@
         <source>Close the application and discard the unsaved PDF document?</source>
         <translation>Anwendung schließen und das ungespeicherte PDF-Dokument verwerfen?</translation>
     </message>
+    <message>
+        <source>Scan passes</source>
+        <translation>Scandurchgänge</translation>
+    </message>
+    <message>
+        <source>Use captured scans?</source>
+        <translation>Erfasste Scans übernehmen?</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n validated scan(s) available.</source>
+        <translation>
+            <numerusform>%n validierter Scan verfügbar.</numerusform>
+            <numerusform>%n validierte Scans verfügbar.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Use single scan</source>
+        <translation>Einzelscan übernehmen</translation>
+    </message>
+    <message numerus="yes">
+        <source>Try merging %n scan(s)</source>
+        <translation>
+            <numerusform>Zusammenführung mit %n Scan versuchen</numerusform>
+            <numerusform>Zusammenführung mit %n Scans versuchen</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Discard captured scans</source>
+        <translation>Erfasste Scans verwerfen</translation>
+    </message>
 </context>
 <context>
     <name>NanoScanStudio::ScanView</name>
@@ -929,6 +959,18 @@
     <message>
         <source>Show or hide the PDF page list. Start a document with the current scan, if available.</source>
         <translation>PDF-Seitenliste ein- oder ausblenden. Ein vorhandener Scan wird zur ersten Seite des Dokuments.</translation>
+    </message>
+    <message>
+        <source>Multi-scan (%1 of %2 scans used)</source>
+        <translation>Mehrfachscan (%1 von %2 Scans verwendet)</translation>
+    </message>
+    <message>
+        <source>%L1 × %L2 px · %3</source>
+        <translation>%L1 × %L2 px · %3</translation>
+    </message>
+    <message>
+        <source>Scanner depth %L1 bit per channel · Result precision %L2 bit per channel</source>
+        <translation>Scannerfarbtiefe %L1 Bit pro Kanal · Ergebnispräzision %L2 Bit pro Kanal</translation>
     </message>
 </context>
 <context>
@@ -1568,6 +1610,14 @@
         <source>Enter %1 supported values.</source>
         <translation>Gib %1 unterstützte Werte ein.</translation>
     </message>
+    <message>
+        <source>Scan passes</source>
+        <translation>Scandurchgänge</translation>
+    </message>
+    <message>
+        <source>Repeat a grayscale or color flatbed scan and average the aligned images. Keep the original in place.</source>
+        <translation>Einen Graustufen- oder Farbscan auf dem Flachbett wiederholen und die ausgerichteten Bilder mitteln. Die Vorlage liegen lassen.</translation>
+    </message>
 </context>
 <context>
     <name>NanoScanStudio::ScannerSession</name>
@@ -1991,6 +2041,76 @@
         <source>Applying scan profile…</source>
         <translation>Scanprofil wird angewendet…</translation>
     </message>
+    <message>
+        <source>The scanner left a compatible flatbed mode.</source>
+        <translation>Der Scanner hat den geeigneten Flachbettmodus verlassen.</translation>
+    </message>
+    <message>
+        <source>The scanner settings could not be confirmed for all passes.</source>
+        <translation>Die Scannereinstellungen konnten nicht für alle Durchgänge bestätigt werden.</translation>
+    </message>
+    <message>
+        <source>The scanner delivered incompatible data during the multi-scan.</source>
+        <translation>Der Scanner hat während des Mehrfachscans inkompatible Bilddaten geliefert.</translation>
+    </message>
+    <message>
+        <source>Multi-scan cancelled.</source>
+        <translation>Mehrfachscan abgebrochen.</translation>
+    </message>
+    <message>
+        <source>The multi-scan could not be completed.</source>
+        <translation>Der Mehrfachscan konnte nicht abgeschlossen werden.</translation>
+    </message>
+    <message>
+        <source>The scans could not be aligned reliably.</source>
+        <translation>Die Scans konnten nicht zuverlässig ausgerichtet werden.</translation>
+    </message>
+    <message>
+        <source>The scans could not be merged.</source>
+        <translation>Die Scans konnten nicht zusammengeführt werden.</translation>
+    </message>
+    <message>
+        <source>The merged result could not be prepared.</source>
+        <translation>Das zusammengeführte Bild konnte nicht bereitgestellt werden.</translation>
+    </message>
+    <message>
+        <source>Multi-scan complete — %1 of %2 scans used.</source>
+        <translation>Mehrfachscan abgeschlossen – %1 von %2 Scans verwendet.</translation>
+    </message>
+    <message>
+        <source>Single scan accepted.</source>
+        <translation>Einzelscan übernommen.</translation>
+    </message>
+    <message>
+        <source>Cancelling multi-scan…</source>
+        <translation>Mehrfachscan wird abgebrochen …</translation>
+    </message>
+    <message>
+        <source>Aligning the scans…</source>
+        <translation>Einzelbilder werden ausgerichtet …</translation>
+    </message>
+    <message>
+        <source>Merging the multi-scan…</source>
+        <translation>Mehrfachscan wird zusammengeführt …</translation>
+    </message>
+    <message>
+        <source>Scan %1 of %2…</source>
+        <translation>Scan %1 von %2 …</translation>
+    </message>
+    <message numerus="yes">
+        <source>About %n second(s) remaining.</source>
+        <translation>
+            <numerusform>Noch etwa %n Sekunde.</numerusform>
+            <numerusform>Noch etwa %n Sekunden.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>About %n second(s) of scanning remaining.</source>
+        <translation>
+            <numerusform>Noch etwa %n Sekunde Aufnahmezeit.</numerusform>
+            <numerusform>Noch etwa %n Sekunden Aufnahmezeit.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>NanoScanStudio::SaveDialog</name>
@@ -2157,6 +2277,10 @@
     <message>
         <source>A page exceeds the size limit for these PDF settings.</source>
         <translation>Eine Seite überschreitet die Größengrenze für diese PDF-Einstellungen.</translation>
+    </message>
+    <message>
+        <source>Result precision (%1 bit per channel)</source>
+        <translation>Ergebnispräzision (%1 Bit pro Kanal)</translation>
     </message>
 </context>
 <context>

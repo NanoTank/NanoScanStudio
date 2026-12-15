@@ -117,6 +117,7 @@ SaveDialog::SaveDialog(QList<PdfExport::Page> pages, bool document, QWidget *par
 
     const auto preferences = savePreferences();
     const auto &defaults = preferences.options;
+    const bool computed = std::ranges::any_of(m_pages, [](const auto &page) { return page.source->multiSampling().has_value(); });
     m_folder = new QLineEdit(preferences.folder, folderRow);
     m_folder->setObjectName(u"exportFolder"_s);
     auto *browse = new QPushButton(tr("Browse…"), folderRow);
@@ -135,14 +136,14 @@ SaveDialog::SaveDialog(QList<PdfExport::Page> pages, bool document, QWidget *par
     form->addRow(tr("File name"), m_name);
     m_format = new QComboBox(this);
     m_format->setObjectName(u"exportFormat"_s);
-    m_preferredImageFormat = defaults.format;
+    m_preferredImageFormat = computed && defaults.format == Format::Jpeg ? Format::Png : defaults.format;
     if (!document) {
         m_format->addItem(u"PNG"_s, int(Format::Png));
         m_format->addItem(u"TIFF"_s, int(Format::Tiff));
         m_format->addItem(u"JPEG"_s, int(Format::Jpeg));
     }
     m_format->addItem(u"PDF"_s, PdfFormat);
-    m_format->setCurrentIndex(m_format->findData(document || preferences.pdf ? PdfFormat : int(defaults.format)));
+    m_format->setCurrentIndex(m_format->findData(document || preferences.pdf ? PdfFormat : int(m_preferredImageFormat)));
     m_format->setEnabled(!document);
     m_name->setText(m_name->text() + extension(m_format->currentData().toInt()));
     form->addRow(tr("Format"), m_format);
@@ -164,7 +165,7 @@ SaveDialog::SaveDialog(QList<PdfExport::Page> pages, bool document, QWidget *par
     m_pdfCompression->setObjectName(u"pdfCompression"_s);
     m_pdfCompression->addItem(tr("Lossless (Deflate)"), false);
     m_pdfCompression->addItem(tr("JPEG (lossy)"), true);
-    m_pdfCompression->setCurrentIndex(preferences.pdfJpeg ? 1 : 0);
+    m_pdfCompression->setCurrentIndex(!computed && preferences.pdfJpeg ? 1 : 0);
     form->addRow(tr("PDF compression"), m_pdfCompression);
 
     m_missingDpi = new QDoubleSpinBox(this);
@@ -183,12 +184,12 @@ SaveDialog::SaveDialog(QList<PdfExport::Page> pages, bool document, QWidget *par
 
     m_depth = new QComboBox(this);
     m_depth->setObjectName(u"exportDepth"_s);
-    m_preferredDepth = defaults.depth;
+    m_preferredDepth = computed ? Depth::Native : defaults.depth;
     form->addRow(tr("Output bit depth"), m_depth);
 
     m_keepProfile = new QCheckBox(tr("Keep the embedded ICC profile"), this);
     m_keepProfile->setObjectName(u"keepProfile"_s);
-    m_keepProfile->setChecked(m_hasProfile && defaults.keepProfile);
+    m_keepProfile->setChecked(m_hasProfile && (computed || defaults.keepProfile));
     m_keepProfile->setVisible(m_hasProfile);
     form->addRow(m_keepProfile);
 
@@ -282,9 +283,11 @@ void SaveDialog::updateOptions()
     const bool depthChoice = native.sourceDepth != 8 && native.outputDepth == native.sourceDepth;
     const QSignalBlocker block(m_depth);
     m_depth->clear();
-    m_depth->addItem(native.outputDepth == native.sourceDepth
-        ? tr("Native (%1 bit per channel)").arg(native.outputDepth)
-        : tr("%1 bit per channel").arg(native.outputDepth), int(Depth::Native));
+    auto depthLabel = tr("%1 bit per channel").arg(native.outputDepth);
+    if (native.outputDepth == native.sourceDepth)
+        depthLabel = page.multiSampling() ? tr("Result precision (%1 bit per channel)").arg(native.outputDepth)
+                                          : tr("Native (%1 bit per channel)").arg(native.outputDepth);
+    m_depth->addItem(depthLabel, int(Depth::Native));
     if (depthChoice) {
         m_depth->addItem(tr("8 bit per channel"), int(Depth::EightBit));
         m_depth->setCurrentIndex(m_depth->findData(int(m_preferredDepth)));

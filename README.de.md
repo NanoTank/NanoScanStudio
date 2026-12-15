@@ -32,6 +32,10 @@ erhalten.
 Der [PDF-Export](docs/PDF-EXPORT.md) speichert einen einzelnen Scan oder
 eine geordnete Seitenfolge in der aus der Scanauflösung berechneten
 physischen Größe.
+[Multi-Sampling](docs/MULTI-SAMPLING.md) erfasst automatisch drei oder fünf
+gleich eingestellte Flachbettscans, richtet sie aus und mittelt sie zu
+einem 16-Bit-Ergebnis. Ein lokales Kommandozeilenwerkzeug verarbeitet auch
+vorhandene Scans.
 
 ## Geplante Funktionen
 

@@ -192,6 +192,7 @@ void MainWindow::manageProfile(ProfileAction action)
         profile.marginEnabled = m_marginEnabled->isChecked();
         profile.margin = m_margin->value();
         profile.output = savePreferences();
+        profile.scanPasses = m_scanners.scanPasses();
     }
     if (create || duplicate) {
         profile.id = QUuid::createUuid().toString(QUuid::Id128);
@@ -234,6 +235,8 @@ void MainWindow::finishProfile(const QStringList &unmatched)
 
     QStringList differences = unmatched;
     const auto &snapshot = m_scanners.snapshot();
+    if (!m_scanners.setScanPasses(profile.scanPasses))
+        differences.append(tr("Scan passes"));
     auto preview = profile.previewResolutions;
     for (const auto &control : ScanGeometry::resolutionControls(snapshot)) {
         const auto name = control.descriptor.value("name"_L1).toString();
