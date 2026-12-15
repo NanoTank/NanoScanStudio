@@ -1,10 +1,7 @@
 # Third-party notices
 
-Phase 0 contains feasibility probe sources and documentation. Probe builds
-link locally available libraries. The project has no distributed binaries
-or vendored third-party libraries at this milestone. The [LICENSE](LICENSE)
-file contains the GNU General Public License, version 3, published by the
-Free Software Foundation. The project's own licensing identifier is
+The [LICENSE](LICENSE) file contains the GNU General Public License,
+version 3, published by the Free Software Foundation. The project's own licensing identifier is
 `GPL-3.0-or-later`.
 
 The [architecture document](docs/ARCHITECTURE.md) records selected
@@ -17,8 +14,12 @@ modifications, and relevant source and redistribution obligations.
 Check license compatibility before adopting a dependency. Before distributing
 binaries or an AppImage, inventory the actual bundled components, including
 transitive dependencies, and satisfy their notice, license, and corresponding
-source obligations. Bundle proprietary vendor drivers only where the necessary
-redistribution rights have been established.
+source obligations. The [Phase 6.1 AppImage](docs/APPIMAGE.md) includes the versioned Qt and
+codec libraries selected by the packaging recipe. Its
+`usr/share/licenses/nanoscanstudio/` directory records their Ubuntu
+binary and source versions, copyright and license texts. It also
+provides the upstream AppImage runtime sources and notices. SANE and
+vendor backends remain part of the host system.
 
 ## SANE
 
@@ -36,8 +37,7 @@ The GUI links the host's Qt SVG library to render its embedded toolbar
 icons. The local Release build uses Qt SVG 6.10.2 from the distribution.
 NanoScan Studio uses the LGPL version 3 option for this dependency and
 ships its own SVG artwork. The project has made no changes to Qt SVG.
-The future AppImage must include the applicable library notices and
-redistribution materials. [Qt SVG licensing](https://doc.qt.io/qt-6/qtsvg-index.html#licenses-and-attributions)
+The AppImage includes Qt SVG and its Ubuntu copyright and license notices. [Qt SVG licensing](https://doc.qt.io/qt-6/qtsvg-index.html#licenses-and-attributions)
 [Upstream source](https://code.qt.io/cgit/qt/qtsvg.git/)
 
 ## Raster codecs

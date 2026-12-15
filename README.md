@@ -50,6 +50,8 @@ result. A local command-line tool also processes existing scans.
 The scope is scanning and export. Document management, scan history, photo
 cataloging, cloud integration, and AI processing are outside the project scope.
 
+A reproducible [AppImage recipe](docs/APPIMAGE.md) packages the GUI and scanner worker for Linux x86_64.
+
 ## Project documentation
 
 - [Requirements](docs/REQUIREMENTS.md)

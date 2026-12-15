@@ -2,10 +2,11 @@
 Type=Application
 Name=NanoScan Studio
 GenericName=Scanner
+GenericName[de]=Scanner
 Comment=Scan photos and documents
 Comment[de]=Fotos und Dokumente scannen
 Exec=nanoscanstudio
-Icon=nanoscanstudio
+Icon=io.github.nanotank.NanoScanStudio
 StartupWMClass=NanoScanStudio
 Terminal=false
 Categories=Graphics;Scanning;

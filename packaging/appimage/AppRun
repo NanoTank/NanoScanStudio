@@ -1,0 +1,5 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -eu
+appdir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+exec "$appdir/usr/bin/nanoscanstudio" "$@"

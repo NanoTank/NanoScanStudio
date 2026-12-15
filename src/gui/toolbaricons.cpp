@@ -30,7 +30,8 @@ QIcon loadIcon(QStringView name, bool dark)
     }();
     Q_UNUSED(registered)
 
-    const auto path = u":/nanoscan/icons/"_s + (dark ? u"dark/"_s : u"light/"_s) + name + u".svg"_s;
+    auto path = dark ? u":/nanoscan/icons/dark/"_s : u":/nanoscan/icons/light/"_s;
+    path.append(name).append(u".svg"_s);
     QSvgRenderer svg(path);
     QIcon result;
     if (!svg.isValid())

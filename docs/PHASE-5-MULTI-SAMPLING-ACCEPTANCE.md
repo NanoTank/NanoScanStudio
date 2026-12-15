@@ -40,8 +40,11 @@ reported the expected dimensions and unsigned 16-bit precision.
 The existing export checks covered TIFF pixels, ICC bytes, PNG, JPEG
 conversion and PDF output.
 
-Phase 5.2 verification used the virtual scanner. The Brother hardware
-check and the owner's five-pass hardware acceptance remain open.
+The project owner personally accepted Phase 5.2. The owner observed no
+visible quality gain with three or five passes. Multi-sampling remains
+optional and one pass remains the default. The owner also reported a
+forced worker exit. Confirmation that the scanner reconnects after that
+exit remains a Phase 6.2 hardware check.
 
 ## Release acceptance build
 

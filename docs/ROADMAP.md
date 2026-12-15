@@ -77,8 +77,9 @@ problem justifies the work.
 | 4.3 | Implemented [scan profiles and scanner ICC assignment](SCAN-PROFILES.md). | Personally accepted, including the per-scanner default profile. [Phase 4 acceptance](PHASE-4-ACCEPTANCE.md) |
 | 5 | Implemented [single-page and multipage PDF export](PDF-EXPORT.md). | The [phase 5 milestone report](PHASE-5-ACCEPTANCE.md) records verification and provides the Release acceptance build. |
 | 5.1 | Implemented [same-setting multi-sampling](MULTI-SAMPLING.md) and a local acceptance tool. | Personally accepted by the project owner using the comparison images and measurements. [Multi-sampling milestone](PHASE-5-MULTI-SAMPLING-ACCEPTANCE.md) |
-| 5.2 | Integrated [automatic flatbed multi-sampling](MULTI-SAMPLING.md#scanning-in-the-application), scan profiles, recovery and 16-bit results. | [Multi-sampling milestone](PHASE-5-MULTI-SAMPLING-ACCEPTANCE.md) records verification and the Release acceptance build. Personal hardware acceptance pending. |
-| 6 | AppImage, desktop integration and final acceptance for version 1.0. | Verify startup and scanner access on supported environments, desktop integration, packaging and licensing, and the complete scan-to-export workflow. Bundle Qt SVG and verify the embedded toolbar icons on the packaged app. |
+| 5.2 | Integrated [automatic flatbed multi-sampling](MULTI-SAMPLING.md#scanning-in-the-application), scan profiles, recovery and 16-bit results. | [Multi-sampling milestone](PHASE-5-MULTI-SAMPLING-ACCEPTANCE.md) records verification and the Release acceptance build. Personally accepted by the project owner. Worker reconnection remains a Phase 6.2 check. |
+| 6.1 | Build the [Linux x86_64 AppImage](APPIMAGE.md) with Qt SVG, the scanner worker and desktop integration. | [Targeted package verification](PHASE-6.1-ACCEPTANCE.md) completed. Local Release Candidate supplied for acceptance. |
+| 6.2 | Complete final acceptance for version 1.0. | Run the full suite and the final hardware checks, including reconnect after forced worker exit. |
 
 ### Open acceptance checks
 
