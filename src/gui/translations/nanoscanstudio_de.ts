@@ -294,28 +294,8 @@
         <translation>Die Vorschau benötigt eine Flachbettquelle, deren gesamter Scanbereich auslesbar ist.</translation>
     </message>
     <message>
-        <source>Preview horizontal DPI</source>
-        <translation>Vorschauauflösung horizontal</translation>
-    </message>
-    <message>
-        <source>Preview vertical DPI</source>
-        <translation>Vorschauauflösung vertikal</translation>
-    </message>
-    <message>
         <source>Preview resolution</source>
         <translation>Vorschauauflösung</translation>
-    </message>
-    <message>
-        <source>%L1 dpi</source>
-        <translation>%L1 dpi</translation>
-    </message>
-    <message>
-        <source> dpi</source>
-        <translation> dpi</translation>
-    </message>
-    <message>
-        <source>Resolution for the preview scan.</source>
-        <translation>Auflösung für den Vorschauscan.</translation>
     </message>
     <message>
         <source>Scan the whole flatbed?</source>
@@ -1057,6 +1037,10 @@
         <location filename="../scanneroptions.cpp" line="53"/>
         <source>Geometry</source>
         <translation>Geometrie</translation>
+    </message>
+    <message>
+        <source>Mode</source>
+        <translation>Modus</translation>
     </message>
     <message>
         <location filename="../scanneroptions.cpp" line="54"/>
@@ -1924,6 +1908,14 @@
         <translation>Der Scanner konnte seinen automatischen Vorschaumodus nicht verlassen.</translation>
     </message>
     <message>
+        <source>The scanner could not set the preview mode.</source>
+        <translation>Der Scanner konnte den Vorschaumodus nicht einstellen.</translation>
+    </message>
+    <message>
+        <source>The scanner could not restore the scan mode for the preview.</source>
+        <translation>Der Scanner konnte für die Vorschau nicht zum bisherigen Scanmodus zurückkehren.</translation>
+    </message>
+    <message>
         <source>Select the flatbed source to make a preview.</source>
         <translation>Wähle für eine Vorschau das Flachbett als Quelle.</translation>
     </message>
@@ -2172,6 +2164,34 @@
     <message>
         <source>Settings</source>
         <translation>Einstellungen</translation>
+    </message>
+    <message>
+        <source>Scan preview</source>
+        <translation>Scanvorschau</translation>
+    </message>
+    <message>
+        <source>Preview horizontal DPI</source>
+        <translation>Vorschauauflösung horizontal</translation>
+    </message>
+    <message>
+        <source>Preview vertical DPI</source>
+        <translation>Vorschauauflösung vertikal</translation>
+    </message>
+    <message>
+        <source>Preview resolution</source>
+        <translation>Vorschauauflösung</translation>
+    </message>
+    <message>
+        <source>%L1 dpi</source>
+        <translation>%L1 dpi</translation>
+    </message>
+    <message>
+        <source> dpi</source>
+        <translation> dpi</translation>
+    </message>
+    <message>
+        <source>Resolution for the preview scan.</source>
+        <translation>Auflösung für den Vorschauscan.</translation>
     </message>
     <message>
         <source>External applications</source>

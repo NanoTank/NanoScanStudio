@@ -16,7 +16,6 @@
 #include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QFormLayout>
-#include <QJsonArray>
 #include <QFrame>
 #include <QFutureWatcher>
 #include <QLabel>
@@ -36,8 +35,8 @@
 #include <QTimer>
 #include <QToolButton>
 
-#include <algorithm>
-#include <limits>
+#include <cmath>
+#include <utility>
 
 namespace NanoScanStudio {
 namespace {
@@ -284,7 +283,6 @@ MainWindow::MainWindow(QWidget *parent, ScannerController::Options options)
     const int settingsWidth = 19 * fontMetrics().height();
     if (!m_workspace->restoreState(settings.value(u"splitter"_s).toByteArray()))
         m_workspace->setSizes({settingsWidth, qMax(0, width() - settingsWidth)});
-    m_advanced->setChecked(settings.value(u"advancedExpanded"_s, false).toBool());
 
     connect(&m_scanners, &ScannerSession::devicesChanged, this, &MainWindow::rebuildPicker);
     connect(&m_scanners, &ScannerSession::changed, this, &MainWindow::updateScannerUi);
@@ -423,27 +421,32 @@ QWidget *MainWindow::createSettingsPanel()
     form->addRow(tr("Scan profile"), createProfileRow(panel));
 
     layout->addWidget(separator(panel));
-    m_advanced = new QToolButton(panel);
-    m_advanced->setObjectName(u"advancedSettings"_s);
-    m_advanced->setText(tr("&Advanced scanner settings"));
-    m_advanced->setToolTip(tr("Show or hide advanced scanner settings."));
-    m_advanced->setCheckable(true);
-    m_advanced->setAutoRaise(true);
-    m_advanced->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    m_advanced->setArrowType(Qt::RightArrow);
-    layout->addWidget(m_advanced, 0, Qt::AlignLeading);
+    auto *advanced = new QToolButton(panel);
+    advanced->setObjectName(u"advancedSettings"_s);
+    advanced->setText(tr("&Advanced scanner settings"));
+    advanced->setToolTip(tr("Show or hide advanced scanner settings."));
+    advanced->setCheckable(true);
+    advanced->setAutoRaise(true);
+    advanced->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    advanced->setArrowType(Qt::RightArrow);
+    layout->addWidget(advanced, 0, Qt::AlignLeading);
 
-    auto *details = new QWidget(panel);
+    auto *details = new QFrame(panel);
     details->setObjectName(u"advancedDetails"_s);
+    details->setFrameShape(QFrame::StyledPanel);
+    details->setFrameShadow(QFrame::Plain);
     details->hide();
-    layout->addWidget(details);
-    auto *options = new ScannerOptions(m_scanners, form, details, this);
-    form->addRow(tr("Paper size"), unavailableChoice(placeholder, tr("Paper size selection is unavailable in this version."), panel));
-    m_previewSettings = settingsForm(layout);
-    m_marginEnabled = new QCheckBox(tr("Safety margin"), panel);
+    auto *advancedRow = new QHBoxLayout;
+    advancedRow->setContentsMargins(8, 0, 0, 0);
+    advancedRow->addWidget(details);
+    layout->addLayout(advancedRow);
+    auto *marginRow = new QWidget(details);
+    auto *marginForm = new QFormLayout(marginRow);
+    marginForm->setContentsMargins(0, 0, 0, 0);
+    m_marginEnabled = new QCheckBox(tr("Safety margin"), marginRow);
     m_marginEnabled->setObjectName(u"marginEnabled"_s);
     m_marginEnabled->setToolTip(tr("Include a safety margin on all four sides of the selected area."));
-    m_margin = new QDoubleSpinBox(panel);
+    m_margin = new QDoubleSpinBox(marginRow);
     m_margin->setObjectName(u"safetyMargin"_s);
     m_margin->setAccessibleName(tr("Safety margin per side"));
     m_margin->setDecimals(2);
@@ -451,16 +454,18 @@ QWidget *MainWindow::createSettingsPanel()
     m_margin->setSingleStep(0.1);
     m_margin->setSuffix(tr(" mm"));
     m_margin->setKeyboardTracking(false);
-    m_previewSettings->addRow(m_marginEnabled, m_margin);
-    connect(m_advanced, &QToolButton::toggled, options, &ScannerOptions::setAdvancedVisible);
-    connect(m_advanced, &QToolButton::toggled, this, [this](bool expanded) {
-        m_advanced->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
+    marginForm->addRow(m_marginEnabled, m_margin);
+    auto *options = new ScannerOptions(m_scanners, form, details, marginRow, this);
+    form->addRow(tr("Paper size"), unavailableChoice(placeholder, tr("Paper size selection is unavailable in this version."), panel));
+    connect(advanced, &QToolButton::toggled, options, &ScannerOptions::setAdvancedVisible);
+    connect(advanced, &QToolButton::toggled, this, [advanced](bool expanded) {
+        advanced->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
     });
 
     layout->addStretch();
     scroll->setWidget(panel);
     const int scrollbar = style()->pixelMetric(QStyle::PM_ScrollBarExtent);
-    scroll->setMinimumWidth(m_advanced->sizeHint().width() + layout->contentsMargins().left()
+    scroll->setMinimumWidth(advanced->sizeHint().width() + layout->contentsMargins().left()
                             + layout->contentsMargins().right() + scrollbar);
     return scroll;
 }
@@ -572,8 +577,6 @@ void MainWindow::updateScannerUi()
     m_preview->setToolTip(m_scanners.canScan() && !m_scanners.canPreview()
         ? tr("Preview requires a flatbed source with a readable full scan area.")
         : tr("Scan the full flatbed for the preview."));
-    for (auto *field : std::as_const(m_previewFields))
-        field->setEnabled(m_scanners.canPreview() && !m_confirmation);
     const bool canChangeMargin = !m_scanners.isCapturing() && !m_confirmation && !m_closeApproved && !m_pendingProfile;
     m_marginEnabled->setEnabled(canChangeMargin);
     m_margin->setEnabled(canChangeMargin && m_marginEnabled->isChecked());
@@ -634,78 +637,36 @@ void MainWindow::updateAreaContext()
     m_areaSession = session;
     m_areaContext = snapshot;
     m_previewView->setAreaContext(ScanGeometry::bounds(snapshot), changed);
-    rebuildPreviewResolutions();
     updateScannerUi();
 }
 
-void MainWindow::rebuildPreviewResolutions()
+QHash<QString, double> MainWindow::previewPreferences() const
 {
-    for (auto *field : std::as_const(m_previewFields))
-        m_previewSettings->removeRow(field);
-    m_previewFields.clear();
-
-    for (const auto &control : ScanGeometry::resolutionControls(m_scanners.snapshot())) {
-        if (!control.writable())
-            continue;
-        const auto &descriptor = control.descriptor;
-        const auto name = descriptor.value("name"_L1).toString();
-        const auto label = name == "x-resolution"_L1 ? tr("Preview horizontal DPI")
-            : name == "y-resolution"_L1 ? tr("Preview vertical DPI") : tr("Preview resolution");
-        const auto constraint = descriptor.value("constraint"_L1).toObject();
-        const auto target = ScanGeometry::resolutionWord(control, m_previewPreferences.value(name, 100));
-        if (target <= 0)
-            continue;
-        QWidget *field = nullptr;
-        if (constraint.value("kind"_L1).toString() == "words"_L1) {
-            auto *choice = new QComboBox;
-            QList<qint64> values;
-            for (const auto &entry : constraint.value("values"_L1).toArray())
-                if (entry.toInteger() > 0)
-                    values.append(entry.toInteger());
-            std::ranges::sort(values);
-            for (const auto value : values) {
-                if (choice->findData(value) < 0)
-                    choice->addItem(tr("%L1 dpi").arg(value / control.scale()), value);
-            }
-            choice->setCurrentIndex(choice->findData(target));
-            connect(choice, &QComboBox::activated, this, [this, choice, name, scale = control.scale()](int index) {
-                m_previewPreferences.insert(name, choice->itemData(index).toLongLong() / scale);
-            });
-            field = choice;
-        } else {
-            auto *spin = new QDoubleSpinBox;
-            const auto [low, high] = control.limits().value_or(
-                std::pair<qint64, qint64>{1, std::numeric_limits<qint32>::max()});
-            spin->setDecimals(control.scale() == 1 ? 0 : 5);
-            spin->setRange(std::max<qint64>(1, low) / control.scale(), high / control.scale());
-            spin->setSingleStep(std::max<qint64>(1, constraint.value("quant"_L1).toInteger()) / control.scale());
-            spin->setSuffix(tr(" dpi"));
-            spin->setKeyboardTracking(false);
-            spin->setValue(target / control.scale());
-            connect(spin, &QDoubleSpinBox::editingFinished, this, [this, spin, name, control] {
-                const auto accepted = ScanGeometry::resolutionWord(control, spin->value()) / control.scale();
-                m_previewPreferences.insert(name, accepted);
-                spin->setValue(accepted);
-            });
-            field = spin;
-        }
-        field->setObjectName(u"preview-"_s + name);
-        field->setToolTip(tr("Resolution for the preview scan."));
-        m_previewSettings->insertRow(m_previewFields.size(), label, field);
-        m_previewFields.insert(name, field);
+    const QSettings settings;
+    const auto stored = [&settings](const QString &name, double fallback) {
+        const auto dpi = settings.value(u"ScanPreview/"_s + name, fallback).toDouble();
+        return std::isfinite(dpi) && dpi > 0 ? dpi : fallback;
+    };
+    QHash<QString, double> result;
+    const auto defaultDpi = stored(u"resolution"_s, 100);
+    for (const auto *key : ScanGeometry::ResolutionNames) {
+        const auto name = QString::fromLatin1(key);
+        result.insert(name, m_previewPreferences.value(name, stored(name, defaultDpi)));
     }
+    return result;
 }
 
 QHash<QString, double> MainWindow::previewResolutions() const
 {
+    const auto preferences = previewPreferences();
     QHash<QString, double> result;
     for (const auto &control : ScanGeometry::resolutionControls(m_scanners.snapshot())) {
+        if (!control.writable())
+            continue;
         const auto name = control.descriptor.value("name"_L1).toString();
-        const auto *field = m_previewFields.value(name);
-        if (const auto *choice = qobject_cast<const QComboBox *>(field))
-            result.insert(name, choice->currentData().toLongLong() / control.scale());
-        else if (const auto *spin = qobject_cast<const QDoubleSpinBox *>(field))
-            result.insert(name, ScanGeometry::resolutionWord(control, spin->value()) / control.scale());
+        const auto target = ScanGeometry::resolutionWord(control, preferences.value(name, 100));
+        if (target > 0)
+            result.insert(name, target / control.scale());
     }
     return result;
 }
@@ -844,8 +805,12 @@ void MainWindow::openApplicationSettings()
 {
     if (m_applicationSettings)
         return;
-    auto *dialog = new ApplicationSettings(this);
+    auto *dialog = new ApplicationSettings(m_scanners.snapshot(), previewPreferences(), this);
     m_applicationSettings = dialog;
+    connect(dialog, &ApplicationSettings::previewResolutionChanged, this, [this](const QString &name, double dpi) {
+        m_previewPreferences.insert(name, dpi);
+        QSettings().setValue(u"ScanPreview/"_s + name, dpi);
+    });
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     connect(dialog, &QDialog::finished, this, [this] { m_applicationSettings.clear(); });
     connect(dialog, &ApplicationSettings::targetChanged, this, [this] {
@@ -1013,7 +978,6 @@ void MainWindow::closeEvent(QCloseEvent *event)
     settings.beginGroup(u"MainWindow"_s);
     settings.setValue(u"geometry"_s, saveGeometry());
     settings.setValue(u"splitter"_s, m_workspace->saveState());
-    settings.setValue(u"advancedExpanded"_s, m_advanced->isChecked());
     if (m_documentActive)
         clearDocument();
     QMainWindow::closeEvent(event);

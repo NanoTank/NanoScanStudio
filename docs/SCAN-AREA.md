@@ -1,18 +1,22 @@
 # Flatbed preview and physical scan area
 
-Choose a flatbed source and set **Preview resolution** in Scan settings.
+Choose a flatbed source and set **Preview resolution** under
+**Settings → Scan preview**.
 The initial setting is 100 dpi when supported, otherwise the nearest
 available value. Discrete lists expose all positive values. Range
 controls use the backend's native precision and quantization. Where
 the backend exposes independent axis controls, the preview can use
-separate X and Y settings.
+separate X and Y settings. The application stores these preferences.
+An applied scan profile can supply its own preview resolution.
 
 Select **Preview** to acquire the available flatbed surface. The GUI
 activates Scan Preview after image validation and the option restoration
-attempt. Preview never replaces the scan result. Both captures
-use the existing worker, native samples and private job store. Preview
-uses normal acquisition mode and applies no automatic tone correction
-or sharpening. Manually selected backend image settings still apply.
+attempt. The preview prefers a fast color mode advertised by the
+scanner, then an ordinary color mode or the current mode. An incompatible
+preview resolution causes a return to the original mode before
+acquisition. The scanner supplies the preview's native samples. The
+temporary mode and related settings are restored after capture.
+Changing the final scan mode keeps the existing preview visible.
 
 - Drag with the left mouse button to draw one rectangle. Drag its
   interior to move it, or use one of the eight handles to resize it.
@@ -26,8 +30,9 @@ or sharpening. Manually selected backend image settings still apply.
   supplies usable bounds.
 - The solid outline is the selection. The dashed outline represents
   the safety margin inside the reachable area. The margin defaults
-  to 1 mm on each side and can be changed or switched off. The output
-  includes the margin and any outward quantization.
+  to 1 mm on each side. Set it under **Advanced scanner settings →
+  Geometry**. The output includes the margin and any outward
+  quantization.
 - **Scan** uses the main resolution. The result switches tabs after
   validation and confirmation if it replaces an unsaved scan.
   Return to Scan Preview to reuse the existing image and selection.
@@ -130,6 +135,14 @@ ruler movement, partial cells in reduced tiles and memory bounds.
 Virtual SANE checks exercise preview and main DPI, the full area,
 option read-back, failure and cancellation, rejected restoration,
 changed source, and the larger-area confirmation.
+
+The preview settings checks cover the dialog and its German labels,
+legacy profiles, fast color, ordinary color, and a grayscale-only
+fallback. They verify the original mode, depth and resolution after
+preview and the same preview page and selection after a mode change.
+One 100 dpi flatbed preview on the Brother system driver issued one
+JPEG scan request, delivered RGB, restored True Gray at 300 dpi and
+stayed visible when the final mode changed.
 
 ```bash
 ctest --test-dir build -R '^(gui\.|scanner\.capture$)' --output-on-failure

@@ -249,7 +249,6 @@ void MainWindow::finishProfile(const QStringList &unmatched)
     }
     if (!preview.isEmpty())
         differences.append(tr("Preview resolution"));
-    rebuildPreviewResolutions();
 
     if ((profile.selection.isValid() && (!ScanGeometry::flatbed(snapshot) || m_scanners.areaOptionsUncertain()))
         || !m_previewView->restoreProfileArea(profile.selection)) {

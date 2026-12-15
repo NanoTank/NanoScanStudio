@@ -4,6 +4,8 @@
 #include "externalapps.h"
 
 #include <QDialog>
+#include <QHash>
+#include <QJsonObject>
 
 class QComboBox;
 class QPushButton;
@@ -15,10 +17,12 @@ class ApplicationSettings final : public QDialog
     Q_OBJECT
 
 public:
-    explicit ApplicationSettings(QWidget *parent = nullptr);
+    ApplicationSettings(const QJsonObject &scannerOptions, const QHash<QString, double> &previewPreferences,
+                        QWidget *parent = nullptr);
 
 signals:
     void targetChanged();
+    void previewResolutionChanged(const QString &name, double dpi);
 
 private:
     void setTarget(const ExternalApps::Target &target);

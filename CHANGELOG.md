@@ -61,6 +61,9 @@
   by retrying once with a larger area and checking the delivered coverage.
 - Reuse a verified flatbed area correction for repeated scans with matching
   settings in the same scanner connection.
+- Move preview resolution to application settings and the safety margin to
+  advanced geometry. Prefer a native fast color mode for previews and restore
+  the scanner's final capture settings afterward.
 
 Phase 0.1 delivers documentation and repository configuration. Application
 development follows the [roadmap](docs/ROADMAP.md).

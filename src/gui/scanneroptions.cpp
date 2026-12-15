@@ -45,6 +45,12 @@ QString displayString(const QString &wire)
     return QByteArrayView(bytes).isValidUtf8() ? QString::fromUtf8(bytes) : wire;
 }
 
+bool groupNamed(const QJsonObject &option, QLatin1StringView name)
+{
+    return option.value("name"_L1).toString().compare(name, Qt::CaseInsensitive) == 0
+        || option.value("title"_L1).toString().trimmed().compare(name, Qt::CaseInsensitive) == 0;
+}
+
 QString optionTitle(const QJsonObject &option)
 {
     // Standard SANE option identifiers, independent of the backend's locale and labels.
@@ -201,11 +207,13 @@ void plainTooltip(QWidget *widget, const QString &text)
 
 } // namespace
 
-ScannerOptions::ScannerOptions(ScannerSession &session, QFormLayout *basic, QWidget *advanced, QObject *parent)
-    : QObject(parent), m_session(session), m_basic(basic), m_advanced(advanced), m_firstRow(basic->rowCount())
+ScannerOptions::ScannerOptions(ScannerSession &session, QFormLayout *basic, QWidget *advanced,
+                               QWidget *geometrySettings, QObject *parent)
+    : QObject(parent), m_session(session), m_basic(basic), m_advanced(advanced), m_geometrySettings(geometrySettings),
+      m_firstRow(basic->rowCount())
 {
     auto *layout = new QVBoxLayout(m_advanced);
-    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setContentsMargins(8, 6, 8, 6);
     connect(&m_session, &ScannerSession::optionsChanged, this, &ScannerOptions::rebuild, Qt::QueuedConnection);
     connect(&m_session, &ScannerSession::changed, this, &ScannerOptions::updateAvailability);
     rebuild();
@@ -261,6 +269,7 @@ void ScannerOptions::rebuild()
     }
 
     if (m_advancedContents) {
+        m_geometrySettings->setParent(m_advanced);
         delete m_advancedContents;
         m_advancedContents = nullptr;
     }
@@ -283,26 +292,41 @@ void ScannerOptions::rebuildAdvanced()
             basicIndices.insert(widget->property("optionIndex").toInt());
     }
 
+    const auto heading = [form](const QString &title) {
+        auto *label = new QLabel(title);
+        label->setTextFormat(Qt::PlainText);
+        label->setWordWrap(true);
+        auto font = label->font();
+        font.setBold(true);
+        label->setFont(font);
+        form->addRow(label);
+    };
+    const auto addGeometrySettings = [&] {
+        heading(tr("Geometry"));
+        form->addRow(m_geometrySettings);
+        m_geometrySettings->show();
+    };
     QString group;
+    bool geometryAdded = false;
     for (const auto &entry : records) {
         const auto option = entry.toObject();
         const int index = option.value("index"_L1).toInt();
         const auto type = option.value("type"_L1).toString();
         if (type == "group"_L1) {
-            group = optionTitle(option);
+            if (groupNamed(option, "geometry"_L1)) {
+                if (!geometryAdded)
+                    addGeometrySettings();
+                geometryAdded = true;
+                group.clear();
+            } else {
+                group = groupNamed(option, "mode"_L1) ? tr("Mode") : optionTitle(option);
+            }
             continue;
         }
         if (!index || basicIndices.contains(index) || !option.value("available"_L1).toBool(true))
             continue;
-        if (!group.isEmpty()) {
-            auto *heading = new QLabel(std::exchange(group, {}));
-            heading->setTextFormat(Qt::PlainText);
-            heading->setWordWrap(true);
-            auto font = heading->font();
-            font.setBold(true);
-            heading->setFont(font);
-            form->addRow(heading);
-        }
+        if (!group.isEmpty())
+            heading(std::exchange(group, {}));
         auto label = optionTitle(option);
         if (label.isEmpty())
             label = tr("Scanner option %1").arg(index);
@@ -317,6 +341,8 @@ void ScannerOptions::rebuildAdvanced()
         empty->setWordWrap(true);
         form->addRow(empty);
     }
+    if (!geometryAdded)
+        addGeometrySettings();
     updateAvailability();
 }
 

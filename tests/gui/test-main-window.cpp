@@ -221,7 +221,7 @@ private slots:
         QVERIFY(splitter && details);
         QCOMPARE(restored.size(), previousSize);
         QCOMPARE(splitter->sizes(), previousSplit);
-        QVERIFY(details->isVisible());
+        QVERIFY(!details->isVisible());
     }
 
     void toolbarIconPalette()

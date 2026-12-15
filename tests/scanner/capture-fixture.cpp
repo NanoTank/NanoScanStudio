@@ -40,6 +40,8 @@ std::atomic<int> canceled{0};
 std::atomic<bool> interrupt{false};
 int delivered = 0;
 int writes = 0;
+constexpr char FastColor[] = "24bit Color[Fast]";
+bool previewUsesFastMode = false;
 
 bool planar()
 {
@@ -77,6 +79,7 @@ bool virtualAcquisition()
 {
     return scenario().empty() || scenario() == "direct-only" || scenario() == "unreachable"
         || scenario() == "virtual-paced" || scenario().starts_with("virtual-area-")
+        || scenario().starts_with("virtual-preview-")
         || scenario().starts_with("source-") || scenario() == "profile-depth-eight";
 }
 
@@ -162,6 +165,28 @@ extern "C" SANE_Status sane_get_devices(const SANE_Device ***devices, SANE_Bool 
 extern "C" const SANE_Option_Descriptor *sane_get_option_descriptor(SANE_Handle handle, SANE_Int index)
 {
     const auto *descriptor = next<decltype(&sane_get_option_descriptor)>("sane_get_option_descriptor")(handle, index);
+    if (descriptor && scenario().starts_with("virtual-preview-")) {
+        if (descriptor->type == SANE_TYPE_GROUP && descriptor->title
+            && std::string_view(descriptor->title) == "Scan Mode") {
+            thread_local SANE_Option_Descriptor group;
+            group = *descriptor;
+            group.title = "Mode";
+            return &group;
+        }
+        if (descriptor->name && std::string_view(descriptor->name) == "mode") {
+            static const SANE_String_Const fastChoices[]{"Gray", "Color", FastColor, nullptr};
+            static const SANE_String_Const grayChoices[]{"Gray", nullptr};
+            thread_local SANE_Option_Descriptor mode;
+            mode = *descriptor;
+            if (scenario() == "virtual-preview-fast") {
+                mode.constraint.string_list = fastChoices;
+                mode.size = sizeof(FastColor);
+            } else if (scenario() == "virtual-preview-gray-only") {
+                mode.constraint.string_list = grayChoices;
+            }
+            return &mode;
+        }
+    }
     if (scenario() == "profile-depth-eight" && descriptor && descriptor->name
         && std::string_view(descriptor->name) == "depth") {
         static const SANE_Word choices[]{1, 8};
@@ -186,6 +211,37 @@ extern "C" SANE_Status sane_control_option(SANE_Handle handle, SANE_Int index, S
                                              void *value, SANE_Int *info)
 {
     const auto control = next<decltype(&sane_control_option)>("sane_control_option");
+    if (scenario() == "virtual-preview-fast") {
+        const auto *descriptor = sane_get_option_descriptor(handle, index);
+        if (descriptor && descriptor->name && std::string_view(descriptor->name) == "mode") {
+            if (action == SANE_ACTION_GET_VALUE && previewUsesFastMode) {
+                std::strcpy(static_cast<char *>(value), FastColor);
+                return SANE_STATUS_GOOD;
+            }
+            if (action == SANE_ACTION_SET_VALUE) {
+                const bool fast = std::strcmp(static_cast<const char *>(value), FastColor) == 0;
+                char color[] = "Color";
+                const auto status = control(handle, index, action, fast ? color : value, info);
+                if (status != SANE_STATUS_GOOD)
+                    return status;
+                previewUsesFastMode = fast;
+                if (fast) {
+                    SANE_Word count = 0;
+                    if (control(handle, 0, SANE_ACTION_GET_VALUE, &count, nullptr) == SANE_STATUS_GOOD) {
+                        for (int i = 1; i < count; ++i) {
+                            const auto *option = sane_get_option_descriptor(handle, i);
+                            if (option && option->name && std::string_view(option->name) == "depth") {
+                                SANE_Word depth = 8;
+                                control(handle, i, SANE_ACTION_SET_VALUE, &depth, nullptr);
+                                break;
+                            }
+                        }
+                    }
+                }
+                return status;
+            }
+        }
+    }
     if (action == SANE_ACTION_SET_VALUE && (scenario() == "source-adjusted" || scenario() == "source-reject")) {
         const auto *option = sane_get_option_descriptor(handle, index);
         if (option && option->name && std::string_view(option->name) == "source"
@@ -295,6 +351,11 @@ extern "C" SANE_Status sane_start(SANE_Handle handle)
         return SANE_STATUS_GOOD;
     }
     if (virtualAcquisition()) {
+        if (scenario().starts_with("virtual-preview-")) {
+            mark("preview-captures", true);
+            if (previewUsesFastMode)
+                mark("preview-fast-capture");
+        }
         if (pacedAcquisition()) {
             pacedDeviceThread = true;
             pacedCancellation = false;
