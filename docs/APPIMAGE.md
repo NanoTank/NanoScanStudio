@@ -1,12 +1,12 @@
 # AppImage and desktop integration
 
-`NanoScanStudio-1.0.0-rc1-x86_64.AppImage` is the Linux x86_64 acceptance
-package for Phase 6.1. The SHA-256 file accompanies the executable.
+`NanoScanStudio-1.0.0-x86_64.AppImage` is the Linux x86_64 package for 1.0.0.
+The SHA-256 file accompanies the executable.
 
 ```bash
-sha256sum -c NanoScanStudio-1.0.0-rc1-x86_64.AppImage.sha256
-chmod +x NanoScanStudio-1.0.0-rc1-x86_64.AppImage
-./NanoScanStudio-1.0.0-rc1-x86_64.AppImage
+sha256sum -c NanoScanStudio-1.0.0-x86_64.AppImage.sha256
+chmod +x NanoScanStudio-1.0.0-x86_64.AppImage
+./NanoScanStudio-1.0.0-x86_64.AppImage
 ```
 
 The desktop entry, installed application icon and Qt desktop file name use
@@ -26,8 +26,11 @@ The exact remaining library SONAMEs and their Ubuntu packages are in
 use a writable [private disk-backed cache](SCAN-CAPTURE.md).
 The Type 2 runtime normally mounts with FUSE. Where FUSE mounting is
 unavailable, run the same file with `--appimage-extract-and-run`.
-Ubuntu 26.04 with KDE Plasma is the workstation used for the integration
-checks. Other distributions need their own verification.
+Phase 6.1 verified desktop integration on Ubuntu 26.04 with KDE Plasma
+under Wayland and XWayland. The window can show the wrong icon under
+KDE Wayland. Ubuntu 24.04 was checked for offscreen startup in the build
+container. Standalone Xorg, other desktops and other distributions were
+untested. [Release notes](RELEASE-NOTES-1.0.0.md)
 [AppImage runtime](https://docs.appimage.org/user-guide/run-appimages.html)
 
 ## System SANE and Brother color mode
@@ -67,7 +70,7 @@ and standard coreutils, run from the project checkout:
 
 ```bash
 bash packaging/appimage/build.sh dist --verify
-(cd dist && sha256sum -c NanoScanStudio-1.0.0-rc1-x86_64.AppImage.sha256)
+(cd dist && sha256sum -c NanoScanStudio-1.0.0-x86_64.AppImage.sha256)
 ```
 
 The output directory must have unused filenames. The build fixes the
@@ -87,6 +90,8 @@ and build information. To retrieve a bundled Ubuntu source package,
 enable `deb-src` at the pinned archive snapshot and use the exact source
 package and version from that list. See the [third-party notices](../THIRD_PARTY_NOTICES.md)
 and [Ubuntu snapshot documentation](https://ubuntu.com/server/docs/how-to/software/snapshot-service/).
+Use `bash packaging/appimage/build.sh dist --sources` to produce the
+third-party source archive alongside the AppImage in a single build.
 
 ## Manual GitHub Actions build
 
@@ -94,11 +99,18 @@ The workflow file must be present on the repository's default branch
 before GitHub enables manual dispatch.
 [GitHub manual workflow runs](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
 
-In GitHub, open **Actions → AppImage → Run workflow**, select the branch
-to build, and start the run. The job runs the packaging script once on
-an Ubuntu 24.04 x86_64 runner and verifies the SHA-256 checksum before upload.
+After the release changes have been merged, open **Actions → AppImage →
+Run workflow**, select `main`, and start the run. The job builds once on
+an Ubuntu 24.04 x86_64 runner, gathers the exact Ubuntu source packages
+and pinned runtime sources, archives the selected Git commit, and verifies
+the AppImage SHA-256 checksum before upload.
 
-Download and unzip **NanoScanStudio-1.0.0-rc1-x86_64** under **Artifacts**
-on the completed run. The archive is retained for seven days. It contains
-the AppImage and its checksum file. Use the commands at the top of this
-guide to verify the file and restore executable permission.
+Download and unzip **NanoScanStudio-1.0.0-x86_64** under **Artifacts**
+on the completed run. The download is retained for seven days. For
+distribution, publish all four files together and keep both source
+archives accessible for as long as the AppImage is offered.
+
+- `NanoScanStudio-1.0.0-x86_64.AppImage`
+- `NanoScanStudio-1.0.0-x86_64.AppImage.sha256`
+- `NanoScanStudio-1.0.0-source.tar.gz`
+- `NanoScanStudio-1.0.0-x86_64-third-party-sources.tar.gz`

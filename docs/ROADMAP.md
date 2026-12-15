@@ -61,7 +61,7 @@ acceptance.
 | 3.2 | [Preview scan and physical scan-area selection](SCAN-AREA.md). | Verify millimeter rulers, separate preview resolution, physical selection and numerical entry, safety margin, device read-back and retained preview. Check coverage with a measured fixture. |
 | 3.3 | [Image diagnostics](IMAGE-DIAGNOSTICS.md) and [milestone acceptance](PHASE-3-ACCEPTANCE.md). | Verify histograms and clipping across bit depths. Run the full production suite once and consolidate the phase 3 acceptance evidence. |
 
-## Version 1.0
+## Version 1.0.0
 
 Prioritize the features needed for a reliable daily scanning workflow.
 Data integrity, scan quality and reliability remain acceptance criteria.
@@ -77,19 +77,16 @@ problem justifies the work.
 | 4.3 | Implemented [scan profiles and scanner ICC assignment](SCAN-PROFILES.md). | Personally accepted, including the per-scanner default profile. [Phase 4 acceptance](PHASE-4-ACCEPTANCE.md) |
 | 5 | Implemented [single-page and multipage PDF export](PDF-EXPORT.md). | The [phase 5 milestone report](PHASE-5-ACCEPTANCE.md) records verification and provides the Release acceptance build. |
 | 5.1 | Implemented [same-setting multi-sampling](MULTI-SAMPLING.md) and a local acceptance tool. | Personally accepted by the project owner using the comparison images and measurements. [Multi-sampling milestone](PHASE-5-MULTI-SAMPLING-ACCEPTANCE.md) |
-| 5.2 | Integrated [automatic flatbed multi-sampling](MULTI-SAMPLING.md#scanning-in-the-application), scan profiles, recovery and 16-bit results. | [Multi-sampling milestone](PHASE-5-MULTI-SAMPLING-ACCEPTANCE.md) records verification and the Release acceptance build. Personally accepted by the project owner. Worker reconnection remains a Phase 6.2 check. |
-| 6.1 | Build the [Linux x86_64 AppImage](APPIMAGE.md) with Qt SVG, the scanner worker and desktop integration. | [Targeted package verification](PHASE-6.1-ACCEPTANCE.md) completed. Local Release Candidate supplied for acceptance. |
-| 6.2 | Complete final acceptance for version 1.0. | Run the full suite and the final hardware checks, including reconnect after forced worker exit. |
+| 5.2 | Integrated [automatic flatbed multi-sampling](MULTI-SAMPLING.md#scanning-in-the-application), scan profiles, recovery and 16-bit results. | [Multi-sampling milestone](PHASE-5-MULTI-SAMPLING-ACCEPTANCE.md) records verification and the Release acceptance build. Personally accepted by the project owner. |
+| 6.1 | Build the [Linux x86_64 AppImage](APPIMAGE.md) with Qt SVG, the scanner worker and desktop integration. | [Targeted package verification](PHASE-6.1-ACCEPTANCE.md) completed. The owner downloaded and started the GitHub Actions build. |
+| 6.2 | Prepare release 1.0.0, including source distribution and bilingual release notes. | [Final acceptance](PHASE-6.2-ACCEPTANCE.md). The final AppImage and source archives are built by manual GitHub Actions dispatch after merge. |
 
-### Open acceptance checks
+### Recorded limitations
 
-- **6** Compare startup under equivalent conditions. The owner
-  reported that phase 3.2 felt slightly slower than earlier builds
-  and still found startup satisfactory.
-- **6** Check absolute physical coverage using a measured flatbed
-  reference when available. The phase 3 evidence uses reported
-  coordinates and delivered raster dimensions. Independent
-  measurement remains open.
+The [release notes](RELEASE-NOTES-1.0.0.md) record open checks and tested
+environments, including worker reconnection and absolute scan coverage.
+The owner reported satisfactory startup in Phase 3.2. A controlled timing
+comparison with earlier builds remains open.
 
 ### Later versions
 

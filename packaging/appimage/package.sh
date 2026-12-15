@@ -6,7 +6,7 @@ export LC_ALL=C TZ=UTC SOURCE_DATE_EPOCH=1797358707
 export QT_RCC_SOURCE_DATE_OVERRIDE="$SOURCE_DATE_EPOCH" QT_HASH_SEED=0
 umask 022
 cd /work
-filename=NanoScanStudio-1.0.0-rc1-x86_64.AppImage
+filename=NanoScanStudio-1.0.0-x86_64.AppImage
 
 build() {
     local run=$1
@@ -34,6 +34,11 @@ if [[ ${1-} == --verify ]]; then
     build second
     cmp "/work/first/$filename" "/work/second/$filename"
     echo "Independent build directories produced identical AppImages."
+fi
+if [[ ${1-} == --sources ]]; then
+    bash /source/packaging/appimage/sources.sh \
+        /work/first/AppDir/usr/share/licenses/nanoscanstudio \
+        "/work/${filename%.AppImage}-third-party-sources.tar.gz"
 fi
 mv -- "/work/first/$filename" "$filename"
 sha256sum "$filename" > "$filename.sha256"

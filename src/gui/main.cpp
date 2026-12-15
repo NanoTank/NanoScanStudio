@@ -13,6 +13,7 @@ int main(int argc, char **argv)
     QApplication app(argc, argv);
     app.setOrganizationName(QStringLiteral("NanoTank"));
     app.setApplicationName(QStringLiteral("NanoScanStudio"));
+    app.setApplicationVersion(QStringLiteral(NANOSCANSTUDIO_VERSION));
     app.setApplicationDisplayName(QStringLiteral("NanoScan Studio"));
     app.setDesktopFileName(QStringLiteral("io.github.nanotank.NanoScanStudio"));
     QIcon icon;

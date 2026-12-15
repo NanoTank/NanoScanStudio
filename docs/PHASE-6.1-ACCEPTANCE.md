@@ -48,5 +48,7 @@ setting on the device. Direct confirmation of the `C=NONE` configuration
 remains open. The [AppImage guide](APPIMAGE.md#system-sane-and-brother-color-mode)
 documents the manual INI option.
 
-Phase 6.2 covers the complete production test suite and final hardware
-acceptance, including reconnect after forced worker exit.
+The project owner later downloaded the Phase 6.1 AppImage built by
+GitHub Actions and successfully started it. The
+[Phase 6.2 report](PHASE-6.2-ACCEPTANCE.md) records the release preparation
+and outstanding checks.

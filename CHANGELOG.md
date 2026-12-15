@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.0
 
 - Established the NanoScan Studio project in phase 0.1, with bilingual
   project overviews, product requirements, a feasibility roadmap, and
@@ -72,6 +72,8 @@
   export paths and lossless TIFF handoff.
 - Added a reproducible Linux x86_64 AppImage with Qt SVG, the scanner
   worker, system SANE integration and a consistent desktop icon ID.
+- Prepared the final AppImage, SHA-256 checksum and matching project and
+  third-party source archives for distribution.
 
-Phase 0.1 delivers documentation and repository configuration. Application
-development follows the [roadmap](docs/ROADMAP.md).
+[Release notes](docs/RELEASE-NOTES-1.0.0.md) ·
+[Versionshinweise](docs/RELEASE-NOTES-1.0.0.de.md)
