@@ -8,15 +8,17 @@ scanner registry the window stays ready for setup.
 The scanner bar limits the selector to 500 logical pixels, with the
 connection state immediately beside it. The left pane holds scan
 settings and scrolls as available height shrinks. Advanced options
-start collapsed. The horizontal splitter can be dragged or adjusted
-with the arrow keys while its handle has focus.
+start collapsed and open inside an indented frame. The horizontal
+splitter can be dragged or adjusted with the arrow keys while its
+handle has focus.
 
 Scan Preview and Scan Result are separate tabs with their own canvases
 and left-aligned toolbars. Each view retains its zoom and image position.
 The [image view](IMAGE-VIEW.md) fits a new validated scan to the result
 tab and supports native pixel inspection and navigation. Scan Preview has
-[physical rulers and area editors](SCAN-AREA.md), and the settings pane
-provides preview resolution and safety margin controls. Both views show
+[physical rulers and area editors](SCAN-AREA.md). Preview resolution is
+available under **Settings → Scan preview**. The safety margin is
+under **Advanced scanner settings → Geometry**. Both views show
 capture metadata below the image. Scan Result has a collapsible [diagnostics panel](IMAGE-DIAGNOSTICS.md) and
 reserves controls for color, deskew, crop and comparison.
 
@@ -61,8 +63,8 @@ approved icon at its supplied sizes and installs the same sizes in the
 the embedded German catalog for German UI locales and uses the English
 source strings otherwise. [Qt desktop entry association](https://doc.qt.io/qt-6/qguiapplication.html#desktopFileName-prop)
 
-Window geometry, the splitter position and the advanced section state
-are saved under `MainWindow` using `QSettings`. The scanner registry
+Window geometry and the splitter position are saved under
+`MainWindow` using `QSettings`. The scanner registry
 and selected entry are saved separately under `Scanners`. On Wayland,
 window placement remains under compositor control.
 
@@ -91,8 +93,8 @@ local scanner configuration. The German catalog and window icon are
 embedded in the GUI executable.
 
 ```bash
-cmake --install build --prefix "$PWD/build-image-view-3.3-acceptance"
-./build-image-view-3.3-acceptance/bin/nanoscanstudio
+cmake --install build --prefix "$PWD/build-preview-settings-acceptance"
+./build-preview-settings-acceptance/bin/nanoscanstudio
 ```
 
 ## Verification

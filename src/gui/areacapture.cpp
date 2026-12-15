@@ -4,6 +4,7 @@
 #include "scangeometry.h"
 
 #include <QJsonArray>
+#include <QRegularExpression>
 
 #include <algorithm>
 #include <cmath>
@@ -39,6 +40,39 @@ bool sameScanMode(const QJsonObject &before, const QJsonObject &after)
 {
     return option(before, "mode"_L1).value("value"_L1) == option(after, "mode"_L1).value("value"_L1)
         && option(before, "depth"_L1).value("value"_L1) == option(after, "depth"_L1).value("value"_L1);
+}
+
+QString preferredPreviewMode(const QJsonObject &mode)
+{
+    static const QRegularExpression color(u"\\b(colou?r|rgb)\\b"_s, QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression fast(u"\\bfast\\b"_s, QRegularExpression::CaseInsensitiveOption);
+    const auto rank = [&](const QString &value) {
+        return color.match(value).hasMatch() ? (fast.match(value).hasMatch() ? 2 : 1) : 0;
+    };
+    auto preferred = mode.value("value"_L1).toString();
+    const auto domain = mode.value("constraint"_L1).toObject();
+    if (preferred.isEmpty() || !mode.value("writable"_L1).toBool() || domain.value("kind"_L1) != "strings"_L1)
+        return preferred;
+    for (const auto &value : domain.value("values"_L1).toArray()) {
+        const auto candidate = value.toString();
+        if (rank(candidate) > rank(preferred))
+            preferred = candidate;
+    }
+    return preferred;
+}
+
+bool previewResolutionsAvailable(const QJsonObject &snapshot, const QHash<QString, double> &resolutions)
+{
+    for (auto it = resolutions.cbegin(); it != resolutions.cend(); ++it) {
+        const auto name = it.key().toLatin1();
+        const WordOption control{option(snapshot, QLatin1StringView(name))};
+        if (!control.valid() || control.unit() != "dpi"_L1)
+            return false;
+        const auto word = control.writable() ? resolutionWord(control, it.value()) : control.value();
+        if (std::abs(word / control.scale() - it.value()) > Epsilon)
+            return false;
+    }
+    return true;
 }
 
 } // namespace
@@ -173,6 +207,28 @@ void ScannerSession::advanceAreaScan()
                 && writeAreaOption(hint, false))
                 return;
             fail(tr("The scanner could not leave its automatic preview mode."));
+            return;
+        }
+        const auto mode = option(scan.current, "mode"_L1);
+        const auto currentMode = mode.value("value"_L1);
+        const auto originalMode = option(scan.original, "mode"_L1).value("value"_L1);
+        const auto modeAttempts = scan.attempts.value(u"mode"_s);
+        if (modeAttempts == 0) {
+            const auto preferred = preferredPreviewMode(mode);
+            if (!preferred.isEmpty() && preferred != currentMode.toString()) {
+                if (writeAreaOption(mode, preferred))
+                    return;
+                fail(tr("The scanner could not set the preview mode."));
+                return;
+            }
+        } else if (currentMode != originalMode
+                   && (!flatbed(scan.current) || !bounds(scan.current).isValid()
+                       || option(scan.current, "source"_L1).value("value"_L1)
+                           != option(scan.original, "source"_L1).value("value"_L1)
+                       || !previewResolutionsAvailable(scan.current, scan.resolutions))) {
+            if (modeAttempts == 1 && writeAreaOption(mode, originalMode))
+                return;
+            fail(tr("The scanner could not restore the scan mode for the preview."));
             return;
         }
         if (!flatbed(scan.current)) {
@@ -365,19 +421,23 @@ void ScannerSession::restoreNextOption()
     // axis, reopen an expanding edge before moving the opposite edge inward.
     const auto priority = [&](const QJsonObject &previous) {
         const auto name = previous.value("name"_L1).toString();
-        if (name == "preview"_L1 || name == "source"_L1 || name == "resolution-bind"_L1)
+        if (name == "preview"_L1 || name == "source"_L1)
             return 0;
-        if (name == "resolution"_L1 || name == "x-resolution"_L1 || name == "y-resolution"_L1)
+        if (name == "mode"_L1)
             return 1;
+        if (name == "resolution-bind"_L1)
+            return 2;
+        if (name == "depth"_L1 || name == "resolution"_L1 || name == "x-resolution"_L1 || name == "y-resolution"_L1)
+            return 3;
         for (size_t i = 0; i < EdgeNames.size(); ++i) {
             if (name != QLatin1StringView(EdgeNames[i]))
                 continue;
             const WordOption current{actual.value(name)};
             const WordOption wanted{previous};
             const bool expanding = i < 2 ? wanted.value() < current.value() : wanted.value() > current.value();
-            return expanding ? 3 : 4;
+            return expanding ? 5 : 6;
         }
-        return 2;
+        return 4;
     };
     std::ranges::sort(candidates, [&](const auto &a, const auto &b) {
         return std::pair{priority(a), a.value("index"_L1).toInt()}

@@ -3,6 +3,8 @@
 ## Scan profiles
 
 Set up the scanner in the normal Scan settings, preview and area controls.
+Set the preview resolution in **Settings → Scan preview** and the
+safety margin under **Advanced scanner settings → Geometry**.
 To record export defaults, choose them in Save and accept the dialog.
 Use the menu next to **Scan profile** to create a named profile from the
 current settings. The same menu updates a selected profile from the live

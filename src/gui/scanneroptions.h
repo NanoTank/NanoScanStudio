@@ -16,7 +16,8 @@ class ScannerOptions final : public QObject
     Q_OBJECT
 
 public:
-    ScannerOptions(ScannerSession &session, QFormLayout *basic, QWidget *advanced, QObject *parent);
+    ScannerOptions(ScannerSession &session, QFormLayout *basic, QWidget *advanced, QWidget *geometrySettings,
+                   QObject *parent);
     void setAdvancedVisible(bool visible);
 
 private:
@@ -33,6 +34,7 @@ private:
     ScannerSession &m_session;
     QFormLayout *m_basic;
     QWidget *m_advanced;
+    QWidget *m_geometrySettings;
     QWidget *m_advancedContents = nullptr;
     int m_firstRow;
     int m_basicRows = 0;

@@ -12,7 +12,6 @@
 class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
-class QFormLayout;
 class QLabel;
 class QMessageBox;
 class QProgressBar;
@@ -53,7 +52,7 @@ private:
     void rebuildPicker();
     void updateScannerUi();
     void updateAreaContext();
-    void rebuildPreviewResolutions();
+    QHash<QString, double> previewPreferences() const;
     QHash<QString, double> previewResolutions() const;
     void manageScanners();
     void offerResult();
@@ -84,7 +83,6 @@ private:
 
     ScannerSession m_scanners;
     QSplitter *m_workspace = nullptr;
-    QToolButton *m_advanced = nullptr;
     QComboBox *m_picker = nullptr;
     QComboBox *m_profilePicker = nullptr;
     QToolButton *m_profileMenu = nullptr;
@@ -99,8 +97,6 @@ private:
     QPushButton *m_save = nullptr;
     QTabWidget *m_views = nullptr;
     ScanView *m_previewView = nullptr;
-    QFormLayout *m_previewSettings = nullptr;
-    QHash<QString, QWidget *> m_previewFields;
     QHash<QString, double> m_previewPreferences;
     QString m_previewDevice;
     QString m_areaSession;

@@ -10,6 +10,8 @@
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFileDialog>
+#include <QFrame>
+#include <QGroupBox>
 #include <QInputDialog>
 #include <QLabel>
 #include <QJsonArray>
@@ -31,6 +33,8 @@
 #include <QToolButton>
 #include <QTranslator>
 #include <QtTest>
+
+#include <algorithm>
 
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -77,6 +81,26 @@ ScanView *resultView(const MainWindow &window)
 {
     const auto *tabs = named<QTabWidget>(window, "scanViews"_L1);
     return qobject_cast<ScanView *>(tabs->widget(1));
+}
+
+QDialog *openSettings(const MainWindow &window)
+{
+    button(window, "applicationSettings"_L1)->click();
+    for (auto *dialog : window.findChildren<QDialog *>(u"applicationSettingsDialog"_s))
+        if (dialog->isVisible())
+            return dialog;
+    return nullptr;
+}
+
+std::optional<double> previewDpi(const MainWindow &window)
+{
+    auto *dialog = openSettings(window);
+    if (!dialog)
+        return {};
+    const auto *field = named<QDoubleSpinBox>(*dialog, "preview-resolution"_L1);
+    const auto value = field ? std::optional(field->value()) : std::nullopt;
+    dialog->reject();
+    return value;
 }
 
 ScannerController::Options options()
@@ -777,9 +801,13 @@ private slots:
             QCOMPARE(depth(window), 16);
             enter(named<QLineEdit>(window, "option-resolution"_L1), u"75"_s);
             QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled() && resolution(window) == 75.0, WaitMs);
-            auto *previewResolution = named<QDoubleSpinBox>(window, "preview-resolution"_L1);
+            auto *settings = openSettings(window);
+            QVERIFY(settings);
+            auto *previewResolution = named<QDoubleSpinBox>(*settings, "preview-resolution"_L1);
+            QVERIFY(previewResolution);
             previewResolution->setValue(90);
             emit previewResolution->editingFinished();
+            settings->reject();
             named<QDoubleSpinBox>(window, "safetyMargin"_L1)->setValue(2.5);
             named<QDoubleSpinBox>(*preview(window), "areaWidth"_L1)->setValue(12);
             named<QDoubleSpinBox>(*preview(window), "areaHeight"_L1)->setValue(13);
@@ -817,7 +845,7 @@ private slots:
             activate(picker, picker->findText(u"Reference"_s));
             QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled() && depth(window) == 16 && resolution(window) == 75.0, WaitMs);
             QCOMPARE(preview(window)->selection(), area);
-            QCOMPARE(named<QDoubleSpinBox>(window, "preview-resolution"_L1)->value(), 90);
+            QCOMPARE(previewDpi(window), std::optional(90.0));
             QCOMPARE(named<QDoubleSpinBox>(window, "safetyMargin"_L1)->value(), 2.5);
             QCOMPARE(savePreferences().options.format, ImageExport::Format::Tiff);
             QVERIFY(!savePreferences().options.tiffCompressed);
@@ -961,7 +989,7 @@ private slots:
             QCOMPARE(profiles->currentData().toString(), standard.id);
             QCOMPARE(named<QComboBox>(restarted, "option-source"_L1)->currentData().value<QJsonValue>().toString(), u"Flatbed"_s);
             QCOMPARE(named<QComboBox>(restarted, "option-mode"_L1)->currentData().value<QJsonValue>().toString(), u"Gray"_s);
-            QCOMPARE(named<QDoubleSpinBox>(restarted, "preview-resolution"_L1)->value(), 90);
+            QCOMPARE(previewDpi(restarted), std::optional(90.0));
             QCOMPARE(preview(restarted)->selection(), standard.selection);
             QCOMPARE(named<QDoubleSpinBox>(restarted, "safetyMargin"_L1)->value(), 2.5);
             QVERIFY(!named<QCheckBox>(restarted, "marginEnabled"_L1)->isChecked());
@@ -1313,6 +1341,99 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!window.isVisible(), WaitMs);
     }
 
+    void coloredPreview_data()
+    {
+        QTest::addColumn<QByteArray>("scenario");
+        QTest::addColumn<bool>("fast");
+        QTest::addColumn<bool>("colored");
+        QTest::newRow("fast-color") << QByteArray("virtual-preview-fast") << true << true;
+        QTest::newRow("ordinary-color") << QByteArray("virtual-preview-color") << false << true;
+        QTest::newRow("keep-gray") << QByteArray("virtual-preview-gray-only") << false << false;
+    }
+
+    void coloredPreview()
+    {
+        QFETCH(QByteArray, scenario);
+        QFETCH(bool, fast);
+        QFETCH(bool, colored);
+        const Env preload("LD_PRELOAD", CAPTURE_FIXTURE);
+        const Env fixture("NANOSCAN_CAPTURE_FIXTURE", scenario);
+        remember(u"test:0"_s);
+        QSettings().setValue(u"ScanPreview/resolution"_s, 80);
+        QSettings().setValue(u"MainWindow/advancedExpanded"_s, true);
+        const auto count = [&] { return QFileInfo(m_settings.filePath(u"preview-captures"_s)).size(); };
+        const auto fastMark = m_settings.filePath(u"preview-fast-capture"_s);
+        QFile::remove(fastMark);
+        const auto before = count();
+        QTranslator translator;
+        QVERIFY(translator.load(QStringLiteral(GUI_TRANSLATION)));
+        qApp->installTranslator(&translator);
+        const auto removeTranslator = qScopeGuard([&] { qApp->removeTranslator(&translator); });
+        MainWindow window(nullptr, options());
+        window.show();
+        auto *scan = button(window, "startScan"_L1);
+        auto *start = button(window, "startPreview"_L1);
+        auto *preview = qobject_cast<ScanView *>(named<QTabWidget>(window, "scanViews"_L1)->widget(0));
+        auto *advanced = named<QToolButton>(window, "advancedSettings"_L1);
+        auto *details = named<QFrame>(window, "advancedDetails"_L1);
+        QVERIFY(!advanced->isChecked() && !details->isVisible());
+        QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled() && named<QComboBox>(window, "option-mode"_L1), WaitMs);
+        auto *mode = named<QComboBox>(window, "option-mode"_L1);
+        const auto gray = choiceFor(mode, u"Gray"_s);
+        QVERIFY(gray >= 0);
+        activate(mode, gray);
+        const auto modeValue = [&] {
+            const auto *choice = named<QComboBox>(window, "option-mode"_L1);
+            return choice ? choice->currentData().value<QJsonValue>().toString() : QString{};
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(modeValue(), u"Gray"_s, WaitMs);
+        QTRY_VERIFY_WITH_TIMEOUT(start->isEnabled(), WaitMs);
+        auto *settings = openSettings(window);
+        QVERIFY(settings);
+        const auto *group = named<QGroupBox>(*settings, "scanPreviewSettings"_L1);
+        QVERIFY(group && group->title() == u"Scanvorschau"_s);
+        QCOMPARE(named<QDoubleSpinBox>(*group, "preview-resolution"_L1)->value(), 80);
+        settings->reject();
+
+        advanced->click();
+        QVERIFY(details->isVisible());
+        QTRY_VERIFY(named<QDoubleSpinBox>(*details, "safetyMargin"_L1)->isVisible());
+        const auto labels = details->findChildren<QLabel *>();
+        QVERIFY(std::ranges::any_of(labels, [](const auto *label) { return label->text() == u"Geometrie"_s; }));
+        if (fast)
+            QVERIFY(std::ranges::any_of(labels, [](const auto *label) { return label->text() == u"Modus"_s; }));
+        const auto finalDepth = named<QComboBox>(window, "option-depth"_L1)->currentData().value<QJsonValue>();
+        start->click();
+        QTRY_VERIFY_WITH_TIMEOUT(preview->page() && scan->isEnabled(), WaitMs);
+        const auto original = preview->page();
+        QCOMPARE(original->image().geometry.xDpi, std::optional(80.0));
+        QCOMPARE(original->image().frames.front().format, colored ? Capture::Format::Rgb : Capture::Format::Gray);
+        if (fast)
+            QCOMPARE(original->image().frames.front().depth, 8);
+        QCOMPARE(QFileInfo::exists(fastMark), fast);
+        QCOMPARE(count() - before, 1);
+        QTRY_COMPARE_WITH_TIMEOUT(modeValue(), u"Gray"_s, WaitMs);
+        QCOMPARE(named<QComboBox>(window, "option-depth"_L1)->currentData().value<QJsonValue>(), finalDepth);
+        QCOMPARE(named<QLineEdit>(window, "option-resolution"_L1)->text().toDouble(), 50);
+
+        if (colored) {
+            const QRectF target(1, 2, 12, 14);
+            QVERIFY(preview->restoreProfileArea(target));
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+            mode = named<QComboBox>(window, "option-mode"_L1);
+            const auto color = choiceFor(mode, u"Color"_s);
+            QVERIFY(color >= 0);
+            activate(mode, color);
+            QTRY_COMPARE_WITH_TIMEOUT(modeValue(), u"Color"_s, WaitMs);
+            QCOMPARE(preview->page(), original);
+            QCOMPARE(preview->selection(), target);
+            QVERIFY(preview->selectionCurrent());
+            QCOMPARE(count() - before, 1);
+        }
+        window.close();
+        QTRY_VERIFY_WITH_TIMEOUT(!window.isVisible(), WaitMs);
+    }
+
     void previewAndPhysicalArea()
     {
         const Env preload("LD_PRELOAD", CAPTURE_FIXTURE);
@@ -1330,7 +1451,11 @@ private slots:
         auto *canvas = preview->findChild<ImageCanvas *>();
         const auto *status = named<QLabel>(window, "scanStatus"_L1);
         QTRY_VERIFY_WITH_TIMEOUT(start->isEnabled(), WaitMs);
-        QCOMPARE(named<QDoubleSpinBox>(window, "preview-resolution"_L1)->value(), 100);
+        const auto *details = named<QFrame>(window, "advancedDetails"_L1);
+        QVERIFY(details && !details->isVisible() && details->frameShape() == QFrame::StyledPanel);
+        QVERIFY(!named<QDoubleSpinBox>(window, "preview-resolution"_L1));
+        QCOMPARE(previewDpi(window), std::optional(100.0));
+        QVERIFY(named<QDoubleSpinBox>(*details, "safetyMargin"_L1));
         QCOMPARE(named<QDoubleSpinBox>(window, "safetyMargin"_L1)->value(), 1);
         auto *width = named<QDoubleSpinBox>(*preview, "areaWidth"_L1);
         auto *height = named<QDoubleSpinBox>(*preview, "areaHeight"_L1);
@@ -1384,8 +1509,14 @@ private slots:
         named<QToolButton>(window, "advancedSettings"_L1)->click();
         QCOMPARE(named<QLineEdit>(window, "option-resolution"_L1)->text().toDouble(), 50);
         QCOMPARE(named<QLineEdit>(window, "option-br-x"_L1)->text().toDouble(), 30);
-        auto *previewDpi = named<QDoubleSpinBox>(window, "preview-resolution"_L1);
-        enter(previewDpi->findChild<QLineEdit *>(), u"75"_s);
+        const QPointer<QDialog> settings = openSettings(window);
+        QVERIFY(settings);
+        auto *dpi = named<QDoubleSpinBox>(*settings, "preview-resolution"_L1);
+        QVERIFY(dpi);
+        enter(dpi->findChild<QLineEdit *>(), u"75"_s);
+        if (settings)
+            settings->reject();
+        QCOMPARE(QSettings().value(u"ScanPreview/resolution"_s).toDouble(), 75);
         start->click();
         QTRY_COMPARE_WITH_TIMEOUT(status->text(), u"Scanning…"_s, WaitMs);
         QVERIFY(cancel->isEnabled());
@@ -1396,7 +1527,7 @@ private slots:
         QCOMPARE(result->page(), originalResult);
         QCOMPARE(named<QLineEdit>(window, "option-resolution"_L1)->text().toDouble(), 50);
         QCOMPARE(named<QLineEdit>(window, "option-br-x"_L1)->text().toDouble(), 30);
-        QCOMPARE(named<QDoubleSpinBox>(window, "preview-resolution"_L1)->value(), 75);
+        QCOMPARE(previewDpi(window), std::optional(75.0));
 
         auto *readError = named<QComboBox>(window, "option-read-return-value"_L1);
         activate(readError, choiceFor(readError, u"SANE_STATUS_JAMMED"_s));
