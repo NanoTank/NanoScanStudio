@@ -64,6 +64,12 @@
 - Move preview resolution to application settings and the safety margin to
   advanced geometry. Prefer a native fast color mode for previews and restore
   the scanner's final capture settings afterward.
+- Added same-setting multi-sampling with subpixel registration, local
+  consistency checks and disk-backed 16-bit averaging.
+- Added one, three and five scan passes to flatbed scan settings and
+  profiles, with automatic sequencing, cancellable processing and recovery
+  from retained captures. Multi-scan results use the regular image and PDF
+  export paths and lossless TIFF handoff.
 
 Phase 0.1 delivers documentation and repository configuration. Application
 development follows the [roadmap](docs/ROADMAP.md).

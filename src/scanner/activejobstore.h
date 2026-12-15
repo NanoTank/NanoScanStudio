@@ -15,6 +15,13 @@ class JobStore;
 struct Directory;
 inline constexpr int MaxIccProfileBytes = 8 * 1024 * 1024;
 
+struct MultiSampling
+{
+    int scannerDepth;
+    int requestedPasses;
+    int usedPasses;
+};
+
 class Page final
 {
 public:
@@ -22,6 +29,8 @@ public:
     const Target &target() const;
     const Image &image() const { return m_image; }
     const QByteArray &iccProfile() const { return m_iccProfile; }
+    const std::optional<MultiSampling> &multiSampling() const { return m_multiSampling; }
+    std::shared_ptr<const Page> withMultiSampling(MultiSampling info) const;
     // Reuse the validated samples, geometry and lease with a different ICC attachment.
     // An empty attachment clears it.
     std::shared_ptr<const Page> withScannerProfile(QByteArray iccProfile) const;
@@ -32,7 +41,8 @@ public:
 
 private:
     friend class Job;
-    Page(std::shared_ptr<const Job> job, Image image, int fd, QByteArray iccProfile);
+    Page(std::shared_ptr<const Job> job, Image image, int fd, QByteArray iccProfile,
+         std::optional<MultiSampling> multiSampling = {});
     Page(const Page &) = delete;
     Page &operator=(const Page &) = delete;
 
@@ -40,6 +50,7 @@ private:
     Image m_image;
     int m_fd;
     QByteArray m_iccProfile;
+    std::optional<MultiSampling> m_multiSampling;
 };
 
 using PageRef = std::shared_ptr<const Page>;

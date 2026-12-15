@@ -13,12 +13,13 @@ locally and is available on restart. Selecting a stored profile explicitly
 applies it to the connected scanner.
 
 A profile records the source, main and preview resolutions, mode, native
-bit depth, backend paper format and window settings where available, the
+bit depth, [scan passes](MULTI-SAMPLING.md#scanning-in-the-application),
+backend paper format and window settings where available, the
 physical selection, safety margin and the other active readable and
 writable scanner options. Read-only acquisition settings can be recorded
 for comparison. The profile also keeps the Save dialog's destination, format
 and options. Paper sizes and device-specific controls depend on the
-connected backend.
+connected backend. Profiles created before phase 5.2 apply one scan pass.
 
 The app reads the current scanner descriptors before each write. It sets
 source and mode before dependent settings and widens the scanner window before

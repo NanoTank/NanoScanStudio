@@ -125,6 +125,8 @@ QList<ScanProfile> load()
         profile.marginEnabled = record.value(u"marginEnabled"_s, true).toBool();
         profile.margin = record.value(u"margin"_s, 1).toDouble();
         profile.output = exportFrom(record.value(u"export"_s).toMap());
+        const int passes = record.value(u"scanPasses"_s, 1).toInt();
+        profile.scanPasses = passes == 3 || passes == 5 ? passes : 1;
         result.append(std::move(profile));
     }
     return result;
@@ -142,7 +144,8 @@ void save(const QList<ScanProfile> &profiles)
             preview.insert(it.key(), it.value());
         records.append(QVariantMap{{u"id"_s, profile.id}, {u"name"_s, profile.name}, {u"options"_s, options},
             {u"preview"_s, preview}, {u"selection"_s, profile.selection}, {u"marginEnabled"_s, profile.marginEnabled},
-            {u"margin"_s, profile.margin}, {u"export"_s, exportValues(profile.output)}});
+            {u"margin"_s, profile.margin}, {u"export"_s, exportValues(profile.output)},
+            {u"scanPasses"_s, profile.scanPasses}});
     }
     QSettings().setValue(ProfilesKey, records);
 }

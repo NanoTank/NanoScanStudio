@@ -73,12 +73,17 @@ private slots:
 
         auto choices = scroll->findChildren<const QComboBox *>();
         choices.append(picker);
-        QCOMPARE(choices.size(), 7);
+        QCOMPARE(choices.size(), 8);
         for (auto *choice : choices) {
             QVERIFY(!choice->isEnabled());
             if (choice->objectName() == "scanProfilePicker"_L1) {
                 QCOMPARE(choice->currentText(), u"Current settings"_s);
                 QCOMPARE(choice->count(), 1);
+                continue;
+            }
+            if (choice->objectName() == "scanPasses"_L1) {
+                QCOMPARE(choice->count(), 3);
+                QCOMPARE(choice->currentData().toInt(), 1);
                 continue;
             }
             QCOMPARE(choice->count(), 0);

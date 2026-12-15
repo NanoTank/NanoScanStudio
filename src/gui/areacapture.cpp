@@ -42,6 +42,20 @@ bool sameScanMode(const QJsonObject &before, const QJsonObject &after)
         && option(before, "depth"_L1).value("value"_L1) == option(after, "depth"_L1).value("value"_L1);
 }
 
+QJsonObject captureSettings(const QJsonObject &snapshot)
+{
+    QJsonObject result;
+    const auto indexed = indexedOptions(snapshot);
+    for (auto it = indexed.cbegin(); it != indexed.cend(); ++it) {
+        const auto &record = it.value();
+        if (record.value("active"_L1).toBool() && record.contains("value"_L1)
+            && (record.value("writable"_L1).toBool() || it.key() == "mode"_L1
+                || it.key() == "depth"_L1 || it.key() == "source"_L1))
+            result.insert(it.key(), record.value("value"_L1));
+    }
+    return result;
+}
+
 QString preferredPreviewMode(const QJsonObject &mode)
 {
     static const QRegularExpression color(u"\\b(colou?r|rgb)\\b"_s, QRegularExpression::CaseInsensitiveOption);
@@ -141,6 +155,10 @@ void ScannerSession::receiveAreaOptions(const Device::Reply &reply)
         }
         return;
     }
+    if (scan.stage == Stage::CheckingPass) {
+        validateMultiPass(reply);
+        return;
+    }
     if (scan.stage == Stage::Reading) {
         if (scan.current.isEmpty()) {
             scan.notice = tr("The scanner settings could not be read.");
@@ -154,6 +172,8 @@ void ScannerSession::receiveAreaOptions(const Device::Reply &reply)
                 scan.originalWritable.insert(it.key(), it.value());
         scan.stage = Stage::Preparing;
         if (!sameCoordinateContext(m_snapshot, scan.current)
+            || (m_multi && (!supportsMultiScan(scan.current) || !sameScanMode(m_snapshot, scan.current)
+                            || captureSettings(m_snapshot) != captureSettings(scan.current)))
             || reported(m_snapshot).xDpi != reported(scan.current).xDpi
             || reported(m_snapshot).yDpi != reported(scan.current).yDpi) {
             scan.notice = tr("Scanner geometry or resolution changed. Check the refreshed settings before scanning.");
@@ -196,6 +216,11 @@ void ScannerSession::advanceAreaScan()
     };
     if (scan.writes >= MaxWrites) {
         fail(tr("The scanner settings did not settle. Check the scanner options."));
+        return;
+    }
+    if (m_multi && !scan.selection.isValid() && !scan.fullFlatbed) {
+        scan.geometry = reported(scan.current);
+        acceptCoverage(true);
         return;
     }
     if (scan.preview) {
@@ -309,7 +334,7 @@ void ScannerSession::advanceAreaScan()
         fail(tr("The scan area changed the main resolution. Check the settings before scanning."));
         return;
     }
-    if ((scan.reusedArea || scan.retryArea) && !sameScanMode(scan.original, scan.current)) {
+    if ((m_multi || scan.reusedArea || scan.retryArea) && !sameScanMode(scan.original, scan.current)) {
         fail(tr("The scanner changed the mode while setting the scan area."));
         return;
     }
@@ -375,12 +400,20 @@ void ScannerSession::acceptCoverage(bool accepted)
 {
     if (!m_areaScan)
         return;
-    if (!accepted) {
+    if (!accepted || m_areaScan->cancelled) {
         m_areaScan->notice = tr("Scan cancelled.");
         restoreAreaOptions();
         return;
     }
     m_areaScan->stage = AreaScan::Stage::Capturing;
+    if (m_multi) {
+        if (!supportsMultiScan(m_areaScan->current)) {
+            m_areaScan->notice = tr("The scanner left a compatible flatbed mode.");
+            restoreAreaOptions();
+            return;
+        }
+        m_multi->settings = captureSettings(m_areaScan->current);
+    }
     startCapture();
     if (!m_capture && m_areaScan) {
         m_areaScan->notice = m_notice;
@@ -391,7 +424,7 @@ void ScannerSession::acceptCoverage(bool accepted)
 void ScannerSession::restoreAreaOptions()
 {
     auto &scan = *m_areaScan;
-    if (!scan.writes && scan.stage != AreaScan::Stage::Capturing) {
+    if (!scan.writes && scan.stage != AreaScan::Stage::Capturing && scan.stage != AreaScan::Stage::CheckingPass) {
         finishAreaScan(true);
         return;
     }
@@ -475,13 +508,14 @@ void ScannerSession::restoreNextOption()
 void ScannerSession::finishAreaScan(bool restored)
 {
     auto scan = std::exchange(m_areaScan, std::nullopt);
+    const auto correctedPage = m_multi && !m_multi->pages.empty() ? m_multi->pages.front() : scan->page;
     if (!restored) {
         m_areaOptionsUncertain = true;
         m_areaCorrection.reset();
     } else if (scan->preview && scan->page) {
         m_areaOptionsUncertain = false;
-    } else if (!m_closeRequested && !scan->cancelled && scan->page && scan->retryArea && !scan->reusedArea
-               && !m_connected.isEmpty() && scan->geometry == scan->page->image().geometry
+    } else if (!m_closeRequested && !scan->cancelled && correctedPage && scan->retryArea && !scan->reusedArea
+               && !m_connected.isEmpty() && scan->geometry == correctedPage->image().geometry
                && sameScanMode(scan->original, scan->current)) {
         m_areaCorrection = AreaCorrection{m_connected, scan->current, scan->selection, scan->margin,
                                          millimeters(scan->geometry)};
@@ -496,6 +530,10 @@ void ScannerSession::finishAreaScan(bool restored)
         if (!scan->restoreIssues.isEmpty())
             m_notice += u' ' + scan->restoreIssues.join(u" · "_s);
     }
+    if (m_multi) {
+        finishMultiCapture(restored);
+        return;
+    }
     if (!m_closeRequested && !scan->cancelled && scan->page) {
         if (scan->preview)
             emit previewReady(scan->page, restored);
@@ -505,6 +543,29 @@ void ScannerSession::finishAreaScan(bool restored)
     if (m_closeRequested)
         stopWhenClosed();
     emit changed();
+}
+
+void ScannerSession::validateMultiPass(const Device::Reply &reply)
+{
+    auto &scan = *m_areaScan;
+    auto &multi = *m_multi;
+    if (!reply.connected || reply.error != Device::Error::None || !supportsMultiScan(scan.current)
+        || captureSettings(scan.current) != multi.settings || reported(scan.current) != scan.geometry) {
+        scan.notice = tr("The scanner settings could not be confirmed for all passes.");
+    } else {
+        multi.completedMilliseconds += multi.passClock.elapsed();
+        multi.pages.push_back(std::move(scan.page));
+        if (!scan.cancelled && int(multi.pages.size()) < multi.requested) {
+            scan.stage = AreaScan::Stage::Capturing;
+            startCapture();
+            if (m_capture)
+                return;
+            scan.notice = m_notice;
+        }
+    }
+    if (scan.cancelled)
+        scan.notice = tr("Multi-scan cancelled.");
+    restoreAreaOptions();
 }
 
 } // namespace NanoScanStudio

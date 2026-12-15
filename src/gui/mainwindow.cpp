@@ -325,6 +325,7 @@ MainWindow::MainWindow(QWidget *parent, ScannerController::Options options)
         m_candidate = page;
         offerResult();
     });
+    connect(&m_scanners, &ScannerSession::multiScanRecoveryRequested, this, &MainWindow::offerMultiScanRecovery);
     m_exportProgress = new QTimer(this);
     m_exportProgress->setInterval(50);
     connect(m_exportProgress, &QTimer::timeout, this, [this] {
@@ -724,6 +725,32 @@ void MainWindow::offerResult()
                 tr("Replace"), publish);
     else
         publish(true);
+}
+
+void MainWindow::offerMultiScanRecovery(const QString &reason, int available, int mergeCount)
+{
+    auto *box = new QMessageBox(QMessageBox::Information, tr("Use captured scans?"),
+        reason + u'\n' + tr("%n validated scan(s) available.", nullptr, available), QMessageBox::NoButton, this);
+    box->setTextFormat(Qt::PlainText);
+    box->setObjectName(u"multiScanRecovery"_s);
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    const auto *single = box->addButton(tr("Use single scan"), QMessageBox::AcceptRole);
+    const auto *merge = mergeCount > 0
+        ? box->addButton(tr("Try merging %n scan(s)", nullptr, mergeCount), QMessageBox::ActionRole) : nullptr;
+    auto *discard = box->addButton(tr("Discard captured scans"), QMessageBox::RejectRole);
+    box->setDefaultButton(discard);
+    box->setEscapeButton(discard);
+    m_confirmation = box;
+    connect(box, &QMessageBox::finished, this, [this, box, single, merge] {
+        m_confirmation.clear();
+        const auto button = box->clickedButton();
+        const auto action = button == single ? ScannerSession::Recovery::UseSingle
+            : merge && button == merge ? ScannerSession::Recovery::Merge : ScannerSession::Recovery::Discard;
+        m_scanners.resolveMultiScan(action);
+        updateScannerUi();
+    });
+    box->open();
+    updateScannerUi();
 }
 
 void MainWindow::discardResult()

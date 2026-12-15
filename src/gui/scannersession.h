@@ -2,7 +2,9 @@
 #pragma once
 
 #include "scannercontroller.h"
+#include "multiscan.h"
 
+#include <QElapsedTimer>
 #include <QHash>
 #include <QList>
 #include <QRectF>
@@ -26,6 +28,7 @@ class ScannerSession final : public QObject
 
 public:
     explicit ScannerSession(ScannerController::Options options, QObject *parent = nullptr);
+    ~ScannerSession() override;
 
     const QList<ScannerDevice> &known() const { return m_known; }
     const QList<ScannerDevice> &discovered() const { return m_discovered; }
@@ -41,12 +44,14 @@ public:
     bool areaOptionsUncertain() const { return m_areaOptionsUncertain; }
     bool canCancel() const;
     bool applyingProfile() const { return m_profileOptions.has_value(); }
-    bool isCapturing() const { return m_capture.has_value() || m_areaScan.has_value(); }
-    bool isSettled() const { return m_controller.isSettled(); }
-    std::optional<Capture::Progress> progress() const
-    {
-        return m_controller.captureState() == ScannerController::CaptureState::Acquiring ? m_progress : std::nullopt;
-    }
+    bool isCapturing() const { return m_capture.has_value() || m_areaScan.has_value() || m_multi.has_value(); }
+    bool isSettled() const { return !m_multi && m_controller.isSettled(); }
+    std::optional<Capture::Progress> progress() const;
+    bool multiScanAvailable() const;
+    int scanPasses() const { return m_scanPasses; }
+    bool setScanPasses(int passes);
+    enum class Recovery { Discard, UseSingle, Merge };
+    void resolveMultiScan(Recovery action);
 
     void restoreConnection();
     void discover();
@@ -76,6 +81,7 @@ signals:
     void previewReady(const Capture::PageRef &page, bool restored);
     void coverageConfirmationRequested();
     void pageReady(const Capture::PageRef &page);
+    void multiScanRecoveryRequested(const QString &reason, int available, int mergeCount);
     void settled();
 
 private:
@@ -98,6 +104,17 @@ private:
     void restoreAreaOptions();
     void restoreNextOption();
     void finishAreaScan(bool restored);
+    void startMultiCapture();
+    void validateMultiPass(const Device::Reply &reply);
+    bool checkMultiPage(const Capture::Page &page) const;
+    void finishMultiCapture(bool restored);
+    void startMerge();
+    void finishMerge(const MultiScan::Result &result);
+    void offerMultiRecovery(const QString &reason, bool allowMerge);
+    void clearMultiCapture();
+    QString multiScanStatus() const;
+    void updateMergeProgress();
+    static bool supportsMultiScan(const QJsonObject &snapshot);
     void startCapture();
     void stopWhenClosed();
     void setSnapshot(const QJsonObject &snapshot);
@@ -136,7 +153,7 @@ private:
     std::optional<AreaCorrection> m_areaCorrection;
     struct AreaScan
     {
-        enum class Stage { Reading, Preparing, Confirming, Capturing, RestoreRead, Restoring };
+        enum class Stage { Reading, Preparing, Confirming, Capturing, CheckingPass, RestoreRead, Restoring };
         bool preview = false;
         bool cancelled = false;
         bool full = false;
@@ -164,6 +181,24 @@ private:
         int writes = 0;
     };
     std::optional<AreaScan> m_areaScan;
+    struct MultiCapture
+    {
+        int requested;
+        std::vector<Capture::PageRef> pages;
+        QJsonObject settings;
+        QElapsedTimer passClock;
+        qint64 completedMilliseconds = 0;
+        std::shared_ptr<MultiScan::Status> merge;
+        QElapsedTimer mergeClock;
+        int measuredMergeProgress = 0;
+        int subset = 0;
+        bool cancelled = false;
+        bool awaitingDecision = false;
+        int recoveryCount = 0;
+    };
+    std::optional<MultiCapture> m_multi;
+    QTimer m_mergeTimer;
+    int m_scanPasses = 1;
     std::optional<Capture::Progress> m_progress;
     bool m_closeForSwitch = false;
     bool m_restart = false;

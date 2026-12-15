@@ -56,6 +56,7 @@ private:
     QHash<QString, double> previewResolutions() const;
     void manageScanners();
     void offerResult();
+    void offerMultiScanRecovery(const QString &reason, int available, int mergeCount);
     void discardResult();
     void toggleDocument(bool visible);
     void showDocumentPage();

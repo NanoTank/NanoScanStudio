@@ -76,8 +76,8 @@ problem justifies the work.
 | 4.2 | Implemented [external application handoff](EXTERNAL-APPLICATIONS.md) and scan source preferences. | Personally accepted by the project owner. |
 | 4.3 | Implemented [scan profiles and scanner ICC assignment](SCAN-PROFILES.md). | Personally accepted, including the per-scanner default profile. [Phase 4 acceptance](PHASE-4-ACCEPTANCE.md) |
 | 5 | Implemented [single-page and multipage PDF export](PDF-EXPORT.md). | The [phase 5 milestone report](PHASE-5-ACCEPTANCE.md) records verification and provides the Release acceptance build. |
-| 5.1 | Implemented [same-setting multi-sampling](MULTI-SAMPLING.md) and a local acceptance tool. | Targeted synthetic and existing-scan verification complete. Personal acceptance pending. |
-| 5.2 | Reserved for the next multi-sampling phase. | Requires owner approval before work starts. |
+| 5.1 | Implemented [same-setting multi-sampling](MULTI-SAMPLING.md) and a local acceptance tool. | Personally accepted by the project owner using the comparison images and measurements. [Multi-sampling milestone](PHASE-5-MULTI-SAMPLING-ACCEPTANCE.md) |
+| 5.2 | Integrated [automatic flatbed multi-sampling](MULTI-SAMPLING.md#scanning-in-the-application), scan profiles, recovery and 16-bit results. | [Multi-sampling milestone](PHASE-5-MULTI-SAMPLING-ACCEPTANCE.md) records verification and the Release acceptance build. Personal hardware acceptance pending. |
 | 6 | AppImage, desktop integration and final acceptance for version 1.0. | Verify startup and scanner access on supported environments, desktop integration, packaging and licensing, and the complete scan-to-export workflow. Bundle Qt SVG and verify the embedded toolbar icons on the packaged app. |
 
 ### Open acceptance checks

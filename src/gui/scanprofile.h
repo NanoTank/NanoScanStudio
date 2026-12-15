@@ -19,6 +19,7 @@ struct ScanProfile
     bool marginEnabled = true;
     double margin = 1;
     SavePreferences output;
+    int scanPasses = 1;
 };
 
 namespace ScanProfiles {

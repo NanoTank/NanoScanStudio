@@ -5,6 +5,39 @@ settings. The BrotherScan Research results guided the translation search and
 the use of repeated exposures at the same settings. The implementation uses
 C++20 and the existing Qt Core, capture store and image export code.
 
+## Scanning in the application
+
+Under **Color mode**, set **Scan passes** to 1, 3 or 5 before starting a
+scan. Three and five passes require a compatible grayscale or color
+flatbed mode. Black-and-white, error diffusion and feeder scans use one
+pass. The preview always uses one pass. Saved scan profiles store the
+selection, with one pass as the default for older profiles.
+
+Keep the original stationary until capture finishes. The application holds
+the accepted scan area for the series, checks the settings after each
+pass and compares delivered image metadata. The existing area correction
+can require one initial acquisition to establish coverage. Its successful
+correction applies to the following passes. The status shows the current
+pass, alignment, merging and the number of inputs used. Progress combines
+completed passes, available acquisition byte counts and processing progress.
+Time estimates use measured acquisition durations and the observed merge rate.
+
+**Cancel** stops the scan or processing in progress. Validated captures
+remain available in the private job store until you decide whether to use
+a single scan, try merging a usable subset or discard the captures. With
+four stored scans, recovery can try the available groups of three until
+one satisfies the same registration criteria. If alignment fails, the
+dialog offers a single scan. The previous result remains available until
+a successful new result is accepted or you choose to use a retained scan.
+
+The result information distinguishes the scanner's sample depth from
+the computed 16 bits per channel. PNG, TIFF and lossless PDF preserve the
+computed precision by default. PNG and TIFF offer explicit 8-bit output.
+JPEG and JPEG-compressed PDF warn about the conversion. GIMP receives a
+lossless TIFF. Each completed multi-scan contributes one page to a PDF
+document. Dimensions, DPI and applicable ICC profiles stay with the
+result.
+
 ## Registration and averaging
 
 The input pages must agree on size, depth, color channels, capture geometry

@@ -14,7 +14,7 @@ add_library(nanoscan_main_window STATIC
     imagehistogram.cpp imagehistogram.h
     imagetile.cpp imagetile.h
     mainwindow.cpp mainwindow.h
-    mainwindowprofiles.cpp
+    mainwindowprofiles.cpp multiscanworkflow.cpp
     savedialog.cpp savedialog.h
     scannerdialog.cpp scannerdialog.h
     scanneroptions.cpp scanneroptions.h
@@ -26,7 +26,7 @@ add_library(nanoscan_main_window STATIC
 )
 set_target_properties(nanoscan_main_window PROPERTIES AUTOMOC ON AUTORCC ON)
 target_include_directories(nanoscan_main_window PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(nanoscan_main_window PUBLIC Qt6::Widgets nanoscan_scanner_controller nanoscan_image_export
+target_link_libraries(nanoscan_main_window PUBLIC Qt6::Widgets nanoscan_scanner_controller nanoscan_image_export nanoscan_multiscan
     PRIVATE Qt6::Svg PkgConfig::GIO)
 
 add_executable(nanoscanstudio main.cpp)

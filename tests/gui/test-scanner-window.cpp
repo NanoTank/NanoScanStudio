@@ -9,6 +9,7 @@
 #include <QColorSpace>
 #include <QComboBox>
 #include <QDialogButtonBox>
+#include <QDirIterator>
 #include <QFileDialog>
 #include <QFrame>
 #include <QGroupBox>
@@ -416,6 +417,303 @@ private slots:
         QVERIFY(!window.close());
         QTRY_VERIFY(confirmation(window));
         decide(confirmation(window), true);
+        QTRY_VERIFY_WITH_TIMEOUT(!window.isVisible(), WaitMs);
+    }
+
+    void multiScanEligibility()
+    {
+        const Env preload("LD_PRELOAD", CAPTURE_FIXTURE);
+        const Env scenario("NANOSCAN_CAPTURE_FIXTURE", "multiscan-modes");
+        remember(u"test:0"_s);
+        MainWindow window(nullptr, options());
+        window.show();
+        const auto passes = [&] { return named<QComboBox>(window, "scanPasses"_L1); };
+        const auto mode = [&] { return named<QComboBox>(window, "option-mode"_L1); };
+        QTRY_VERIFY_WITH_TIMEOUT(passes() && passes()->isEnabled(), WaitMs);
+        activate(passes(), passes()->findData(5));
+        activate(mode(), choiceFor(mode(), u"Gray (Error Diffusion)"_s));
+        QTRY_VERIFY_WITH_TIMEOUT(mode()->isEnabled() && !passes()->isEnabled(), WaitMs);
+        QCOMPARE(passes()->currentData().toInt(), 1);
+        activate(mode(), choiceFor(mode(), u"Gray"_s));
+        QTRY_VERIFY_WITH_TIMEOUT(passes()->isEnabled(), WaitMs);
+
+        auto *depth = named<QComboBox>(window, "option-depth"_L1);
+        QVERIFY(depth);
+        int oneBit = 0;
+        while (oneBit < depth->count() && depth->itemData(oneBit).value<QJsonValue>().toInt() != 1)
+            ++oneBit;
+        QVERIFY(oneBit < depth->count());
+        activate(depth, oneBit);
+        QTRY_VERIFY_WITH_TIMEOUT(mode()->isEnabled() && !passes()->isEnabled(), WaitMs);
+        QCOMPARE(passes()->currentData().toInt(), 1);
+        depth = named<QComboBox>(window, "option-depth"_L1);
+        int eightBit = 0;
+        while (eightBit < depth->count() && depth->itemData(eightBit).value<QJsonValue>().toInt() != 8)
+            ++eightBit;
+        QVERIFY(eightBit < depth->count());
+        activate(depth, eightBit);
+        QTRY_VERIFY_WITH_TIMEOUT(passes()->isEnabled(), WaitMs);
+
+        auto *source = named<QComboBox>(window, "option-source"_L1);
+        QVERIFY(source);
+        const int adf = choiceFor(source, u"Automatic Document Feeder"_s);
+        QVERIFY(adf >= 0);
+        activate(source, adf);
+        QTRY_VERIFY_WITH_TIMEOUT(mode()->isEnabled() && !passes()->isEnabled(), WaitMs);
+        QCOMPARE(passes()->currentData().toInt(), 1);
+        window.close();
+        QTRY_VERIFY_WITH_TIMEOUT(!window.isVisible(), WaitMs);
+    }
+
+    void multiScanWorkflow_data()
+    {
+        QTest::addColumn<int>("passes");
+        QTest::newRow("three-with-exclusion") << 3;
+        QTest::newRow("five-with-area-correction-and-pdf") << 5;
+    }
+
+    void multiScanWorkflow()
+    {
+        QFETCH(int, passes);
+        const Env preload("LD_PRELOAD", CAPTURE_FIXTURE);
+        const Env scenario("NANOSCAN_CAPTURE_FIXTURE", passes == 3 ? "multiscan-reject" : "virtual-area-multiscan");
+        QTemporaryDir cache(m_settings.filePath(u"multi-workflow-XXXXXX"_s));
+        QVERIFY(cache.isValid());
+        const Env localCache("XDG_CACHE_HOME", QFile::encodeName(cache.path()));
+        const auto captures = [&] { return QFileInfo(cache.filePath(u"multiscan-captures"_s)).size(); };
+        remember(u"test:0"_s);
+        MainWindow window(nullptr, options());
+        window.show();
+        auto *scan = button(window, "startScan"_L1);
+        auto *status = named<QLabel>(window, "scanStatus"_L1);
+        auto *progress = named<QProgressBar>(window, "scanProgress"_L1);
+        auto *view = resultView(window);
+        auto *preview = qobject_cast<ScanView *>(named<QTabWidget>(window, "scanViews"_L1)->widget(0));
+        const auto selector = [&] { return named<QComboBox>(window, "scanPasses"_L1); };
+        QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled() && selector()->isEnabled(), WaitMs);
+        QCOMPARE(selector()->currentData().toInt(), 1);
+        QCOMPARE(selector()->count(), 3);
+        enter(named<QLineEdit>(window, "option-resolution"_L1), u"300"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled() && named<QLineEdit>(window, "option-resolution"_L1)
+                                 && named<QLineEdit>(window, "option-resolution"_L1)->text() == "300"_L1, WaitMs);
+        if (passes == 3) {
+            auto *depth = named<QComboBox>(window, "option-depth"_L1);
+            int eightBit = 0;
+            while (eightBit < depth->count() && depth->itemData(eightBit).value<QJsonValue>().toInt() != 8)
+                ++eightBit;
+            QVERIFY(eightBit < depth->count());
+            activate(depth, eightBit);
+            QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled(), WaitMs);
+        } else {
+            const QRectF target(0, 0, 49.01, 41.99);
+            QVERIFY(preview->restoreProfileArea(target));
+            named<QAction>(*view, "togglePdfPages"_L1)->trigger();
+        }
+        activate(selector(), selector()->findData(passes));
+
+        SavePreferences previous;
+        previous.folder = cache.path();
+        previous.options.format = ImageExport::Format::Jpeg;
+        previous.options.depth = ImageExport::Depth::EightBit;
+        previous.pdfJpeg = true;
+        setSavePreferences(previous);
+
+        QSet<QString> stages;
+        int maximumProgress = 0;
+        QTimer observer;
+        connect(&observer, &QTimer::timeout, &window, [&] {
+            const auto stage = status->text();
+            for (int i = 1; i <= passes; ++i) {
+                if (stage.startsWith(u"Scan %1 of %2…"_s.arg(i).arg(passes)))
+                    stages.insert(QString::number(i));
+            }
+            if (stage.startsWith("Aligning the scans"_L1))
+                stages.insert(u"align"_s);
+            if (stage.startsWith("Merging the multi-scan"_L1))
+                stages.insert(u"merge"_s);
+            maximumProgress = qMax(maximumProgress, progress->value());
+        });
+        observer.start(5);
+        scan->click();
+        QVERIFY(!scan->isEnabled() && !selector()->isEnabled());
+        QTRY_VERIFY_WITH_TIMEOUT(view->page() || confirmation(window), WaitMs);
+        observer.stop();
+        QVERIFY2(view->page(), qPrintable(status->text()));
+        QVERIFY(!confirmation(window));
+        QCOMPARE(captures(), qint64(passes == 3 ? 3 : 6));
+        for (int i = 1; i <= passes; ++i)
+            QVERIFY(stages.contains(QString::number(i)));
+        QVERIFY(stages.contains(u"align"_s));
+        if (passes == 5)
+            QVERIFY(stages.contains(u"merge"_s));
+        QVERIFY(maximumProgress >= 700);
+        const auto page = view->page();
+        QVERIFY(page->multiSampling());
+        QCOMPARE(page->multiSampling()->requestedPasses, passes);
+        QCOMPARE(page->multiSampling()->usedPasses, passes == 3 ? 2 : 5);
+        QCOMPARE(page->multiSampling()->scannerDepth, 8);
+        QCOMPARE(page->image().frames.front().depth, 16);
+        QCOMPARE(page->image().geometry.xDpi, std::optional(300.0));
+        QCOMPARE(status->text(), u"Multi-scan complete — %1 of %2 scans used."_s.arg(passes == 3 ? 2 : 5).arg(passes));
+        QVERIFY(named<QLabel>(*view, "scanMetadata"_L1)->text().contains(u"Result precision 16 bit per channel"_s));
+        if (passes == 5) {
+            QCOMPARE(named<QListWidget>(*view, "pdfPageList"_L1)->count(), 1);
+            named<QToolButton>(window, "advancedSettings"_L1)->click();
+            const auto *edge = named<QLineEdit>(window, "option-br-x"_L1);
+            QVERIFY(edge);
+            QCOMPARE(edge->text(), u"30"_s);
+        }
+
+        button(window, "saveResult"_L1)->click();
+        auto *dialog = named<SaveDialog>(window, "saveScanDialog"_L1);
+        QVERIFY(dialog && dialog->isVisible());
+        const auto *format = named<QComboBox>(*dialog, "exportFormat"_L1);
+        if (passes == 3) {
+            QCOMPARE(format->currentText(), u"PNG"_s);
+            auto *depth = named<QComboBox>(*dialog, "exportDepth"_L1);
+            QCOMPARE(depth->currentText(), u"Result precision (16 bit per channel)"_s);
+            QVERIFY(depth->findData(int(ImageExport::Depth::EightBit)) >= 0);
+        } else {
+            QCOMPARE(format->currentText(), u"PDF"_s);
+            QVERIFY(!dialog->pdfOptions().jpeg);
+        }
+        named<QLineEdit>(*dialog, "exportName"_L1)->setText(u"multi-result"_s);
+        dialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Save)->click();
+        QTRY_VERIFY_WITH_TIMEOUT(status->text().endsWith("saved."_L1), WaitMs);
+        QFile saved(cache.filePath(passes == 3 ? u"multi-result.png"_s : u"multi-result.pdf"_s));
+        QVERIFY(saved.open(QIODevice::ReadOnly));
+        if (passes == 3) {
+            QCOMPARE(uchar(saved.read(25).at(24)), uchar(16));
+            const QImage decoded(saved.fileName());
+            QCOMPARE(decoded.depth(), 64);
+            QCOMPARE(decoded.width(), page->image().frames.front().width);
+            std::array<quint16, 3> samples{};
+            QCOMPARE(page->read(0, {reinterpret_cast<char *>(samples.data()), 6}), 6);
+            const auto pixel = decoded.pixelColor(0, 0).rgba64();
+            QCOMPARE(pixel.red(), samples[0]);
+            QCOMPARE(pixel.green(), samples[1]);
+            QCOMPARE(pixel.blue(), samples[2]);
+            button(window, "startPreview"_L1)->click();
+            QTRY_VERIFY_WITH_TIMEOUT(preview->page() && scan->isEnabled(), WaitMs);
+            QCOMPARE(captures(), 4);
+            QVERIFY(!preview->page()->multiSampling());
+            QCOMPARE(selector()->currentData().toInt(), 3);
+        } else {
+            const auto contents = saved.readAll();
+            QVERIFY(contents.contains("/Type /Pages /Count 1 /Kids"));
+            QVERIFY(contents.contains("/BitsPerComponent 16"));
+        }
+        window.close();
+        QTRY_VERIFY_WITH_TIMEOUT(!window.isVisible(), WaitMs);
+    }
+
+    void multiScanRecovery_data()
+    {
+        QTest::addColumn<QByteArray>("fixture");
+        QTest::addColumn<QString>("cancelStage");
+        QTest::addColumn<int>("passes");
+        QTest::addColumn<int>("starts");
+        QTest::addColumn<int>("available");
+        QTest::addColumn<int>("action");
+        QTest::newRow("cancel-capture-use-three") << QByteArray("multiscan-normal") << u"Scan 4"_s << 5 << 5 << 3 << 2;
+        QTest::newRow("cancel-merge-keep-previous") << QByteArray("multiscan-normal") << u"Aligning"_s << 3 << 4 << 3 << 0;
+        QTest::newRow("error-use-single") << QByteArray("multiscan-fail") << QString() << 3 << 3 << 1 << 1;
+        QTest::newRow("settings-drift-use-single") << QByteArray("multiscan-drift") << QString() << 3 << 3 << 1 << 1;
+        QTest::newRow("unreliable-keep-previous") << QByteArray("multiscan-unreliable") << QString() << 3 << 4 << 3 << 0;
+    }
+
+    void multiScanRecovery()
+    {
+        QFETCH(QByteArray, fixture);
+        QFETCH(QString, cancelStage);
+        QFETCH(int, passes);
+        QFETCH(int, starts);
+        QFETCH(int, available);
+        QFETCH(int, action);
+        const Env preload("LD_PRELOAD", CAPTURE_FIXTURE);
+        const Env scenario("NANOSCAN_CAPTURE_FIXTURE", fixture);
+        QTemporaryDir cache(m_settings.filePath(u"multi-recovery-XXXXXX"_s));
+        QVERIFY(cache.isValid());
+        const Env localCache("XDG_CACHE_HOME", QFile::encodeName(cache.path()));
+        const auto captures = [&] { return QFileInfo(cache.filePath(u"multiscan-captures"_s)).size(); };
+        const auto payloads = [&] {
+            QDirIterator files(cache.path(), {u"source.raw"_s, u"source.part"_s}, QDir::Files, QDirIterator::Subdirectories);
+            int count = 0;
+            while (files.hasNext()) {
+                files.next();
+                ++count;
+            }
+            return count;
+        };
+        remember(u"test:0"_s);
+        MainWindow window(nullptr, options());
+        window.show();
+        auto *scan = button(window, "startScan"_L1);
+        const auto *status = named<QLabel>(window, "scanStatus"_L1);
+        QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled(), WaitMs);
+        enter(named<QLineEdit>(window, "option-resolution"_L1), u"300"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled(), WaitMs);
+        scan->click();
+        auto *view = resultView(window);
+        QTRY_VERIFY_WITH_TIMEOUT(view->page() && scan->isEnabled(), WaitMs);
+        QCOMPARE(captures(), 1);
+        auto previous = view->page();
+        QVERIFY(!previous->multiSampling());
+        auto *selector = named<QComboBox>(window, "scanPasses"_L1);
+        activate(selector, selector->findData(passes));
+        QTimer cancelWhenReady;
+        connect(&cancelWhenReady, &QTimer::timeout, &window, [&] {
+            auto *cancel = button(window, "cancelScan"_L1);
+            if (cancel->isEnabled() && status->text().startsWith(cancelStage)
+                && (!cancelStage.startsWith("Scan"_L1) || captures() == starts)) {
+                cancelWhenReady.stop();
+                cancel->click();
+            }
+        });
+        if (!cancelStage.isEmpty())
+            cancelWhenReady.start(2);
+        scan->click();
+        QTRY_VERIFY_WITH_TIMEOUT(confirmation(window), WaitMs);
+        auto *recovery = confirmation(window);
+        QCOMPARE(recovery->objectName(), u"multiScanRecovery"_s);
+        QCOMPARE(view->page(), previous);
+        QCOMPARE(captures(), starts);
+        QCOMPARE(payloads(), available + 1);
+        QVERIFY(recovery->text().contains(u"%1 validated scan(s) available."_s.arg(available)));
+        if (fixture == "multiscan-unreliable") {
+            QVERIFY(recovery->text().contains("could not be aligned reliably"_L1));
+            QVERIFY(std::ranges::none_of(recovery->buttons(), [&](auto *b) {
+                return recovery->buttonRole(b) == QMessageBox::ActionRole;
+            }));
+        }
+        if (fixture == "multiscan-drift")
+            QVERIFY(recovery->text().contains("settings could not be confirmed"_L1));
+        const auto role = action == 2 ? QMessageBox::ActionRole
+            : action == 1 ? QMessageBox::AcceptRole : QMessageBox::RejectRole;
+        const auto choices = recovery->buttons();
+        const auto chosen = std::ranges::find_if(choices, [&](auto *b) { return recovery->buttonRole(b) == role; });
+        QVERIFY(chosen != choices.end());
+        (*chosen)->click();
+        if (action) {
+            QTRY_VERIFY_WITH_TIMEOUT(confirmation(window), WaitMs);
+            QCOMPARE(view->page(), previous);
+            decide(confirmation(window), true);
+            QVERIFY(view->page() != previous);
+            QCOMPARE(view->page()->multiSampling().has_value(), action == 2);
+            if (action == 2) {
+                QCOMPARE(view->page()->multiSampling()->usedPasses, 3);
+                QCOMPARE(view->page()->multiSampling()->requestedPasses, 5);
+            }
+        } else {
+            QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled(), WaitMs);
+            QCOMPARE(view->page(), previous);
+        }
+        QCOMPARE(captures(), starts);
+        previous.reset();
+        QTRY_COMPARE_WITH_TIMEOUT(payloads(), 1, WaitMs);
+        window.close();
+        if (confirmation(window))
+            decide(confirmation(window), true);
         QTRY_VERIFY_WITH_TIMEOUT(!window.isVisible(), WaitMs);
     }
 
@@ -906,12 +1204,18 @@ private slots:
         standard.output.folder = output.path();
         standard.output.options.format = ImageExport::Format::Tiff;
         standard.output.options.tiffCompressed = false;
+        standard.scanPasses = 3;
         ScanProfile manual;
         manual.id = u"other-reference"_s;
         manual.name = u"Manual"_s;
         manual.scannerOptions = {option(u"resolution"_s, u"int"_s, u"dpi"_s, 100)};
         manual.output.folder = output.path();
         ScanProfiles::save({standard, manual});
+        auto storedProfiles = QSettings().value(u"ScanProfiles/profiles-v1"_s).toList();
+        auto olderProfile = storedProfiles.at(1).toMap();
+        olderProfile.remove(u"scanPasses"_s);
+        storedProfiles[1] = olderProfile;
+        QSettings().setValue(u"ScanProfiles/profiles-v1"_s, storedProfiles);
         const auto adf = u"Automatic Document Feeder"_s;
         QSettings().setValue(u"Scanners/registry"_s, QVariantMap{
             {u"devices"_s, QVariantList{
@@ -951,6 +1255,7 @@ private slots:
             QTRY_VERIFY_WITH_TIMEOUT((scan->isEnabled() && resolution(window) == 75.0) || confirmation(window), WaitMs);
             auto *unexpected = confirmation(window);
             QVERIFY2(!unexpected, unexpected ? qPrintable(unexpected->text()) : "");
+            QCOMPARE(named<QComboBox>(window, "scanPasses"_L1)->currentData().toInt(), 3);
             doAction(window, "setDefaultScanProfile"_L1);
             QCOMPARE(stored(0), standard.id);
             QVERIFY(!profiles->itemIcon(1).pixmap(16).isNull());
@@ -958,6 +1263,7 @@ private slots:
 
             activate(profiles, 2);
             QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled() && resolution(window) == 100.0, WaitMs);
+            QCOMPARE(named<QComboBox>(window, "scanPasses"_L1)->currentData().toInt(), 1);
             QCOMPARE(stored(0), standard.id);
             QVERIFY(!profiles->itemIcon(1).isNull() && profiles->itemIcon(2).isNull());
             doAction(window, "setDefaultScanProfile"_L1);
@@ -989,6 +1295,7 @@ private slots:
             QCOMPARE(profiles->currentData().toString(), standard.id);
             QCOMPARE(named<QComboBox>(restarted, "option-source"_L1)->currentData().value<QJsonValue>().toString(), u"Flatbed"_s);
             QCOMPARE(named<QComboBox>(restarted, "option-mode"_L1)->currentData().value<QJsonValue>().toString(), u"Gray"_s);
+            QCOMPARE(named<QComboBox>(restarted, "scanPasses"_L1)->currentData().toInt(), 3);
             QCOMPARE(previewDpi(restarted), std::optional(90.0));
             QCOMPARE(preview(restarted)->selection(), standard.selection);
             QCOMPARE(named<QDoubleSpinBox>(restarted, "safetyMargin"_L1)->value(), 2.5);
@@ -1049,12 +1356,15 @@ private slots:
         const Env capture("NANOSCAN_CAPTURE_FIXTURE", "samples");
         QTemporaryDir exchange(m_settings.path() + u"/handoff with spaces-XXXXXX"_s);
         QVERIFY(exchange.isValid());
+        // GIO may have cached its application directories in earlier settings tests.
+        // The explicit export directory is read on each application lookup.
+        const Env exportRoot("FLATPAK_USER_DIR", QFile::encodeName(exchange.path()));
         const Env dataRoot("XDG_DATA_HOME", QFile::encodeName(exchange.path()));
         const Env cacheRoot("XDG_CACHE_HOME", QFile::encodeName(exchange.path()));
         const Env receiptRoot("NANOSCAN_TEST_HANDOFF_DIR", QFile::encodeName(exchange.path()));
-        QVERIFY(QDir(exchange.path()).mkdir(u"applications"_s));
+        QVERIFY(QDir(exchange.path()).mkpath(u"exports/share/applications"_s));
         const auto appId = u"org.nanotank.ScanHandoffFixture.desktop"_s;
-        QFile desktop(exchange.filePath(u"applications/"_s + appId));
+        QFile desktop(exchange.filePath(u"exports/share/applications/"_s + appId));
         QVERIFY(desktop.open(QIODevice::WriteOnly));
         const auto iconPath = exchange.filePath(u"fixture.png"_s);
         QImage icon(16, 16, QImage::Format_RGB32);
@@ -1288,7 +1598,7 @@ private slots:
         if (!qEnvironmentVariableIsSet("NANOSCAN_TEST_FLATPAK_GIMP"))
             QSKIP("Set NANOSCAN_TEST_FLATPAK_GIMP to run GIMP with a local document portal.");
         const Env preload("LD_PRELOAD", CAPTURE_FIXTURE);
-        const Env capture("NANOSCAN_CAPTURE_FIXTURE", "samples");
+        const Env capture("NANOSCAN_CAPTURE_FIXTURE", "multiscan-normal");
         QTemporaryDir data(m_settings.path() + u"/gimp-desktop-XXXXXX"_s);
         QTemporaryDir receipt(m_settings.path() + u"/gimp-receipt-XXXXXX"_s);
         QVERIFY(data.isValid() && receipt.isValid());
@@ -1327,14 +1637,22 @@ private slots:
         auto *open = button(window, "openExternal"_L1);
         const auto *status = named<QLabel>(window, "scanStatus"_L1);
         QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled(), WaitMs);
+        enter(named<QLineEdit>(window, "option-resolution"_L1), u"300"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(scan->isEnabled(), WaitMs);
+        auto *passes = named<QComboBox>(window, "scanPasses"_L1);
+        activate(passes, passes->findData(3));
         scan->click();
         QTRY_VERIFY_WITH_TIMEOUT(open->isEnabled(), WaitMs);
+        const auto page = resultView(window)->page();
+        QVERIFY(page && page->multiSampling());
+        const auto &frame = page->image().frames.front();
         open->click();
         QTRY_COMPARE_WITH_TIMEOUT(status->text(), u"Scan sent to GIMP handoff fixture."_s, 15000);
         QFile loaded(receipt.filePath(u"loaded"_s));
         QTRY_VERIFY_WITH_TIMEOUT(loaded.exists(), 20000);
         QVERIFY(loaded.open(QIODevice::ReadOnly));
-        QVERIFY(loaded.readAll().startsWith("3 2 u16"));
+        QVERIFY(loaded.readAll().startsWith(QByteArray::number(frame.width) + ' '
+                                            + QByteArray::number(frame.height()) + " u16"));
         window.close();
         QTRY_VERIFY(confirmation(window));
         decide(confirmation(window), true);
