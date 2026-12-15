@@ -87,3 +87,18 @@ and build information. To retrieve a bundled Ubuntu source package,
 enable `deb-src` at the pinned archive snapshot and use the exact source
 package and version from that list. See the [third-party notices](../THIRD_PARTY_NOTICES.md)
 and [Ubuntu snapshot documentation](https://ubuntu.com/server/docs/how-to/software/snapshot-service/).
+
+## Manual GitHub Actions build
+
+The workflow file must be present on the repository's default branch
+before GitHub enables manual dispatch.
+[GitHub manual workflow runs](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
+
+In GitHub, open **Actions → AppImage → Run workflow**, select the branch
+to build, and start the run. The job runs the packaging script once on
+an Ubuntu 24.04 x86_64 runner and verifies the SHA-256 checksum before upload.
+
+Download and unzip **NanoScanStudio-1.0.0-rc1-x86_64** under **Artifacts**
+on the completed run. The archive is retained for seven days. It contains
+the AppImage and its checksum file. Use the commands at the top of this
+guide to verify the file and restore executable permission.
