@@ -30,6 +30,7 @@ target_link_libraries(nanoscan_main_window PUBLIC Qt6::Widgets nanoscan_scanner_
     PRIVATE Qt6::Svg PkgConfig::GIO)
 
 add_executable(nanoscanstudio main.cpp)
+target_compile_definitions(nanoscanstudio PRIVATE NANOSCANSTUDIO_VERSION="${PROJECT_VERSION}")
 set_target_properties(nanoscanstudio PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 target_link_libraries(nanoscanstudio PRIVATE nanoscan_main_window)
 add_dependencies(nanoscanstudio nanoscanstudio-worker)

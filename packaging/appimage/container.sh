@@ -3,6 +3,7 @@
 set -euo pipefail
 
 export DEBIAN_FRONTEND=noninteractive
+export SSL_CERT_FILE=/run/nanoscan-ca.pem
 cat > /etc/apt/sources.list.d/ubuntu.sources <<'SOURCES'
 Types: deb
 URIs: https://snapshot.ubuntu.com/ubuntu/20261214T000000Z/
@@ -11,8 +12,11 @@ Components: main universe
 Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
 Check-Valid-Until: no
 SOURCES
+if [[ $3 == --sources ]]; then
+    sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/ubuntu.sources
+fi
 
-apt=(apt-get -o Acquire::Retries=3 -o Acquire::https::CaInfo=/run/nanoscan-ca.pem)
+apt=(apt-get -o Acquire::Retries=3 -o "Acquire::https::CaInfo=$SSL_CERT_FILE")
 "${apt[@]}" -o APT::Update::Error-Mode=any update
 "${apt[@]}" install -y --no-install-recommends \
     cmake ninja-build g++ pkg-config patchelf python3 squashfs-tools desktop-file-utils \

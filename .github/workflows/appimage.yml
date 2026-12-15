@@ -15,18 +15,22 @@ jobs:
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
           persist-credentials: false
-      - name: Build the x86_64 AppImage
-        run: bash packaging/appimage/build.sh dist
+      - name: Build the x86_64 AppImage and collect third-party sources
+        run: bash packaging/appimage/build.sh dist --sources
+      - name: Archive the exact project sources
+        run: git archive --format=tar.gz --prefix=NanoScanStudio-1.0.0/ --output=dist/NanoScanStudio-1.0.0-source.tar.gz "$GITHUB_SHA"
       - name: Verify the SHA-256 checksum
         working-directory: dist
-        run: sha256sum --strict --check NanoScanStudio-1.0.0-rc1-x86_64.AppImage.sha256
-      - name: Upload the AppImage and checksum
+        run: sha256sum --strict --check NanoScanStudio-1.0.0-x86_64.AppImage.sha256
+      - name: Upload the AppImage, checksum and source archives
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: NanoScanStudio-1.0.0-rc1-x86_64
+          name: NanoScanStudio-1.0.0-x86_64
           path: |
-            dist/NanoScanStudio-1.0.0-rc1-x86_64.AppImage
-            dist/NanoScanStudio-1.0.0-rc1-x86_64.AppImage.sha256
+            dist/NanoScanStudio-1.0.0-x86_64.AppImage
+            dist/NanoScanStudio-1.0.0-x86_64.AppImage.sha256
+            dist/NanoScanStudio-1.0.0-source.tar.gz
+            dist/NanoScanStudio-1.0.0-x86_64-third-party-sources.tar.gz
           if-no-files-found: error
           compression-level: 0
           retention-days: 7

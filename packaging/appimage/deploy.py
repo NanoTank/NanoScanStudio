@@ -142,14 +142,12 @@ def notices(appdir, inputs, inventory, host_libraries):
     for name, fields in versions.items():
         doc = Path("/usr/share/doc") / name.split(":")[0] / "copyright"
         shutil.copyfile(doc, debian / (fields[0].split(":")[0] + ".txt"))
-        common_licenses.update(re.findall(r"/usr/share/common-licenses/([A-Za-z0-9.-]+)",
-                                          doc.read_text(errors="replace")))
+        common_licenses.update(name.rstrip(".") for name in re.findall(
+            r"/usr/share/common-licenses/([A-Za-z0-9.-]+)", doc.read_text(errors="replace")))
     common = folder / "common-licenses"
     common.mkdir()
     for name in sorted(common_licenses):
-        source = Path("/usr/share/common-licenses") / name
-        if source.is_file():
-            shutil.copyfile(source, common / name)
+        shutil.copyfile(Path("/usr/share/common-licenses") / name, common / name)
 
     with (folder / "bundled-files.tsv").open("w") as listing:
         listing.write("File\tUbuntu binary package\tVersion\tSource package\tSource version\n")

@@ -4,17 +4,17 @@
 
 NanoScan Studio is an independent open-source scanner project for Linux. It
 aims to make precise photo digitization and everyday document scanning fast,
-reliable, and easy to use. The planned workflow is to open the application,
-preview the original, select the scan area, scan, optionally deskew, and save.
+reliable, and easy to use. Preview the original, select the scan area, scan,
+and save or send the result to an external application.
 
-**Status** — The scanner engine provides direct SANE sessions, dynamic
+The scanner engine provides direct SANE sessions, dynamic
 options, validated native-depth capture into private job files,
 cancellation and controlled reconnection. The
 [Qt Widgets main window](docs/MAIN-WINDOW.md) manages remembered scanners
 and their available options. The [result view](docs/IMAGE-VIEW.md) shows
-validated scans with zoom, pan and capture metadata. Phase 3.2 adds
+validated scans with zoom, pan and capture metadata.
 [full-flatbed preview and physical scan-area selection](docs/SCAN-AREA.md),
-with separate preview DPI, millimeter rulers, numerical entry and a
+offer separate preview DPI, millimeter rulers, numerical entry and a
 configurable safety margin. The result view also offers
 [source-based histograms and clipping indicators](docs/IMAGE-DIAGNOSTICS.md).
 [Image export](docs/IMAGE-EXPORT.md) adds background saving to PNG, TIFF and
@@ -31,26 +31,16 @@ pages at the physical size indicated by the scan resolution.
 five same-setting flatbed scans and aligns and averages them for a 16-bit
 result. A local command-line tool also processes existing scans.
 
-## Planned capabilities
+## AppImage 1.0.0
 
-- A native Qt 6 Widgets interface for Linux x86_64, with KDE Plasma as the
-  preferred desktop and support for Wayland and X11.
-- Support for suitable SANE-compatible USB and network scanners. The
-  application opens remembered devices directly where the backend permits
-  and keeps the interface responsive when a scanner is offline.
-- A zoomable preview with millimeter coordinates, precise scan area selection,
-  outward rounding, and a configurable safety margin.
-- High-resolution capture at the device's available bit depths, optional
-  deskewing, and export to PNG, TIFF, JPEG, and single- or multi-page PDF.
-- Fully local processing. The current result stays available for inspection
-  and repeated saving. Its source data is released when the result is
-  discarded, replaced or the application closes. Exported files remain
-  where the user saved them.
+`NanoScanStudio-1.0.0-x86_64.AppImage` requires Linux x86_64, glibc 2.39
+or later, and system SANE with a backend for your scanner. See the
+[AppImage guide](docs/APPIMAGE.md) for setup and the
+[release notes](docs/RELEASE-NOTES-1.0.0.md) for tested environments and
+known limitations.
 
 The scope is scanning and export. Document management, scan history, photo
 cataloging, cloud integration, and AI processing are outside the project scope.
-
-A reproducible [AppImage recipe](docs/APPIMAGE.md) packages the GUI and scanner worker for Linux x86_64.
 
 ## Project documentation
 
