@@ -27,6 +27,8 @@ settings on request. The result view can attach a matching scanner ICC
 profile without changing the samples.
 [PDF export](docs/PDF-EXPORT.md) saves a single scan or an ordered set of
 pages at the physical size indicated by the scan resolution.
+[Multi-sampling](docs/MULTI-SAMPLING.md) has a local acceptance tool that
+registers and averages three or five scans made with the same settings.
 
 ## Planned capabilities
 

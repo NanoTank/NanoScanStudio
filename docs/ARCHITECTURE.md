@@ -247,9 +247,10 @@ on their own. Files associated with stale requests are never published.
   profile association and preserve the applicable source or output
   profile when exporting. Defer IT8 calibration until established
   reflective targets and corresponding reference measurements exist.
-- Defer automatic oversampling and subpixel reconstruction. Keep
-  multisampling as a later optional investigation. On the tested
-  setup, 2400→1200 downsampling showed no repeatable advantage over
+- Defer automatic oversampling and subpixel reconstruction. Implement
+  [same-setting multi-sampling](MULTI-SAMPLING.md) in a separate
+  asynchronous PageRef processor with local command-line acceptance.
+  Earlier 2400→1200 downsampling showed no repeatable advantage over
   native 1200 dpi. Averaging helped smooth areas but softened some
   edges. The repeats lacked sufficient two-axis sampling diversity.
   These data describe the tested scanner, routes, settings and prints.

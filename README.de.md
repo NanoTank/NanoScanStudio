@@ -32,6 +32,8 @@ erhalten.
 Der [PDF-Export](docs/PDF-EXPORT.md) speichert einen einzelnen Scan oder
 eine geordnete Seitenfolge in der aus der Scanauflösung berechneten
 physischen Größe.
+Für [Multi-Sampling](docs/MULTI-SAMPLING.md) gibt es ein lokales Abnahmewerkzeug,
+das drei oder fünf gleich eingestellte Scans registriert und mittelt.
 
 ## Geplante Funktionen
 
